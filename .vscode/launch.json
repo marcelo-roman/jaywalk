@@ -1,0 +1,42 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "client (Windows)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/flit",
+      "args": ["client", "-c", "${workspaceFolder}/flit.yaml", "-v"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "server (Windows)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/flit",
+      "args": ["server", "-c", "${workspaceFolder}/flit.yaml", "-v"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "client (macOS, binário assinado)",
+      "type": "go",
+      "request": "launch",
+      "mode": "exec",
+      "program": "${workspaceFolder}/flit-dev",
+      "args": ["client", "-c", "${workspaceFolder}/flit.yaml", "-v"],
+      "console": "integratedTerminal",
+      "preLaunchTask": "flit: build dev (mac)"
+    },
+    {
+      "name": "doctor",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/flit",
+      "args": ["doctor", "-c", "${workspaceFolder}/flit.yaml"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

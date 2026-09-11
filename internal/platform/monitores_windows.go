@@ -1,0 +1,27 @@
+//go:build windows
+
+package platform
+
+import (
+	"flit/internal/geom"
+	"golang.org/x/sys/windows"
+)
+
+var procEnumDisplayMonitors = user32.NewProc("EnumDisplayMonitors")
+
+type rectWin struct{ Left, Top, Right, Bottom int32 }
+
+func monitors() []geom.Rect {
+	var achados []geom.Rect
+	cb := windows.NewCallback(func(hMonitor, hdc windows.Handle, r *rectWin, _ uintptr) uintptr {
+		achados = append(achados, geom.Rect{
+			X: r.Left, Y: r.Top, W: r.Right - r.Left, H: r.Bottom - r.Top,
+		})
+		return 1
+	})
+	procEnumDisplayMonitors.Call(0, 0, cb, 0)
+	if len(achados) == 0 {
+		achados = append(achados, virtualScreen())
+	}
+	return achados
+}

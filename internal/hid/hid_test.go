@@ -1,0 +1,92 @@
+package hid
+
+import "testing"
+
+func TestScanCodeRoundTrip(t *testing.T) {
+	for _, u := range []Usage{A, Z, Num0, F12, Left, Delete, LeftMeta, RightAlt, KpEnter, Space} {
+		sc, ok := ToScanCode(u)
+		if !ok {
+			t.Fatalf("usage %#x has no scan code", u)
+		}
+		back, ok := FromScanCode(sc.Code, sc.Extended)
+		if !ok || back != u {
+			t.Errorf("usage %#x -> %v -> %#x", u, sc, back)
+		}
+	}
+}
+
+func TestVirtualKeyRoundTrip(t *testing.T) {
+	for _, u := range []Usage{A, Z, Num0, F12, Left, Delete, LeftMeta, RightAlt, KpEnter, Space} {
+		vk, ok := ToVirtualKey(u)
+		if !ok {
+			t.Fatalf("usage %#x has no virtual key", u)
+		}
+		back, ok := FromVirtualKey(vk)
+		if !ok || back != u {
+			t.Errorf("usage %#x -> %#x -> %#x", u, vk, back)
+		}
+	}
+}
+
+// Every key one platform knows should survive the trip to the other one,
+// which is the whole point of speaking in usages.
+func TestTablesAgree(t *testing.T) {
+	for u := range toScan {
+		if IsModifier(u) || u == NonUSHash {
+			continue
+		}
+		if _, ok := toVK[u]; !ok {
+			if _, expected := macMissing[u]; !expected {
+				t.Errorf("usage %#x reaches Windows but not macOS", u)
+			}
+		}
+	}
+	for u := range toVK {
+		if _, ok := toScan[u]; !ok {
+			if _, expected := windowsMissing[u]; !expected {
+				t.Errorf("usage %#x reaches macOS but not Windows", u)
+			}
+		}
+	}
+}
+
+// Keys that genuinely do not exist on the other keyboard.
+var macMissing = map[Usage]struct{}{
+	PrintScreen: {}, ScrollLock: {}, Insert: {}, Application: {},
+}
+
+var windowsMissing = map[Usage]struct{}{
+	Help: {}, KpEqual: {},
+}
+
+func TestNoTwoUsagesShareAScanCode(t *testing.T) {
+	if len(fromScan) != len(toScan) {
+		t.Errorf("%d usages collapse into %d scan codes", len(toScan), len(fromScan))
+	}
+	if len(fromVK) != len(toVK) {
+		t.Errorf("%d usages collapse into %d virtual keys", len(toVK), len(fromVK))
+	}
+}
+
+func TestModifierMask(t *testing.T) {
+	if ModifierOf(LeftCtrl) != ModLeftCtrl || ModifierOf(RightMeta) != ModRightMeta {
+		t.Fatal("the modifier bits are not in HID report order")
+	}
+	if ModifierOf(A) != 0 || IsModifier(A) {
+		t.Fatal("a is not a modifier")
+	}
+}
+
+func TestByName(t *testing.T) {
+	for name, want := range map[string]Usage{
+		"a": A, "z": Z, "0": Num0, "9": Num9, "f1": F1, "f12": F12,
+		"ctrl": LeftCtrl, "cmd": LeftMeta, "option": LeftAlt, "esc": Escape,
+	} {
+		if got, ok := ByName(name); !ok || got != want {
+			t.Errorf("ByName(%q) = %#x %v, want %#x", name, got, ok, want)
+		}
+	}
+	if _, ok := ByName("banana"); ok {
+		t.Error("banana is not a key")
+	}
+}

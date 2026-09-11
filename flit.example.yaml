@@ -1,0 +1,58 @@
+# Um arquivo só, copiado igual para todas as máquinas. Cada uma lê a metade
+# que corresponde ao papel com que foi iniciada.
+
+# Nome desta máquina no layout. Sem isso, vale o hostname.
+name: mba
+
+# O segredo compartilhado. Gere com `flit keygen` e copie o arquivo para todas
+# as máquinas, ou exporte FLIT_SECRET. Fora daqui é melhor: qualquer um que
+# leia este arquivo digita no seu teclado.
+secret_file: ~/.config/flit/secret
+
+server:
+  listen: 0.0.0.0:24801
+
+  # Anuncia o servidor na rede como _flit._tcp, para o cliente achar sozinho.
+  # false desliga, e aí cada cliente precisa do endereço na mão.
+  advertise: true
+
+  # Quanto tempo o ponteiro precisa encostar na borda antes de atravessar.
+  # 0 atravessa na hora.
+  edge_delay: 0ms
+
+  # Por padrão o ponteiro não atravessa com botão apertado, para arrastar uma
+  # janela até a borda não jogá-la em outra máquina.
+  switch_while_held: false
+
+  # Trava o ponteiro na tela em que ele está. Vazio desliga.
+  lock_hotkey: ctrl+shift+f11
+
+  # Chama o ponteiro de volta para o servidor. É a saída quando um cliente
+  # trava. Vazio mantém o padrão ctrl+alt+f12.
+  home_hotkey: ctrl+alt+f12
+
+  # Quem fica de que lado. Cada vizinhança precisa ser dita uma vez só: o
+  # caminho de volta é preenchido sozinho.
+  screens:
+    mba:
+      right: dell
+    dell:
+      down: studio
+
+client:
+  # Endereço do servidor. Sem porta, vale a 24801. "auto", ou nada aqui, faz o
+  # cliente procurar na rede em vez de discar num endereço fixo.
+  connect: auto
+
+  # Qual servidor procurar, quando mais de um responde. Vazio serve quando só
+  # existe um.
+  server: mba
+
+  reconnect: 2s
+
+  # Troca teclas na hora de aplicar. Útil quando o teclado é de Mac e a
+  # máquina é Windows: o command vira ctrl e o ctrl vira command. Vale para os
+  # dois lados do teclado.
+  swap_keys:
+    meta: ctrl
+    ctrl: meta

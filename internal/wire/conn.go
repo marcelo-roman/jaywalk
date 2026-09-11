@@ -1,0 +1,189 @@
+// Package wire carries input events between the server and its clients over an
+// authenticated, encrypted stream keyed by a shared secret.
+package wire
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"sync"
+	"time"
+)
+
+const (
+	// Version is bumped whenever the framing or the message set changes in a
+	// way an older peer cannot read.
+	Version = 1
+
+	nonceLen    = 16
+	maxFrame    = 1 << 16
+	handshakeSz = 4 + 1 + nonceLen
+)
+
+var magic = [4]byte{'F', 'L', 'I', 'T'}
+
+// ErrVersion is returned when the peer speaks a different protocol version.
+var ErrVersion = errors.New("wire: protocol version mismatch")
+
+// Conn is a framed, encrypted connection. Writes are safe from several
+// goroutines; reads are not.
+type Conn struct {
+	net  net.Conn
+	send cipher.AEAD
+	recv cipher.AEAD
+
+	mu      sync.Mutex
+	sendCtr uint64
+	recvCtr uint64
+
+	hdr []byte
+	buf []byte
+}
+
+// Dial connects to addr and performs the client side of the handshake.
+func Dial(addr string, secret []byte, timeout time.Duration) (*Conn, error) {
+	nc, err := net.DialTimeout("tcp", addr, timeout)
+	if err != nil {
+		return nil, err
+	}
+	c, err := Client(nc, secret)
+	if err != nil {
+		nc.Close()
+		return nil, err
+	}
+	return c, nil
+}
+
+// Client wraps an established connection as the initiating side.
+func Client(nc net.Conn, secret []byte) (*Conn, error) { return handshake(nc, secret, true) }
+
+// Server wraps an accepted connection as the answering side.
+func Server(nc net.Conn, secret []byte) (*Conn, error) { return handshake(nc, secret, false) }
+
+func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
+	if len(secret) == 0 {
+		return nil, errors.New("wire: empty secret")
+	}
+	if tc, ok := nc.(*net.TCPConn); ok {
+		tc.SetNoDelay(true)
+	}
+	nc.SetDeadline(time.Now().Add(10 * time.Second))
+	defer nc.SetDeadline(time.Time{})
+
+	mine := make([]byte, handshakeSz)
+	copy(mine, magic[:])
+	mine[4] = Version
+	if _, err := rand.Read(mine[5:]); err != nil {
+		return nil, err
+	}
+	if _, err := nc.Write(mine); err != nil {
+		return nil, err
+	}
+	theirs := make([]byte, handshakeSz)
+	if _, err := io.ReadFull(nc, theirs); err != nil {
+		return nil, fmt.Errorf("wire: handshake: %w", err)
+	}
+	if string(theirs[:4]) != string(magic[:]) {
+		return nil, errors.New("wire: not a flit peer")
+	}
+	if theirs[4] != Version {
+		return nil, fmt.Errorf("%w: peer speaks v%d, this build speaks v%d", ErrVersion, theirs[4], Version)
+	}
+
+	salt := make([]byte, 2*nonceLen)
+	if isClient {
+		copy(salt, mine[5:])
+		copy(salt[nonceLen:], theirs[5:])
+	} else {
+		copy(salt, theirs[5:])
+		copy(salt[nonceLen:], mine[5:])
+	}
+	c2s, err := aead(secret, salt, "flit v1 client to server")
+	if err != nil {
+		return nil, err
+	}
+	s2c, err := aead(secret, salt, "flit v1 server to client")
+	if err != nil {
+		return nil, err
+	}
+	c := &Conn{net: nc, hdr: make([]byte, 4), buf: make([]byte, maxFrame)}
+	if isClient {
+		c.send, c.recv = c2s, s2c
+	} else {
+		c.send, c.recv = s2c, c2s
+	}
+	return c, nil
+}
+
+func aead(secret, salt []byte, info string) (cipher.AEAD, error) {
+	key, err := hkdf.Key(sha256.New, secret, salt, info, 32)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(block)
+}
+
+func nonceFor(ctr uint64) []byte {
+	var n [12]byte
+	binary.BigEndian.PutUint64(n[4:], ctr)
+	return n[:]
+}
+
+// Write encodes and sends one message.
+func (c *Conn) Write(m Message) error {
+	plain := Encode(m)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	nonce := nonceFor(c.sendCtr)
+	c.sendCtr++
+	out := make([]byte, 4, 4+len(plain)+c.send.Overhead())
+	out = c.send.Seal(out, nonce, plain, nil)
+	body := len(out) - 4
+	if body > maxFrame {
+		return errors.New("wire: frame too large")
+	}
+	binary.BigEndian.PutUint32(out, uint32(body))
+	_, err := c.net.Write(out)
+	return err
+}
+
+// Read returns the next message. Only one goroutine may read at a time.
+func (c *Conn) Read() (Message, error) {
+	if _, err := io.ReadFull(c.net, c.hdr); err != nil {
+		return nil, err
+	}
+	n := int(binary.BigEndian.Uint32(c.hdr))
+	if n < c.recv.Overhead() || n > maxFrame {
+		return nil, fmt.Errorf("wire: bad frame size %d", n)
+	}
+	if _, err := io.ReadFull(c.net, c.buf[:n]); err != nil {
+		return nil, err
+	}
+	nonce := nonceFor(c.recvCtr)
+	c.recvCtr++
+	plain, err := c.recv.Open(c.buf[:0:n], nonce, c.buf[:n], nil)
+	if err != nil {
+		return nil, errors.New("wire: decrypt failed, secrets do not match")
+	}
+	return Decode(plain)
+}
+
+// SetReadDeadline bounds how long the next Read may block.
+func (c *Conn) SetReadDeadline(t time.Time) error { return c.net.SetReadDeadline(t) }
+
+// RemoteAddr reports the peer address.
+func (c *Conn) RemoteAddr() net.Addr { return c.net.RemoteAddr() }
+
+// Close tears down the underlying connection.
+func (c *Conn) Close() error { return c.net.Close() }

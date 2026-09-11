@@ -1,0 +1,8 @@
+/flit
+/flit.exe
+/dist/
+/flit.yaml
+/*.secret
+/flit-dev
+/.vscode/*.local.json
+/flit-instalar.exe
