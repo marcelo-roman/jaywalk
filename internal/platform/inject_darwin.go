@@ -14,8 +14,6 @@ import (
 	"flit/internal/hid"
 )
 
-// doubleClickWindow is how close two clicks must be for macOS to treat the
-// second one as a double click.
 const doubleClickWindow = 400 * time.Millisecond
 
 type macInjector struct {
@@ -56,9 +54,6 @@ func (i *macInjector) Move(p geom.Point) {
 	C.flit_post_move(C.double(p.X), C.double(p.Y), C.int(drag), C.uint64_t(i.flags))
 }
 
-// MoveBy on macOS has to place the pointer by hand: a posted event carries a
-// place, not a push, so the system curve is applied to the numbers before they
-// get here rather than after.
 func (i *macInjector) MoveBy(dx, dy int32) {
 	p := cursorPos()
 	i.Move(geom.Point{X: p.X + dx, Y: p.Y + dy})
@@ -83,8 +78,6 @@ func (i *macInjector) Button(b uint8, down bool) {
 		C.int(i.clicks), C.uint64_t(i.flags))
 }
 
-// Wheel keeps the leftovers of a partial notch, so a precision mouse or a
-// trackpad on the other side does not scroll in jumps.
 func (i *macInjector) Wheel(dx, dy int32) {
 	i.accX += dx
 	i.accY += dy
@@ -117,8 +110,6 @@ func (i *macInjector) Key(u hid.Usage, down bool) {
 	C.flit_post_key(C.uint16_t(code), cbool(down), C.uint64_t(i.flags))
 }
 
-// withGroupFlags adds the coarse "some shift is down" bits macOS expects
-// alongside the per side ones.
 func withGroupFlags(f uint64) uint64 {
 	const (
 		flagShift = 0x00020000

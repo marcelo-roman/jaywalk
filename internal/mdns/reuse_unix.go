@@ -8,8 +8,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// reuse lets this socket share the mDNS port with whatever responder the
-// machine already runs, which on macOS is always mDNSResponder.
 func reuse(network, address string, c syscall.RawConn) error {
 	var err error
 	control := c.Control(func(fd uintptr) {

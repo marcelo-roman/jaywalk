@@ -1,0 +1,153 @@
+package client
+
+import (
+	"time"
+
+	"flit/internal/geom"
+	"flit/internal/hid"
+	"flit/internal/platform"
+	"flit/internal/wire"
+)
+
+func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {
+	switch v := m.(type) {
+	case wire.Welcome:
+		c.log.Info("connected", "server", v.Server)
+		c.says("connected to " + v.Server)
+	case wire.Enter:
+		c.enter(conn, v)
+	case wire.Leave:
+		c.leave()
+	case wire.Layout:
+		c.arrangement.Store(v.Text)
+	case wire.Reset:
+		c.reset()
+	case wire.Ping:
+		conn.Write(wire.Pong{Stamp: v.Stamp})
+	case wire.Bye:
+		c.log.Info("the server said goodbye")
+		return true
+	default:
+		c.replay(conn, m)
+	}
+	return false
+}
+
+func (c *Client) enter(conn *wire.Conn, v wire.Enter) {
+	c.here = true
+	if v.AreaW > 0 && v.AreaH > 0 {
+		c.area = geom.Rect{X: v.AreaX, Y: v.AreaY, W: v.AreaW, H: v.AreaH}
+	}
+	c.freeTheCursor()
+	c.in.Move(geom.Point{X: v.X, Y: v.Y})
+	c.countWhere(conn)
+}
+
+func (c *Client) freeTheCursor() {
+	box, held := platform.Confinement()
+	if !held {
+		return
+	}
+	c.log.Warn("the cursor was held by another program, releasing it", "box", box)
+	platform.Release()
+}
+
+func (c *Client) replay(conn *wire.Conn, m wire.Message) {
+	if !c.here {
+		return
+	}
+	switch v := m.(type) {
+	case wire.Mouse:
+		c.in.Move(geom.Point{X: v.X, Y: v.Y})
+		c.countWhere(conn)
+	case wire.MouseRel:
+		c.moveBy(conn, v)
+	case wire.Button:
+		c.in.Button(v.Button, v.Down)
+	case wire.Wheel:
+		c.in.Wheel(v.DX, v.DY)
+	case wire.Key:
+		c.syncMods(v.Mods, v.Usage)
+		c.key(v.Usage, v.Down)
+	}
+}
+
+func (c *Client) moveBy(conn *wire.Conn, v wire.MouseRel) {
+	c.received++
+	before := c.in.Cursor()
+	c.in.MoveBy(v.DX, v.DY)
+	after := c.in.Cursor()
+	if before != after {
+		c.applied++
+	}
+	c.lastBefore, c.lastAfter = before, after
+	c.countWhere(conn)
+	c.measure(v)
+}
+
+func (c *Client) syncMods(want hid.Modifier, u hid.Usage) {
+	if hid.IsModifier(u) {
+		return
+	}
+	for i := 0; i < 8; i++ {
+		bit := hid.Modifier(1) << i
+		mod := hid.LeftCtrl + hid.Usage(i)
+		if (c.mods&bit != 0) != (want&bit != 0) {
+			c.key(mod, want&bit != 0)
+		}
+	}
+}
+
+func (c *Client) key(u hid.Usage, down bool) {
+	if bit := hid.ModifierOf(u); bit != 0 {
+		c.setModifier(bit, down)
+	}
+	if to, ok := c.opts.Swaps[u]; ok {
+		u = to
+	}
+	c.in.Key(u, down)
+}
+
+func (c *Client) setModifier(bit hid.Modifier, down bool) {
+	if !down {
+		c.mods &^= bit
+		return
+	}
+	c.mods |= bit
+}
+
+func (c *Client) measure(v wire.MouseRel) {
+	if time.Since(c.measuredAt) < 2*time.Second {
+		return
+	}
+	c.measuredAt = time.Now()
+	c.log.Debug("client pace",
+		"received", c.received, "applied", c.applied, "held_in_area", c.held,
+		"last_delta", []int32{v.DX, v.DY},
+		"cursor_before", c.lastBefore, "cursor_after", c.lastAfter,
+		"area", c.area)
+	c.received, c.applied, c.held = 0, 0, 0
+}
+
+func (c *Client) countWhere(conn *wire.Conn) {
+	p := c.in.Cursor()
+	if !c.area.Contains(p) {
+		c.held++
+		p = c.area.Clamp(p)
+		c.in.Move(p)
+	}
+	conn.Write(wire.Pos{X: p.X, Y: p.Y})
+}
+
+func (c *Client) leave() {
+	if !c.here {
+		return
+	}
+	c.here = false
+	c.reset()
+}
+
+func (c *Client) reset() {
+	c.in.Reset()
+	c.mods = 0
+}

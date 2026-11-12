@@ -28,8 +28,6 @@ func TestVirtualKeyRoundTrip(t *testing.T) {
 	}
 }
 
-// Every key one platform knows should survive the trip to the other one,
-// which is the whole point of speaking in usages.
 func TestTablesAgree(t *testing.T) {
 	for u := range toScan {
 		if IsModifier(u) || u == NonUSHash {
@@ -50,7 +48,6 @@ func TestTablesAgree(t *testing.T) {
 	}
 }
 
-// Keys that genuinely do not exist on the other keyboard.
 var macMissing = map[Usage]struct{}{
 	PrintScreen: {}, ScrollLock: {}, Insert: {}, Application: {},
 }

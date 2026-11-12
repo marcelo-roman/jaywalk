@@ -8,9 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// reuse lets this socket share the mDNS port with whatever responder the
-// machine already runs, which on Windows is usually a browser looking for
-// cast devices.
 func reuse(network, address string, c syscall.RawConn) error {
 	var err error
 	control := c.Control(func(fd uintptr) {

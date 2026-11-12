@@ -7,10 +7,6 @@ import (
 	"golang.org/x/net/dns/dnsmessage"
 )
 
-// answer builds the reply this server owes a query, if any. It reports
-// whether the reply must go straight back to the asker rather than to the
-// group: either the question asked for that, or the asker is not on the mDNS
-// port and so is a one-off resolver.
 func answer(query []byte, srcPort int, s Server) (reply []byte, unicast bool, err error) {
 	var p dnsmessage.Parser
 	h, err := p.Start(query)
@@ -43,8 +39,6 @@ func answer(query []byte, srcPort int, s Server) (reply []byte, unicast bool, er
 		return nil, false, nil
 	}
 
-	// A one-off resolver expects its question mirrored back; the group does
-	// not, and repeating it there would only be noise.
 	echo := questions
 	if !unicast || srcPort == port {
 		echo = nil
@@ -53,7 +47,6 @@ func answer(query []byte, srcPort int, s Server) (reply []byte, unicast bool, er
 	return msg, unicast, err
 }
 
-// match picks the records that answer one question.
 func (s Server) match(q dnsmessage.Question, mine []record) (answers, extra []record) {
 	want := strings.ToLower(q.Name.String())
 	any := q.Type == dnsmessage.TypeALL
@@ -97,7 +90,6 @@ func pick(rs []record, types ...dnsmessage.Type) []record {
 	return out
 }
 
-// dedupe drops from extra whatever is already being sent as an answer.
 func dedupe(extra, answers []record) []record {
 	var out []record
 	for _, e := range extra {
@@ -115,8 +107,6 @@ func dedupe(extra, answers []record) []record {
 	return out
 }
 
-// announcement is what a server shouts when it arrives, and, with goodbye,
-// what it shouts on the way out so nobody keeps a dead address.
 func announcement(s Server, goodbye bool) ([]byte, error) {
 	rs, err := s.records()
 	if err != nil {
@@ -130,7 +120,6 @@ func announcement(s Server, goodbye bool) ([]byte, error) {
 	return build(0, nil, rs, nil)
 }
 
-// question is the packet a client sends to find the servers on the network.
 func question(unicast bool) ([]byte, error) {
 	n, err := name(Service)
 	if err != nil {
@@ -163,8 +152,7 @@ func build(id uint16, questions []dnsmessage.Question, answers, extra []record) 
 			return nil, err
 		}
 		for _, q := range questions {
-			// The cache flush and unicast bits share a place; a mirrored
-			// question must go back in its plain form.
+
 			q.Class &^= unicastReply
 			if err := b.Question(q); err != nil {
 				return nil, err
@@ -206,8 +194,6 @@ func addRecord(b *dnsmessage.Builder, r record) error {
 	return nil
 }
 
-// parse reads the servers described by a response, wherever in the packet
-// their records happen to sit.
 func parse(msg []byte) []Server {
 	var p dnsmessage.Parser
 	h, err := p.Start(msg)
@@ -278,7 +264,6 @@ func parse(msg []byte) []Server {
 	return out
 }
 
-// instanceOf strips the service type off "pc._flit._tcp.local.".
 func instanceOf(fqdn string) string {
 	if i := strings.Index(fqdn, "."+Service); i > 0 {
 		return fqdn[:i]

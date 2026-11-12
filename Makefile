@@ -1,7 +1,7 @@
 BIN := flit
 DIST := dist
 
-VERSAO := $(shell date +%Y.%m.%d-%H%M)
+VERSION := $(shell date +%Y.%m.%d-%H%M)
 
 .PHONY: build dev mac windows test vet check dist clean
 
@@ -13,9 +13,9 @@ build:
 # the window subsystem so neither flashes a console.
 windows:
 	mkdir -p $(DIST)
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.versao=$(VERSAO)" -o $(DIST)/flit.exe ./cmd/flit
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.versao=$(VERSAO)" -o $(DIST)/instalar-flit.exe ./cmd/flit-instalar
-	@echo "versão $(VERSAO)"
+	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/flit.exe ./cmd/flit
+	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/flit-installer.exe ./cmd/flit-installer
+	@echo "version $(VERSION)"
 
 # The build VS Code attaches to. Two things matter and neither is the speed:
 # the path is fixed, so the debugger never runs a throwaway binary out of the

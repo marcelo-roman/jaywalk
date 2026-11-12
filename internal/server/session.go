@@ -19,13 +19,12 @@ const (
 	helloTimeout = 5 * time.Second
 )
 
-// session is one connected client screen.
 type session struct {
-	conn      *wire.Conn
-	name      string
-	bounds    geom.Rect
-	monitores []geom.Rect
-	log       *slog.Logger
+	conn     *wire.Conn
+	name     string
+	bounds   geom.Rect
+	monitors []geom.Rect
+	log      *slog.Logger
 
 	out  chan wire.Message
 	done chan struct{}
@@ -37,21 +36,21 @@ type session struct {
 
 func newSession(conn *wire.Conn, hello wire.Hello, log *slog.Logger) *session {
 	s := &session{
-		conn:      conn,
-		name:      hello.Name,
-		bounds:    geom.Rect{X: hello.X, Y: hello.Y, W: hello.W, H: hello.H},
-		monitores: monitoresDe(hello),
-		log:       log.With("screen", hello.Name),
-		out:       make(chan wire.Message, sendQueue),
-		done:      make(chan struct{}),
+		conn:     conn,
+		name:     hello.Name,
+		bounds:   geom.Rect{X: hello.X, Y: hello.Y, W: hello.W, H: hello.H},
+		monitors: monitorsOf(hello),
+		log:      log.With("screen", hello.Name),
+		out:      make(chan wire.Message, sendQueue),
+		done:     make(chan struct{}),
 	}
 	s.lastPong.Store(time.Now().UnixNano())
 	return s
 }
 
-func monitoresDe(h wire.Hello) []geom.Rect {
-	out := make([]geom.Rect, 0, len(h.Monitores))
-	for _, m := range h.Monitores {
+func monitorsOf(h wire.Hello) []geom.Rect {
+	out := make([]geom.Rect, 0, len(h.Monitors))
+	for _, m := range h.Monitors {
 		if m[2] > 0 && m[3] > 0 {
 			out = append(out, geom.Rect{X: m[0], Y: m[1], W: m[2], H: m[3]})
 		}
@@ -59,7 +58,6 @@ func monitoresDe(h wire.Hello) []geom.Rect {
 	return out
 }
 
-// greet reads the client's hello, which must be the first thing it says.
 func greet(conn *wire.Conn) (wire.Hello, error) {
 	conn.SetReadDeadline(time.Now().Add(helloTimeout))
 	m, err := conn.Read()
@@ -80,8 +78,6 @@ func greet(conn *wire.Conn) (wire.Hello, error) {
 	return h, nil
 }
 
-// send queues a message. A client that cannot keep up loses events rather than
-// stalling the pointer on every other screen.
 func (s *session) send(m wire.Message) {
 	select {
 	case s.out <- m:
@@ -113,10 +109,6 @@ func (s *session) writeLoop() {
 	}
 }
 
-// freshest drops pointer positions that are already out of date. Only the
-// newest one matters: writing the older ones would make the pointer trail
-// behind the hand whenever the link cannot keep up with the mouse. Anything
-// that is not a position keeps its place in the queue.
 func (s *session) freshest(m wire.Message) (send, carry wire.Message) {
 	if _, ok := m.(wire.Mouse); !ok {
 		return m, nil
@@ -135,9 +127,7 @@ func (s *session) freshest(m wire.Message) (send, carry wire.Message) {
 	}
 }
 
-// readLoop consumes what the client says back: pongs, where its pointer ended
-// up, and the occasional hello when its desktop changed size.
-func (s *session) readLoop(bounds chan<- boundsChange, posicoes chan<- posicaoDe) {
+func (s *session) readLoop(bounds chan<- boundsChange, positions chan<- positionOf) {
 	defer s.close()
 	for {
 		s.conn.SetReadDeadline(time.Now().Add(pingTimeout))
@@ -149,7 +139,7 @@ func (s *session) readLoop(bounds chan<- boundsChange, posicoes chan<- posicaoDe
 		switch v := m.(type) {
 		case wire.Pos:
 			select {
-			case posicoes <- posicaoDe{s, geom.Point{X: v.X, Y: v.Y}}:
+			case positions <- positionOf{s, geom.Point{X: v.X, Y: v.Y}}:
 			case <-s.done:
 				return
 			default:
@@ -158,7 +148,7 @@ func (s *session) readLoop(bounds chan<- boundsChange, posicoes chan<- posicaoDe
 			s.lastPong.Store(time.Now().UnixNano())
 		case wire.Hello:
 			select {
-			case bounds <- boundsChange{s, geom.Rect{X: v.X, Y: v.Y, W: v.W, H: v.H}, monitoresDe(v)}:
+			case bounds <- boundsChange{s, geom.Rect{X: v.X, Y: v.Y, W: v.W, H: v.H}, monitorsOf(v)}:
 			case <-s.done:
 				return
 			}
@@ -170,13 +160,12 @@ func (s *session) readLoop(bounds chan<- boundsChange, posicoes chan<- posicaoDe
 }
 
 type boundsChange struct {
-	ses       *session
-	bounds    geom.Rect
-	monitores []geom.Rect
+	ses      *session
+	bounds   geom.Rect
+	monitors []geom.Rect
 }
 
-// posicaoDe is where a client says its pointer is now.
-type posicaoDe struct {
+type positionOf struct {
 	ses *session
 	at  geom.Point
 }

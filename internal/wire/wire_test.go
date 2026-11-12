@@ -11,7 +11,7 @@ import (
 
 var everyMessage = []Message{
 	Hello{Name: "dell", X: -1280, Y: 0, W: 1920, H: 1080, Version: "dev",
-		Monitores: [][4]int32{{-1280, 0, 1280, 1024}, {0, 0, 1920, 1080}}},
+		Monitors: [][4]int32{{-1280, 0, 1280, 1024}, {0, 0, 1920, 1080}}},
 	Welcome{Server: "mba"},
 	Enter{X: 1, Y: 399, AreaX: 0, AreaY: 0, AreaW: 1920, AreaH: 1080},
 	Leave{},
@@ -52,8 +52,6 @@ func TestDecodeRejectsRubbish(t *testing.T) {
 	}
 }
 
-// tcpPair is a real socket pair: the handshake writes before it reads, which
-// only works over something buffered.
 func tcpPair(t *testing.T) (net.Conn, net.Conn) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -143,8 +141,7 @@ func TestBothDirections(t *testing.T) {
 }
 
 func TestWrongSecretCannotBeRead(t *testing.T) {
-	// The handshake itself is in the clear, so the mismatch shows up on the
-	// first frame rather than on the greeting.
+
 	client, server := pair(t, "right", "wrong")
 	go client.Write(Ping{Stamp: 1})
 	server.SetReadDeadline(time.Now().Add(2 * time.Second))
@@ -160,7 +157,7 @@ func TestNothingTravelsInTheClear(t *testing.T) {
 
 	seen := make(chan []byte, 8)
 	go func() {
-		// Play the server side of the handshake, then keep the bytes.
+
 		hs := make([]byte, handshakeSz)
 		b.Read(hs)
 		out := make([]byte, handshakeSz)

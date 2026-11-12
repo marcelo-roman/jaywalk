@@ -1,0 +1,214 @@
+package server_test
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"slices"
+	"testing"
+	"time"
+
+	"flit/internal/client"
+	"flit/internal/geom"
+	"flit/internal/hid"
+	"flit/internal/layout"
+	"flit/internal/platform/fake"
+	"flit/internal/server"
+)
+
+type pair struct {
+	srv *server.Server
+	cap *fake.Capture
+	in  *fake.Injector
+}
+
+func newPair(t *testing.T, clientOpts client.Options) *pair {
+	t.Helper()
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	l := layout.New()
+	l.Link("srv", geom.Right, "cli")
+	l.Mirror()
+	if err := l.Validate("srv"); err != nil {
+		t.Fatal(err)
+	}
+
+	cap := fake.NewCapture(serverDesktop)
+	srv, err := server.New(l, server.Options{
+		Name:    "srv",
+		Listen:  "127.0.0.1:0",
+		Secret:  []byte("test-secret"),
+		Capture: cap,
+		Log:     quiet,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go srv.Serve(ctx)
+
+	in := fake.NewInjector(clientDesktop)
+	clientOpts.Name = "cli"
+	clientOpts.Connect = srv.Addr()
+	clientOpts.Server = "srv"
+	clientOpts.Injector = in
+	clientOpts.Log = quiet
+	if clientOpts.Secret == nil {
+		clientOpts.Secret = []byte("test-secret")
+	}
+	if clientOpts.Reconnect == 0 {
+		clientOpts.Reconnect = 20 * time.Millisecond
+	}
+	c, err := client.New(clientOpts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go c.Run(ctx)
+	cap.Started()
+
+	return &pair{srv: srv, cap: cap, in: in}
+}
+
+func (p *pair) cross(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		p.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+		p.cap.Move(5, 0)
+		select {
+		case c := <-p.in.Calls:
+			if c.What == "move" {
+				return
+			}
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	t.Fatal("the client never took the pointer")
+}
+
+func (p *pair) waitFor(t *testing.T, what string) fake.Call {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case c := <-p.in.Calls:
+			if c.What == what {
+				return c
+			}
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	t.Fatalf("waited for %q and nothing came", what)
+	return fake.Call{}
+}
+
+func waitUntil(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if ok() {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal(what)
+}
+
+func TestAClientWithTheRightSecretJoins(t *testing.T) {
+	p := newPair(t, client.Options{})
+	waitUntil(t, "the client never joined", func() bool {
+		return slices.Contains(p.srv.Connected(), "cli")
+	})
+}
+
+func TestAClientWithTheWrongSecretNeverJoins(t *testing.T) {
+	p := newPair(t, client.Options{Secret: []byte("not-the-secret")})
+
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if slices.Contains(p.srv.Connected(), "cli") {
+			t.Fatalf("a client without the secret got in: %v", p.srv.Connected())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestNothingIsInjectedForAClientThatCannotJoin(t *testing.T) {
+	p := newPair(t, client.Options{Secret: []byte("not-the-secret")})
+
+	p.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+	p.cap.Move(50, 0)
+	p.cap.Type(hid.A)
+
+	select {
+	case c := <-p.in.Calls:
+		t.Fatalf("nothing should reach that injector, got %+v", c)
+	case <-time.After(700 * time.Millisecond):
+	}
+}
+
+func TestNobodyIsListedUntilSomebodyJoins(t *testing.T) {
+	p := newPair(t, client.Options{Secret: []byte("not-the-secret")})
+	if got := p.srv.Connected(); len(got) != 0 {
+		t.Errorf("the list only fills in once a client joins, got %v", got)
+	}
+}
+
+func TestTheServerIsListedAlongsideTheClient(t *testing.T) {
+	p := newPair(t, client.Options{})
+	waitUntil(t, "the client never joined", func() bool {
+		return slices.Contains(p.srv.Connected(), "cli")
+	})
+	if got := p.srv.Connected(); !slices.Contains(got, "srv") {
+		t.Errorf("the server should list itself too, got %v", got)
+	}
+}
+
+func TestSwappedKeysArriveSwapped(t *testing.T) {
+	p := newPair(t, client.Options{
+		Swaps: map[hid.Usage]hid.Usage{hid.LeftMeta: hid.LeftCtrl},
+	})
+	p.cross(t)
+
+	p.cap.Key(hid.LeftMeta, true)
+
+	c := p.waitFor(t, "key")
+	if c.Usage != hid.LeftCtrl {
+		t.Fatalf("meta should have arrived as ctrl, got %v", c.Usage)
+	}
+}
+
+func TestKeysWithoutASwapArriveAsThemselves(t *testing.T) {
+	p := newPair(t, client.Options{
+		Swaps: map[hid.Usage]hid.Usage{hid.LeftMeta: hid.LeftCtrl},
+	})
+	p.cross(t)
+
+	p.cap.Key(hid.B, true)
+
+	c := p.waitFor(t, "key")
+	if c.Usage != hid.B {
+		t.Fatalf("B should have arrived as B, got %v", c.Usage)
+	}
+}
+
+func TestTheServerCountsTheClientAsConnected(t *testing.T) {
+	p := newPair(t, client.Options{})
+	waitUntil(t, "the client never joined", func() bool {
+		return slices.Contains(p.srv.Connected(), "cli")
+	})
+	if got := p.srv.Connected(); len(got) != 2 {
+		t.Errorf("wanted the server and one client, got %v", got)
+	}
+}
+
+func TestTheStatusNamesHowManyAreConnected(t *testing.T) {
+	p := newPair(t, client.Options{})
+	waitUntil(t, "the status never mentioned a screen", func() bool {
+		return p.srv.Status() == "1 screen connected"
+	})
+}

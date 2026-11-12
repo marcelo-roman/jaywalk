@@ -29,7 +29,7 @@ func TestExit(t *testing.T) {
 		{Point{-1, 100}, Left},
 		{Point{100, -1}, Up},
 		{Point{100, 1080}, Down},
-		// A corner leaves through the edge it went furthest past.
+
 		{Point{1930, 1085}, Right},
 		{Point{1922, 1100}, Down},
 	} {
@@ -40,7 +40,7 @@ func TestExit(t *testing.T) {
 }
 
 func TestExitOnOffsetDesktop(t *testing.T) {
-	// A second monitor to the left puts the origin at a negative x.
+
 	r := Rect{X: -1280, Y: 0, W: 3200, H: 1080}
 	if side, _ := Exit(r, Point{-1281, 10}); side != Left {
 		t.Errorf("want Left, got %v", side)
@@ -54,10 +54,9 @@ func TestEntryKeepsTheRelativePosition(t *testing.T) {
 	from := Rect{X: 0, Y: 0, W: 1920, H: 1080}
 	to := Rect{X: 0, Y: 0, W: 1280, H: 800}
 
-	// A entrada fica um pouco para dentro da borda, nao colada nela.
 	got := Entry(from, Point{1919, 540}, Right, to)
 	if got.X < 4 || got.X > to.W/20 {
-		t.Errorf("entrou em x = %d, esperava um pouco para dentro da borda esquerda", got.X)
+		t.Errorf("entered at x = %d, wanted a little inside the left edge", got.X)
 	}
 	if want := int32(399); got.Y != want {
 		t.Errorf("y = %d, want %d", got.Y, want)
@@ -73,15 +72,14 @@ func TestEntryKeepsTheRelativePosition(t *testing.T) {
 	}
 }
 
-func TestEntradaLongeDaBorda(t *testing.T) {
-	// Uma tremida de poucos pixels no sentido contrario nao pode devolver o
-	// ponteiro para a tela de onde ele veio.
+func TestEntryIsInsetFromTheEdge(t *testing.T) {
+
 	from := Rect{X: 0, Y: 0, W: 1920, H: 2160}
 	to := Rect{X: -1920, Y: 0, W: 3840, H: 2160}
 	p := Entry(from, Point{1919, 1000}, Right, to)
-	tremida := Point{X: p.X - 3, Y: p.Y}
-	if side, _ := Exit(to, tremida); side != NoSide {
-		t.Fatalf("tres pixels para tras ja saem da tela: entrou em %v, saiu por %v", p, side)
+	jitter := Point{X: p.X - 3, Y: p.Y}
+	if side, _ := Exit(to, jitter); side != NoSide {
+		t.Fatalf("three pixels back already leaves the screen: entered at %v, left by %v", p, side)
 	}
 }
 

@@ -1,9 +1,3 @@
-// Package mdns lets a flit server say where it is, and a client find one,
-// without anybody having to type an address.
-//
-// It speaks just enough DNS-SD to advertise and browse one service type, and
-// it lives next to whatever responder the machine already runs: it only ever
-// answers for names under _flit._tcp.
 package mdns
 
 import (
@@ -16,45 +10,34 @@ import (
 )
 
 const (
-	// Service is the DNS-SD type every flit server answers for.
 	Service = "_flit._tcp.local."
-	// metaQuery is how a browser asks a machine which service types it has.
+
 	metaQuery = "_services._dns-sd._udp.local."
 
-	// ttlShared is for records several machines may hold at once, ttlUnique
-	// for the ones a single machine owns.
 	ttlShared = 4500
 	ttlUnique = 120
 
-	// cacheFlush tells listeners to replace what they had for a unique record.
-	// unicastReply is the same bit in a question: answer me directly.
 	cacheFlush   = 0x8000
 	unicastReply = 0x8000
 
 	classINET = 1
 )
 
-// Server is one flit server as it appears on the network.
 type Server struct {
-	// Instance is the screen name, which is what a person recognises.
 	Instance string
-	// Host is the name the address records are held under. It is ours alone,
-	// so it never argues with the name the machine already has.
+
 	Host  string
 	Port  int
 	Addrs []net.IP
 	Text  map[string]string
 }
 
-// HostFor builds the host name a screen advertises its addresses under.
 func HostFor(instance string) string {
 	return "flit-" + strings.ToLower(instance) + ".local."
 }
 
-// fqdn is the full service instance name, "pc._flit._tcp.local.".
 func (s Server) fqdn() string { return s.Instance + "." + Service }
 
-// Addr is the address a client should dial.
 func (s Server) Addr() string {
 	if len(s.Addrs) == 0 {
 		return ""
@@ -68,8 +51,6 @@ func (s Server) String() string {
 
 func name(s string) (dnsmessage.Name, error) { return dnsmessage.NewName(s) }
 
-// records lists everything this server is willing to say about itself. The
-// pointer record is shared, the rest are ours to overwrite.
 func (s Server) records() ([]record, error) {
 	fq, err := name(s.fqdn())
 	if err != nil {

@@ -11,17 +11,16 @@ import (
 )
 
 var (
-	corLinha   = rgb(205, 205, 200)
-	corCaixa   = rgb(255, 255, 255)
-	corBorda   = rgb(150, 150, 145)
-	corEu      = rgb(228, 242, 233)
-	corEuBorda = rgb(47, 111, 78)
-	corTexto   = rgb(30, 30, 28)
-	corAlvo    = rgb(238, 246, 241)
+	lineColor     = rgb(205, 205, 200)
+	boxColor      = rgb(255, 255, 255)
+	edgeColor     = rgb(150, 150, 145)
+	selfColor     = rgb(228, 242, 233)
+	selfEdgeColor = rgb(47, 111, 78)
+	textColor     = rgb(30, 30, 28)
+	targetColor   = rgb(238, 246, 241)
 )
 
-// celula is the square at a place on the board, in window pixels.
-func (j *janela) celula(x, y int) rect {
+func (j *window) cell(x, y int) rect {
 	w := (j.grade.Right - j.grade.Left) / setup.Cols
 	h := (j.grade.Bottom - j.grade.Top) / setup.Rows
 	gap := j.px(5)
@@ -30,8 +29,7 @@ func (j *janela) celula(x, y int) rect {
 	return rect{l + gap, t + gap, l + w - gap, t + h - gap}
 }
 
-// ondeEsta reports which square a point falls on.
-func (j *janela) ondeEsta(p point) (int, int, bool) {
+func (j *window) whereIs(p point) (int, int, bool) {
 	if p.X < j.grade.Left || p.X >= j.grade.Right || p.Y < j.grade.Top || p.Y >= j.grade.Bottom {
 		return 0, 0, false
 	}
@@ -40,143 +38,139 @@ func (j *janela) ondeEsta(p point) (int, int, bool) {
 	return int((p.X - j.grade.Left) / w), int((p.Y - j.grade.Top) / h), true
 }
 
-func (j *janela) pintar() {
+func (j *window) paint() {
 	var ps paintStruct
 	hdc, _, _ := procBeginPaint.Call(uintptr(j.hwnd), uintptr(unsafe.Pointer(&ps)))
 	defer procEndPaint.Call(uintptr(j.hwnd), uintptr(unsafe.Pointer(&ps)))
 	dc := windows.Handle(hdc)
 	procSetBkMode.Call(hdc, transparent)
 
-	// O cliente ve o mesmo desenho, mas so de leitura: quem arranja e o
-	// servidor, e e ele quem conta como as telas estao.
 	if !j.st.Server() {
-		if len(j.telasCliente) == 0 {
-			j.texto(dc, rect{j.grade.Left, j.grade.Top, j.grade.Right, j.grade.Top + j.px(40)},
-				"O arranjo aparece aqui assim que um servidor for encontrado.")
+		if len(j.clientScreens) == 0 {
+			j.text(dc, rect{j.grade.Left, j.grade.Top, j.grade.Right, j.grade.Top + j.px(40)},
+				"The arrangement shows up here as soon as a server is found.")
 			return
 		}
-		for _, s := range j.telasCliente {
-			c := j.celula(s.X, s.Y)
-			borda, fundo := corBorda, corCaixa
+		for _, s := range j.clientScreens {
+			c := j.cell(s.X, s.Y)
+			edge, background := edgeColor, boxColor
 			if s.Name == j.st.Name {
-				borda, fundo = corEuBorda, corEu
+				edge, background = selfEdgeColor, selfColor
 			}
-			j.caixa(dc, c, borda, fundo, 2)
-			j.texto(dc, c, s.Name)
+			j.box(dc, c, edge, background, 2)
+			j.text(dc, c, s.Name)
 		}
 		return
 	}
 
-	alvoX, alvoY, sobre := -1, -1, false
-	if j.arrastando != "" {
-		if x, y, ok := j.ondeEsta(j.cursor); ok {
-			alvoX, alvoY, sobre = x, y, true
+	targetX, targetY, over := -1, -1, false
+	if j.dragging != "" {
+		if x, y, ok := j.whereIs(j.cursor); ok {
+			targetX, targetY, over = x, y, true
 		}
 	}
 
 	for y := 0; y < setup.Rows; y++ {
 		for x := 0; x < setup.Cols; x++ {
-			c := j.celula(x, y)
-			preenche := corCaixa
-			if sobre && x == alvoX && y == alvoY {
-				preenche = corAlvo
+			c := j.cell(x, y)
+			fills := boxColor
+			if over && x == targetX && y == targetY {
+				fills = targetColor
 			}
-			j.caixa(dc, c, corLinha, preenche, 1)
+			j.box(dc, c, lineColor, fills, 1)
 		}
 	}
 
-	presentes := map[string]bool{}
-	for _, n := range Conectadas() {
-		presentes[n] = true
+	present := map[string]bool{}
+	for _, n := range Connected() {
+		present[n] = true
 	}
 	for _, s := range j.st.Screens {
-		if s.Name == j.arrastando {
+		if s.Name == j.dragging {
 			continue
 		}
-		c := j.celula(s.X, s.Y)
-		borda, fundo, largura := corBorda, corCaixa, int32(2)
-		rotulo := s.Name
+		c := j.cell(s.X, s.Y)
+		edge, background, width := edgeColor, boxColor, int32(2)
+		label := s.Name
 		if s.Name == j.st.Name {
-			borda, fundo = corEuBorda, corEu
+			edge, background = selfEdgeColor, selfColor
 		}
-		if len(presentes) > 0 && !presentes[s.Name] {
-			// Lembrada do arranjo, mas sem ninguem do outro lado agora.
-			borda, fundo, largura = corLinha, corCaixa, 1
-			rotulo = s.Name + "\n(desligada)"
+		if len(present) > 0 && !present[s.Name] {
+
+			edge, background, width = lineColor, boxColor, 1
+			label = s.Name + "\n(offline)"
 		}
-		j.caixa(dc, c, borda, fundo, largura)
-		j.texto(dc, c, rotulo)
+		j.box(dc, c, edge, background, width)
+		j.text(dc, c, label)
 	}
 
-	if j.arrastando != "" {
+	if j.dragging != "" {
 		w := (j.grade.Right-j.grade.Left)/setup.Cols - j.px(10)
 		h := (j.grade.Bottom-j.grade.Top)/setup.Rows - j.px(10)
 		c := rect{j.cursor.X - w/2, j.cursor.Y - h/2, j.cursor.X + w/2, j.cursor.Y + h/2}
-		j.caixa(dc, c, corEuBorda, corEu, 2)
-		j.texto(dc, c, j.arrastando)
+		j.box(dc, c, selfEdgeColor, selfColor, 2)
+		j.text(dc, c, j.dragging)
 	}
 }
 
-func (j *janela) caixa(dc windows.Handle, r rect, borda, fundo uintptr, largura int32) {
-	pen, _, _ := procCreatePen.Call(psSolid, uintptr(j.px(int(largura))), borda)
-	brush, _, _ := procCreateSolidBrush.Call(fundo)
+func (j *window) box(dc windows.Handle, r rect, edge, background uintptr, width int32) {
+	pen, _, _ := procCreatePen.Call(psSolid, uintptr(j.px(int(width))), edge)
+	brush, _, _ := procCreateSolidBrush.Call(background)
 	oldPen, _, _ := procSelectObject.Call(uintptr(dc), pen)
 	oldBrush, _, _ := procSelectObject.Call(uintptr(dc), brush)
-	raio := uintptr(j.px(10))
-	procRoundRect.Call(uintptr(dc), uintptr(r.Left), uintptr(r.Top), uintptr(r.Right), uintptr(r.Bottom), raio, raio)
+	radius := uintptr(j.px(10))
+	procRoundRect.Call(uintptr(dc), uintptr(r.Left), uintptr(r.Top), uintptr(r.Right), uintptr(r.Bottom), radius, radius)
 	procSelectObject.Call(uintptr(dc), oldPen)
 	procSelectObject.Call(uintptr(dc), oldBrush)
 	procDeleteObject.Call(pen)
 	procDeleteObject.Call(brush)
 }
 
-func (j *janela) texto(dc windows.Handle, r rect, s string) {
-	old, _, _ := procSelectObject.Call(uintptr(dc), uintptr(j.fonte))
-	procSetTextColor.Call(uintptr(dc), corTexto)
-	caixa := r
-	formato := uintptr(dtCenter | dtVCenter | dtSingleLine)
+func (j *window) text(dc windows.Handle, r rect, s string) {
+	old, _, _ := procSelectObject.Call(uintptr(dc), uintptr(j.font))
+	procSetTextColor.Call(uintptr(dc), textColor)
+	box := r
+	format := uintptr(dtCenter | dtVCenter | dtSingleLine)
 	if strings.Contains(s, "\n") {
-		formato = dtCenter | dtWordBreak
+		format = dtCenter | dtWordBreak
 	}
 	procDrawText.Call(uintptr(dc),
 		uintptr(unsafe.Pointer(utf16(s))), ^uintptr(0),
-		uintptr(unsafe.Pointer(&caixa)), formato)
+		uintptr(unsafe.Pointer(&box)), format)
 	procSelectObject.Call(uintptr(dc), old)
 }
 
-func (j *janela) pegar(p point) {
+func (j *window) take(p point) {
 	if !j.st.Server() {
 		return
 	}
-	x, y, ok := j.ondeEsta(p)
+	x, y, ok := j.whereIs(p)
 	if !ok {
 		return
 	}
-	tela := j.st.At(x, y)
-	if tela == nil {
+	screen := j.st.At(x, y)
+	if screen == nil {
 		return
 	}
-	j.arrastando = tela.Name
+	j.dragging = screen.Name
 	j.cursor = p
 	procSetCapture.Call(uintptr(j.hwnd))
 	procInvalidateRect.Call(uintptr(j.hwnd), 0, 0)
 }
 
-// soltar grava assim que a tela e largada: o arranjo vale na hora, sem
-// ninguem ter que confirmar.
-func (j *janela) soltar(p point) {
-	if j.arrastando == "" {
+func (j *window) release(p point) {
+	if j.dragging == "" {
 		return
 	}
 	procReleaseCapture.Call()
-	mudou := false
-	if x, y, ok := j.ondeEsta(p); ok {
-		j.st.Move(j.arrastando, x, y)
-		mudou = true
+	changed := false
+	if x, y, ok := j.whereIs(p); ok {
+		j.st.Move(j.dragging, x, y)
+		changed = true
 	}
-	j.arrastando = ""
+	j.dragging = ""
 	procInvalidateRect.Call(uintptr(j.hwnd), 0, 1)
-	if mudou {
-		j.gravar()
+	if changed {
+		j.persist()
 	}
 }

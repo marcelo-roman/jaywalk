@@ -9,21 +9,19 @@ import (
 	"path/filepath"
 )
 
-// restart puts flit back up in the role that was just chosen. The launcher is
-// rewritten too, because it names the role and the role is what changed.
 func Restart(role string) error {
 	command := "client"
-	if role == "servidor" {
+	if role == "server" {
 		command = "server"
 	}
 	home := os.Getenv("USERPROFILE")
 	if home == "" {
-		return fmt.Errorf("não achei a pasta do usuário")
+		return fmt.Errorf("cannot find the user folder")
 	}
 	dir := filepath.Join(home, "flit")
 	exe := filepath.Join(dir, "flit.exe")
 	if _, err := os.Stat(exe); err != nil {
-		return fmt.Errorf("o flit não está instalado em %s", dir)
+		return fmt.Errorf("flit is not installed at %s", dir)
 	}
 	log := filepath.Join(dir, role+".log")
 	vbs := filepath.Join(dir, "flit.vbs")

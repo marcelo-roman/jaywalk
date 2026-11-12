@@ -18,14 +18,8 @@ import (
 
 const wmAppQuit = 0x8003
 
-// recentreMargin is how far the real pointer may wander from the anchor before
-// it is put back. Warping on every single event means a user32 call inside the
-// hook a thousand times a second, which is felt as a stutter; warping only near
-// the edges of the desktop costs nothing and the deltas stay exact either way.
 const recentreMargin = 200
 
-// active is the capture the hook callbacks belong to. Windows hands the hook
-// no context of its own, and one process only ever has one capture.
 var active atomic.Pointer[winCapture]
 
 type winCapture struct {
@@ -34,18 +28,17 @@ type winCapture struct {
 
 	events chan<- Event
 
-	// Touched only from the hook thread.
 	hwnd    windows.Handle
 	anchor  point
 	last    point
 	overlay bool
-	// cru diz se o movimento vem do dispositivo, sem a curva do sistema.
-	cru bool
 
-	aviso     func(string, ...any)
+	raw bool
+
+	warning   func(string, ...any)
 	hwndReady atomic.Uintptr
 	dropped   atomic.Uint64
-	vistos    atomic.Uint64
+	seen      atomic.Uint64
 }
 
 func newCapture() (Capture, error) {
@@ -112,7 +105,7 @@ func (c *winCapture) Run(ctx context.Context, events chan<- Event) error {
 	}
 	defer procDestroyWindow.Call(uintptr(c.hwnd))
 
-	c.log("captura pronta", "movimento_cru", c.cru)
+	c.log("capture ready", "raw_motion", c.raw)
 
 	mouseHook, _, err := procSetWindowsHookEx.Call(whMouseLL, mouseCallback, 0, 0)
 	if mouseHook == 0 {
@@ -147,9 +140,6 @@ func (c *winCapture) Run(ctx context.Context, events chan<- Event) error {
 	}
 }
 
-// The overlay is a full desktop, almost transparent window shown only while
-// grabbing. It exists to answer WM_SETCURSOR with no cursor at all, which is
-// the only way to hide the pointer of a process that owns no window.
 func (c *winCapture) createOverlay() error {
 	inst, _, _ := procGetModuleHandle.Call(0)
 	class := windows.StringToUTF16Ptr("flitOverlay")
@@ -159,9 +149,8 @@ func (c *winCapture) createOverlay() error {
 		hInstance:     windows.Handle(inst),
 		lpszClassName: class,
 	}
-	// Uma classe que ja existe e o caso normal da segunda vez em diante: o
-	// registro vale para o processo inteiro e sobrevive a janela.
-	if r, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !jaRegistrada(err) {
+
+	if r, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !alreadyRegistered(err) {
 		return fmt.Errorf("capture: cannot register the overlay class: %w", err)
 	}
 	b := c.bounds
@@ -179,7 +168,7 @@ func (c *winCapture) createOverlay() error {
 	c.hwnd = windows.Handle(hwnd)
 	c.hwndReady.Store(hwnd)
 	procSetLayeredWindowAttrs.Call(hwnd, 0, 1, lwaAlpha)
-	c.cru = ouvirDispositivo(c.hwnd)
+	c.raw = listenDevice(c.hwnd)
 	return nil
 }
 
@@ -197,16 +186,14 @@ func (c *winCapture) setGrab(on bool) {
 	c.last = getCursorPos()
 }
 
-// log e um buraco por onde a captura conta o que decidiu, ja que ela nasce
-// antes de existir servidor para registrar por ela.
 func (c *winCapture) log(msg string, args ...any) {
-	if c.aviso != nil {
-		c.aviso(msg, args...)
+	if c.warning != nil {
+		c.warning(msg, args...)
 	}
 }
 
 func (c *winCapture) emit(e Event) {
-	c.vistos.Add(1)
+	c.seen.Add(1)
 	select {
 	case c.events <- e:
 	default:
@@ -214,12 +201,9 @@ func (c *winCapture) emit(e Event) {
 	}
 }
 
-// Dropped counts the events thrown away because the consumer fell behind.
 func (c *winCapture) Dropped() uint64 { return c.dropped.Load() }
 
-// Vistos counts every event the hook handed us, to tell a slow hand from a
-// hook the system is throttling.
-func (c *winCapture) Vistos() uint64 { return c.vistos.Load() }
+func (c *winCapture) Seen() uint64 { return c.seen.Load() }
 
 var wndProcCallback = windows.NewCallback(func(hwnd windows.Handle, message uint32, wParam, lParam uintptr) uintptr {
 	switch message {
@@ -233,7 +217,7 @@ var wndProcCallback = windows.NewCallback(func(hwnd windows.Handle, message uint
 		return 0
 	case wmInput:
 		if c := active.Load(); c != nil && c.grabbed.Load() {
-			if dx, dy, ok := movimentoCru(lParam); ok {
+			if dx, dy, ok := rawMotion(lParam); ok {
 				c.emit(Event{Kind: MouseMove, DX: dx, DY: dy})
 			}
 		}
@@ -253,8 +237,7 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 		return r
 	}
-	// The hook argument points at a struct the OS owns and keeps alive for the
-	// length of this call, which is what makes the conversion sound.
+
 	h := (*msLLHook)(unsafe.Pointer(lParam))
 	if h.DwExtraInfo == flitTag {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
@@ -270,16 +253,11 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 			c.emit(Event{Kind: MouseMove, Pos: geom.Point{X: h.Pt.X, Y: h.Pt.Y}, DX: dx, DY: dy})
 			break
 		}
-		// Com o movimento vindo do dispositivo, o gancho so serve para engolir
-		// o que aconteceria nesta maquina.
-		if !c.cru && (dx != 0 || dy != 0) {
+
+		if !c.raw && (dx != 0 || dy != 0) {
 			c.emit(Event{Kind: MouseMove, DX: dx, DY: dy})
 		}
-		// Ao recentrar, a referencia passa a ser onde o cursor ficou de fato.
-		// Esperar o warp chegar como evento nao funciona: SetCursorPos move o
-		// cursor sem passar pelo gancho, e a referencia ficaria na borda
-		// enquanto o cursor esta no centro -- o movimento seguinte viraria um
-		// salto do tamanho da tela.
+
 		if abs32(h.Pt.X-c.anchor.X) > recentreMargin || abs32(h.Pt.Y-c.anchor.Y) > recentreMargin {
 			setCursorPos(c.anchor.X, c.anchor.Y)
 			c.last = getCursorPos()
@@ -315,7 +293,7 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 		return r
 	}
-	// As above, the OS owns this struct for the length of the call.
+
 	h := (*kbdLLHook)(unsafe.Pointer(lParam))
 	if h.DwExtraInfo == flitTag {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
@@ -340,10 +318,9 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 	return r
 })
 
-// jaRegistrada reports the one failure of RegisterClassEx that is not one.
-func jaRegistrada(err error) bool {
+func alreadyRegistered(err error) bool {
 	var errno syscall.Errno
-	return errors.As(err, &errno) && errno == 1410 // ERROR_CLASS_ALREADY_EXISTS
+	return errors.As(err, &errno) && errno == 1410
 }
 
 func abs32(v int32) int32 {
@@ -353,5 +330,4 @@ func abs32(v int32) int32 {
 	return v
 }
 
-// Explique da a captura um lugar para contar o que decidiu.
-func (c *winCapture) Explique(f func(string, ...any)) { c.aviso = f }
+func (c *winCapture) Explain(f func(string, ...any)) { c.warning = f }

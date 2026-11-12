@@ -12,8 +12,6 @@ func run(ctx context.Context, tip string, items []Item) error {
 	return nil
 }
 
-// JaExiste is only a question worth asking where windows have classes.
-func JaExiste() bool { return false }
+func AlreadyExists() bool { return false }
 
-// PedirSaida has nobody to ask.
-func PedirSaida(limite time.Duration) {}
+func RequestQuit(limit time.Duration) {}

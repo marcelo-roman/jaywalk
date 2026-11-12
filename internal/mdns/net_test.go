@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-// TestOverTheWire is the only test here that needs a working network. It
-// skips rather than fails when the machine has no usable multicast, which is
-// common inside containers, and the packet level tests cover the rest.
 func TestOverTheWire(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs multicast")
@@ -53,8 +50,7 @@ func TestOverTheWire(t *testing.T) {
 }
 
 func TestLookupNamesTheChoicesWhenThereAreSeveral(t *testing.T) {
-	// Lookup only reaches the network when it has to, so an empty answer is
-	// enough to check the wording people will actually see.
+
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	if _, err := Lookup(ctx, "nobody", 100*time.Millisecond, nil); err == nil {

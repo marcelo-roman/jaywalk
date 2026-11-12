@@ -1,7 +1,5 @@
 package hid
 
-// ScanCode is a set-1 make code. Extended keys carry the 0xE0 prefix flag
-// separately, the way SendInput and the low level keyboard hook report them.
 type ScanCode struct {
 	Code     uint16
 	Extended bool
@@ -50,13 +48,11 @@ var fromScan = func() map[ScanCode]Usage {
 	return m
 }()
 
-// ToScanCode maps a usage to the Windows scan code that produces it.
 func ToScanCode(u Usage) (ScanCode, bool) {
 	s, ok := toScan[u]
 	return s, ok
 }
 
-// FromScanCode maps a Windows scan code back to a usage.
 func FromScanCode(code uint16, extended bool) (Usage, bool) {
 	u, ok := fromScan[ScanCode{code, extended}]
 	return u, ok

@@ -18,8 +18,6 @@ import (
 	"flit/internal/hid"
 )
 
-// active is the capture the event tap belongs to. The tap callback gets no
-// context of its own, and one process only ever has one capture.
 var active atomic.Pointer[macCapture]
 
 type macCapture struct {
@@ -66,7 +64,6 @@ func (c *macCapture) Run(ctx context.Context, events chan<- Event) error {
 	}
 	defer active.Store(nil)
 
-	// However this returns, the pointer must be given back to this desktop.
 	defer c.Grab(false)
 
 	c.events = events
@@ -97,7 +94,6 @@ func (c *macCapture) emit(e Event) {
 	}
 }
 
-// Dropped counts the events thrown away because the consumer fell behind.
 func (c *macCapture) Dropped() uint64 { return c.dropped.Load() }
 
 var modifierMasks = map[hid.Usage]uint64{
@@ -118,7 +114,7 @@ func flitTapCallback(proxy C.CGEventTapProxy, typ C.CGEventType, event C.CGEvent
 	if c == nil {
 		return event
 	}
-	// macOS switches the tap off if a callback ever takes too long.
+
 	if typ == C.kCGEventTapDisabledByTimeout || typ == C.kCGEventTapDisabledByUserInput {
 		C.flit_tap_reenable()
 		return event
@@ -162,15 +158,14 @@ func flitTapCallback(proxy C.CGEventTapProxy, typ C.CGEventType, event C.CGEvent
 		}
 
 	case C.kCGEventFlagsChanged:
-		// A modifier reports no direction, only the new state of the flags.
+
 		code := uint16(C.CGEventGetIntegerValueField(event, C.kCGKeyboardEventKeycode))
 		flags := uint64(C.CGEventGetFlags(event))
 		c.flags = flags
 		if u, ok := hid.FromVirtualKey(code); ok {
 			if mask, known := modifierMasks[u]; known {
 				if u == hid.CapsLock {
-					// Caps lock reports a lock state rather than a key state,
-					// so send it as a tap and let the other side toggle too.
+
 					c.emit(Event{Kind: KeyStroke, Usage: u, Down: true})
 					c.emit(Event{Kind: KeyStroke, Usage: u, Down: false})
 				} else {
@@ -181,9 +176,7 @@ func flitTapCallback(proxy C.CGEventTapProxy, typ C.CGEventType, event C.CGEvent
 	}
 
 	if c.grabbed.Load() {
-		// Returning the zero event is how a tap swallows what it just saw.
-		// It is spelled out rather than written as nil because the SDK does
-		// not hand cgo a plain pointer type here.
+
 		var swallow C.CGEventRef
 		return swallow
 	}

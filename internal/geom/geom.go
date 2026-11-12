@@ -1,12 +1,9 @@
-// Package geom holds the desktop geometry shared by every other package.
 package geom
 
 import "strings"
 
-// Point is a pixel position in a desktop's own coordinate space.
 type Point struct{ X, Y int32 }
 
-// Rect is a desktop, or the bounding box of several monitors.
 type Rect struct{ X, Y, W, H int32 }
 
 func (r Rect) Right() int32  { return r.X + r.W }
@@ -18,7 +15,6 @@ func (r Rect) Contains(p Point) bool {
 	return p.X >= r.X && p.X < r.Right() && p.Y >= r.Y && p.Y < r.Bottom()
 }
 
-// Clamp pulls a point inside the rect.
 func (r Rect) Clamp(p Point) Point {
 	if p.X < r.X {
 		p.X = r.X
@@ -37,7 +33,6 @@ func (r Rect) Clamp(p Point) Point {
 
 func (r Rect) Center() Point { return Point{r.X + r.W/2, r.Y + r.H/2} }
 
-// Side names an edge of a desktop.
 type Side int
 
 const (
@@ -76,7 +71,6 @@ func (s Side) Opposite() Side {
 	return NoSide
 }
 
-// ParseSide accepts the names used in the config file.
 func ParseSide(s string) (Side, bool) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "left":
@@ -91,10 +85,8 @@ func ParseSide(s string) (Side, bool) {
 	return NoSide, false
 }
 
-// Sides lists the edges in a stable order.
 var Sides = []Side{Left, Right, Up, Down}
 
-// Exit reports through which edge p left r, and how far past it went.
 func Exit(r Rect, p Point) (Side, int32) {
 	var side Side
 	var over int32
@@ -111,12 +103,8 @@ func Exit(r Rect, p Point) (Side, int32) {
 	return side, over
 }
 
-// Entry maps the point where the pointer left `from` through `side` onto the
-// matching spot on `to`, keeping its relative position along the shared edge.
 func Entry(from Rect, p Point, side Side, to Rect) Point {
-	// Entrar colado na borda deixa o ponteiro preso na fronteira: dois pixels
-	// de tremida no sentido contrario e ele volta. Entra-se um pouco para
-	// dentro, proporcional ao tamanho da tela.
+
 	inset := min(to.W, to.H) / 100
 	if inset < 8 {
 		inset = 8

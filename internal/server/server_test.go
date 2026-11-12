@@ -17,8 +17,6 @@ import (
 	"flit/internal/server"
 )
 
-// discovered asks the rig for a client with no address, which has to find the
-// server on the network.
 const discovered = "discovered"
 
 var (
@@ -33,15 +31,11 @@ type rig struct {
 	stopClient context.CancelFunc
 }
 
-// newRig wires a server with a made up desktop to a real client over a real
-// socket, and hands back the two ends to poke at.
 func newRig(t *testing.T, opts server.Options) *rig {
 	t.Helper()
 	return newRigWith(t, opts, "")
 }
 
-// newRigWith is the same, with a say in how the client finds the server. An
-// empty address means it has to discover one.
 func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 	t.Helper()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -78,8 +72,7 @@ func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 		connect = srv.Addr()
 	case discovered:
 		connect = ""
-		// Containers often have no working multicast, and that says something
-		// about the machine rather than about flit.
+
 		look, cancelLook := context.WithTimeout(ctx, 3*time.Second)
 		_, err := mdns.Lookup(look, "srv", 2*time.Second, nil)
 		cancelLook()
@@ -113,8 +106,6 @@ func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 	return r
 }
 
-// waitForClient nudges the pointer at the right edge until the crossing lands,
-// which is also how it waits for the client to have joined.
 func (r *rig) waitForClient(t *testing.T) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -149,7 +140,6 @@ func (r *rig) mustNext(t *testing.T, what string) fake.Call {
 	return c
 }
 
-// waitFor skips whatever else is in flight until the call it wants shows up.
 func (r *rig) waitFor(t *testing.T, what string) fake.Call {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
@@ -163,9 +153,7 @@ func (r *rig) waitFor(t *testing.T, what string) fake.Call {
 	return fake.Call{}
 }
 
-// voltar traz o ponteiro de volta, esperando a carencia que impede ir e voltar
-// no mesmo gesto.
-func (r *rig) voltar() {
+func (r *rig) back() {
 	time.Sleep(300 * time.Millisecond)
 	r.cap.Move(-2000, 0)
 }
@@ -196,8 +184,7 @@ func TestEnterKeepsTheHeightOfTheCrossing(t *testing.T) {
 	r := newRig(t, server.Options{})
 	r.drain()
 
-	// Leave the server screen a quarter of the way down its edge.
-	r.voltar()
+	r.back()
 	r.waitFor(t, "reset")
 	r.drain()
 	r.cap.MoveTo(geom.Point{X: 1919, Y: 270})
@@ -252,7 +239,7 @@ func TestPointerComesBack(t *testing.T) {
 	r := newRig(t, server.Options{})
 	r.drain()
 
-	r.voltar()
+	r.back()
 	r.waitFor(t, "reset")
 	if r.cap.Grabbed() {
 		t.Fatal("local input should be flowing again once the pointer is home")
@@ -265,7 +252,7 @@ func TestPointerComesBack(t *testing.T) {
 func TestNothingIsSentHomeAfterTheClientLeaves(t *testing.T) {
 	r := newRig(t, server.Options{})
 	r.drain()
-	r.voltar()
+	r.back()
 	r.waitFor(t, "reset")
 
 	r.cap.Key(hid.A, true)
@@ -277,8 +264,8 @@ func TestNothingIsSentHomeAfterTheClientLeaves(t *testing.T) {
 func TestADragDoesNotCrossScreens(t *testing.T) {
 	r := newRig(t, server.Options{})
 	r.drain()
-	// Come home first, then start a drag against the edge.
-	r.voltar()
+
+	r.back()
 	r.waitFor(t, "reset")
 	r.drain()
 
@@ -306,8 +293,6 @@ func TestTheHomeHotkeyBringsThePointerBack(t *testing.T) {
 	r.cap.Key(hid.LeftAlt, true)
 	r.cap.Key(hid.F12, true)
 
-	// The first two keys are still forwarded, the third one completes the
-	// combination and takes the pointer home.
 	r.waitFor(t, "reset")
 	if r.cap.Grabbed() {
 		t.Fatal("the hotkey should have released the local input")
@@ -330,7 +315,7 @@ func TestTheLockHotkeyKeepsThePointerPut(t *testing.T) {
 	r.cap.Key(hid.LeftCtrl, false)
 	r.drain()
 
-	r.voltar()
+	r.back()
 	if !r.cap.Grabbed() {
 		t.Fatal("a locked pointer should have stayed on the client")
 	}
@@ -356,8 +341,7 @@ func TestAClientThatDiesGivesThePointerBack(t *testing.T) {
 }
 
 func TestTheClientFindsTheServerOnItsOwn(t *testing.T) {
-	// The advertised address is the one on the network card, so the server
-	// has to be listening on more than the loopback for this to be dialable.
+
 	r := newRigWith(t, server.Options{Advertise: true, Listen: "0.0.0.0:0"}, discovered)
 	r.drain()
 
@@ -367,23 +351,22 @@ func TestTheClientFindsTheServerOnItsOwn(t *testing.T) {
 	}
 }
 
-func TestUmaTelaDesconhecidaEntraSozinha(t *testing.T) {
-	// O cliente do rig se chama "cli" e o layout so conhece "srv" e "cli";
-	// aqui um terceiro nome chega sem ter sido declarado em lugar nenhum.
+func TestUnknownScreenJoinsOnItsOwn(t *testing.T) {
+
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	l := layout.New()
 	l.Declare("srv")
 
 	cap := fake.NewCapture(serverDesktop)
-	guardado := make(chan map[string]map[string]string, 4)
+	stored := make(chan map[string]map[string]string, 4)
 	srv, err := server.New(l, server.Options{
 		Name:     "srv",
 		Listen:   "127.0.0.1:0",
 		Secret:   []byte("test-secret"),
 		Capture:  cap,
 		Log:      quiet,
-		OnLayout: func(m map[string]map[string]string) { guardado <- m },
+		OnLayout: func(m map[string]map[string]string) { stored <- m },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -397,7 +380,7 @@ func TestUmaTelaDesconhecidaEntraSozinha(t *testing.T) {
 
 	in := fake.NewInjector(clientDesktop)
 	c, err := client.New(client.Options{
-		Name:      "recem-chegada",
+		Name:      "newcomer",
 		Connect:   srv.Addr(),
 		Secret:    []byte("test-secret"),
 		Reconnect: 20 * time.Millisecond,
@@ -411,40 +394,40 @@ func TestUmaTelaDesconhecidaEntraSozinha(t *testing.T) {
 	cap.Started()
 
 	select {
-	case telas := <-guardado:
-		lado, ok := telas["srv"]
+	case screens := <-stored:
+		side, ok := screens["srv"]
 		if !ok {
-			t.Fatalf("o arranjo guardado nao fala do servidor: %v", telas)
+			t.Fatalf("the stored arrangement says nothing about the server: %v", screens)
 		}
-		achou := false
-		for _, vizinha := range lado {
-			if vizinha == "recem-chegada" {
-				achou = true
+		found := false
+		for _, neighbour := range side {
+			if neighbour == "newcomer" {
+				found = true
 			}
 		}
-		if !achou {
-			t.Fatalf("a tela nova nao ficou ao lado do servidor: %v", telas)
+		if !found {
+			t.Fatalf("the new screen did not land beside the server: %v", screens)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("uma tela que chegou sozinha nao ganhou lugar nenhum")
+		t.Fatal("a screen that turned up on its own got no place at all")
 	}
 }
 
-func TestTelaQueSaiPerdeOLugar(t *testing.T) {
+func TestScreenThatLeavesLosesItsPlace(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	l := layout.New()
 	l.Declare("srv")
 
 	cap := fake.NewCapture(serverDesktop)
-	arranjos := make(chan map[string]map[string]string, 8)
+	arrangements := make(chan map[string]map[string]string, 8)
 	srv, err := server.New(l, server.Options{
 		Name:     "srv",
 		Listen:   "127.0.0.1:0",
 		Secret:   []byte("test-secret"),
 		Capture:  cap,
 		Log:      quiet,
-		OnLayout: func(m map[string]map[string]string) { arranjos <- m },
+		OnLayout: func(m map[string]map[string]string) { arrangements <- m },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -456,42 +439,40 @@ func TestTelaQueSaiPerdeOLugar(t *testing.T) {
 	defer cancel()
 	go srv.Serve(ctx)
 
-	clienteCtx, pararCliente := context.WithCancel(ctx)
+	clientCtx, stopClient := context.WithCancel(ctx)
 	c, err := client.New(client.Options{
-		Name:      "passageira",
+		Name:      "passer-by",
 		Connect:   srv.Addr(),
 		Secret:    []byte("test-secret"),
-		Reconnect: time.Hour, // uma vez so: nao deve voltar sozinha
+		Reconnect: time.Hour,
 		Injector:  fake.NewInjector(clientDesktop),
 		Log:       quiet,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	go c.Run(clienteCtx)
+	go c.Run(clientCtx)
 	cap.Started()
 
-	// Chegou: ganha lugar ao lado do servidor.
 	select {
-	case telas := <-arranjos:
-		if len(telas["srv"]) == 0 {
-			t.Fatalf("a tela nova nao ganhou lugar: %v", telas)
+	case screens := <-arrangements:
+		if len(screens["srv"]) == 0 {
+			t.Fatalf("the new screen got no place: %v", screens)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("ninguem entrou no arranjo")
+		t.Fatal("nobody joined the arrangement")
 	}
 
-	// Saiu: o lugar tem que ficar livre para a proxima.
-	pararCliente()
-	prazo := time.After(5 * time.Second)
+	stopClient()
+	deadline := time.After(5 * time.Second)
 	for {
 		select {
-		case telas := <-arranjos:
-			if _, ainda := telas["passageira"]; !ainda && len(telas["srv"]) == 0 {
+		case screens := <-arrangements:
+			if _, still := screens["passer-by"]; !still && len(screens["srv"]) == 0 {
 				return
 			}
-		case <-prazo:
-			t.Fatal("a tela que saiu continuou ocupando lugar no arranjo")
+		case <-deadline:
+			t.Fatal("the screen that left kept its place in the arrangement")
 		}
 	}
 }

@@ -150,23 +150,22 @@ func TestSecretComesFromTheEnvironmentFirst(t *testing.T) {
 
 func TestMissingSecretSaysWhatToDo(t *testing.T) {
 	t.Setenv("FLIT_SECRET", "")
-	falta := filepath.Join(t.TempDir(), "nope")
-	cfg := &Config{SecretFile: falta}
+	missing := filepath.Join(t.TempDir(), "nope")
+	cfg := &Config{SecretFile: missing}
 	_, err := cfg.ResolveSecret()
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	// O erro tem que dizer onde o segredo foi procurado: e a unica coisa que
-	// resolve o problema de quem esta lendo.
-	if got := err.Error(); !contains(got, falta) {
-		t.Errorf("o erro devia nomear %q, veio %q", falta, got)
+
+	if got := err.Error(); !contains(got, missing) {
+		t.Errorf("the error should name %q, got %q", missing, got)
 	}
 }
 
-func TestSegredoAoLadoDaConfiguracao(t *testing.T) {
+func TestSecretBesideTheConfig(t *testing.T) {
 	t.Setenv("FLIT_SECRET", "")
 	pasta := t.TempDir()
-	if err := os.WriteFile(filepath.Join(pasta, "secret"), []byte("do-lado\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(pasta, "secret"), []byte("do-side\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(pasta, "flit.yaml")
@@ -177,19 +176,17 @@ func TestSegredoAoLadoDaConfiguracao(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Um nome sem caminho se resolve contra a pasta de onde veio a
-	// configuracao, para uma pasta inteira poder ser copiada ou aberta pela
-	// rede sem reescrever nada.
+
 	got, err := cfg.ResolveSecret()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(got) != "do-lado" {
-		t.Errorf("segredo = %q", got)
+	if string(got) != "do-side" {
+		t.Errorf("secret = %q", got)
 	}
-	// O log leva o nome da maquina: a mesma pasta pode ser aberta por varias.
-	if quero := filepath.Join(pasta, "flit-"+cfg.ScreenName()+".log"); cfg.LogPath() != quero {
-		t.Errorf("log em %q, esperava %q", cfg.LogPath(), quero)
+
+	if want := filepath.Join(pasta, "flit-"+cfg.ScreenName()+".log"); cfg.LogPath() != want {
+		t.Errorf("log at %q, wanted %q", cfg.LogPath(), want)
 	}
 }
 

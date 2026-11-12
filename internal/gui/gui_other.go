@@ -9,5 +9,5 @@ import (
 )
 
 func open(ctx context.Context, configPath string, onSave func()) error {
-	return fmt.Errorf("a janela de configuração ainda é só do Windows, e isto é %s", runtime.GOOS)
+	return fmt.Errorf("the settings window is Windows only, and this is %s", runtime.GOOS)
 }

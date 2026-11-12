@@ -7,10 +7,6 @@ import (
 	"os"
 )
 
-// notTrusted spells out the whole cure, because the usual reason for landing
-// here twice is a stale entry: the permission is bound to the signature of the
-// executable, so a rebuilt binary is a stranger to it even though the old name
-// is still sitting in the list, switched on.
 func notTrusted() error {
 	me, err := os.Executable()
 	if err != nil {

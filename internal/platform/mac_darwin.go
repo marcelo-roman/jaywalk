@@ -12,7 +12,6 @@ import (
 	"flit/internal/geom"
 )
 
-// Device dependent modifier bits, as IOKit reports them in the event flags.
 const (
 	maskLeftCtrl   = 0x00000001
 	maskLeftShift  = 0x00000002
@@ -41,8 +40,6 @@ func warpCursor(p geom.Point) { C.flit_warp(C.double(p.X), C.double(p.Y)) }
 
 func setGrabbed(on bool) { C.flit_grab(cbool(on)) }
 
-// Trusted reports whether this process may read and post events, which on
-// macOS means it is ticked under Privacy > Accessibility.
 func Trusted(prompt bool) bool { return C.flit_trusted(cbool(prompt)) != 0 }
 
 func cbool(b bool) C.int {

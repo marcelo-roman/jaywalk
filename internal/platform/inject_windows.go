@@ -12,16 +12,13 @@ import (
 
 const vkPauseInject = 0x13
 
-// winInjector faz tudo numa thread propria. A area de trabalho a que se
-// injeta e uma propriedade da *thread*, e o Go troca goroutine de thread quando
-// quer: sem uma thread fixa nao ha como seguir a troca para a tela de bloqueio.
 type winInjector struct {
 	keys    map[hid.Usage]bool
 	buttons map[uint8]bool
 
-	ordens  chan func()
+	orders  chan func()
 	desktop string
-	olhado  time.Time
+	looked  time.Time
 }
 
 func newInjector() (Injector, error) {
@@ -29,56 +26,48 @@ func newInjector() (Injector, error) {
 	i := &winInjector{
 		keys:    map[hid.Usage]bool{},
 		buttons: map[uint8]bool{},
-		ordens:  make(chan func(), 64),
+		orders:  make(chan func(), 64),
 	}
-	pronto := make(chan struct{})
-	go i.atender(pronto)
-	<-pronto
+	ready := make(chan struct{})
+	go i.serve(ready)
+	<-ready
 	return i, nil
 }
 
-// atender e a thread que injeta. Antes de cada ordem ela confere se a area de
-// trabalho que recebe entrada mudou -- e o que acontece ao bloquear a tela ou
-// ao aparecer um UAC -- e se religa a ela.
-func (i *winInjector) atender(pronto chan struct{}) {
+func (i *winInjector) serve(ready chan struct{}) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	i.desktop = desktopDaThread()
-	close(pronto)
+	i.desktop = threadDesktop()
+	close(ready)
 
-	for f := range i.ordens {
-		if time.Since(i.olhado) > 200*time.Millisecond {
-			i.olhado = time.Now()
-			if nome, trocou := seguirEntrada(i.desktop); trocou {
-				i.desktop = nome
+	for f := range i.orders {
+		if time.Since(i.looked) > 200*time.Millisecond {
+			i.looked = time.Now()
+			if name, swapped := followInput(i.desktop); swapped {
+				i.desktop = name
 			}
 		}
 		f()
 	}
 }
 
-// fazer entrega uma ordem a thread da injecao e espera ela terminar.
-func (i *winInjector) fazer(f func()) {
-	feito := make(chan struct{})
-	i.ordens <- func() { f(); close(feito) }
-	<-feito
+func (i *winInjector) build(f func()) {
+	done := make(chan struct{})
+	i.orders <- func() { f(); close(done) }
+	<-done
 }
 
-// Desktop diz a qual area de trabalho a injecao esta ligada agora.
 func (i *winInjector) Desktop() string { return i.desktop }
 
 func (i *winInjector) Bounds() geom.Rect { return virtualScreen() }
 
 func (i *winInjector) Move(p geom.Point) {
 	b := virtualScreen()
-	// NoCoalesce keeps Windows from merging positions it thinks are close
-	// together, which is what makes a forwarded pointer look like it skips.
+
 	sendInputs(mouseEvent(mouseEventFMove|mouseEventFAbsolute|mouseEventFVirtualDsk|mouseEventFNoCoalesce,
 		normalize(p.X-b.X, b.W), normalize(p.Y-b.Y, b.H), 0))
 }
 
-// normalize turns a pixel offset into the 0..65535 range SendInput wants,
-// rounding to the nearest pixel on the way back.
 func normalize(v, size int32) int32 {
 	if size <= 1 {
 		return 0
@@ -87,18 +76,16 @@ func normalize(v, size int32) int32 {
 	return int32((int64(v)*65535 + span/2) / span)
 }
 
-// MoveBy hands the movement to Windows, which applies the pointer speed and
-// the precision curve this machine is set to.
 func (i *winInjector) MoveBy(dx, dy int32) {
 	if dx == 0 && dy == 0 {
 		return
 	}
-	i.fazer(func() { sendInputs(mouseEvent(mouseEventFMove, dx, dy, 0)) })
+	i.build(func() { sendInputs(mouseEvent(mouseEventFMove, dx, dy, 0)) })
 }
 
 func (i *winInjector) Cursor() geom.Point {
 	var p geom.Point
-	i.fazer(func() {
+	i.build(func() {
 		q := getCursorPos()
 		p = geom.Point{X: q.X, Y: q.Y}
 	})
@@ -106,10 +93,10 @@ func (i *winInjector) Cursor() geom.Point {
 }
 
 func (i *winInjector) Button(b uint8, down bool) {
-	i.fazer(func() { i.botao(b, down) })
+	i.build(func() { i.button(b, down) })
 }
 
-func (i *winInjector) botao(b uint8, down bool) {
+func (i *winInjector) button(b uint8, down bool) {
 	var flags uint32
 	var data uint32
 	switch b {
@@ -137,10 +124,10 @@ func (i *winInjector) botao(b uint8, down bool) {
 }
 
 func (i *winInjector) Wheel(dx, dy int32) {
-	i.fazer(func() { i.roda(dx, dy) })
+	i.build(func() { i.runs(dx, dy) })
 }
 
-func (i *winInjector) roda(dx, dy int32) {
+func (i *winInjector) runs(dx, dy int32) {
 	var ins []input
 	if dy != 0 {
 		ins = append(ins, mouseEvent(mouseEventFWheel, 0, 0, uint32(dy)))
@@ -152,10 +139,10 @@ func (i *winInjector) roda(dx, dy int32) {
 }
 
 func (i *winInjector) Key(u hid.Usage, down bool) {
-	i.fazer(func() { i.tecla(u, down) })
+	i.build(func() { i.key(u, down) })
 }
 
-func (i *winInjector) tecla(u hid.Usage, down bool) {
+func (i *winInjector) key(u hid.Usage, down bool) {
 	if u == hid.Pause {
 		sendInputs(keyEvent(vkPauseInject, 0, pick(down, 0, keyEventFKeyUp)))
 		i.track(u, down)
@@ -185,19 +172,19 @@ func (i *winInjector) track(u hid.Usage, down bool) {
 }
 
 func (i *winInjector) Reset() {
-	i.fazer(func() {
+	i.build(func() {
 		for u := range i.keys {
-			i.tecla(u, false)
+			i.key(u, false)
 		}
 		for b := range i.buttons {
-			i.botao(b, false)
+			i.button(b, false)
 		}
 	})
 }
 
 func (i *winInjector) Close() error {
 	i.Reset()
-	close(i.ordens)
+	close(i.orders)
 	return nil
 }
 

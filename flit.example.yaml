@@ -1,38 +1,38 @@
-# Um arquivo só, copiado igual para todas as máquinas. Cada uma lê a metade
-# que corresponde ao papel com que foi iniciada.
+# One file, copied unchanged to every machine. Each one reads the half that
+# matches the role it was started with.
 
-# Nome desta máquina no layout. Sem isso, vale o hostname.
+# This machine's name in the layout. Without it, the hostname is used.
 name: mba
 
-# O segredo compartilhado. Gere com `flit keygen` e copie o arquivo para todas
-# as máquinas, ou exporte FLIT_SECRET. Fora daqui é melhor: qualquer um que
-# leia este arquivo digita no seu teclado.
+# The shared secret. Make one with `flit keygen` and copy the file to every
+# machine, or export FLIT_SECRET. Outside this file is better: anyone who can
+# read it can type on your machine.
 secret_file: ~/.config/flit/secret
 
 server:
   listen: 0.0.0.0:24801
 
-  # Anuncia o servidor na rede como _flit._tcp, para o cliente achar sozinho.
-  # false desliga, e aí cada cliente precisa do endereço na mão.
+  # Announce as _flit._tcp so a client finds this machine on its own.
+  # false turns it off, and then every client needs an address by hand.
   advertise: true
 
-  # Quanto tempo o ponteiro precisa encostar na borda antes de atravessar.
-  # 0 atravessa na hora.
+  # How long the pointer must rest against an edge before it crosses.
+  # 0 crosses immediately.
   edge_delay: 0ms
 
-  # Por padrão o ponteiro não atravessa com botão apertado, para arrastar uma
-  # janela até a borda não jogá-la em outra máquina.
+  # By default the pointer does not cross with a button held, so dragging a
+  # window to the edge does not throw it onto another machine.
   switch_while_held: false
 
-  # Trava o ponteiro na tela em que ele está. Vazio desliga.
+  # Pins the pointer to the screen it is on. Empty disables it.
   lock_hotkey: ctrl+shift+f11
 
-  # Chama o ponteiro de volta para o servidor. É a saída quando um cliente
-  # trava. Vazio mantém o padrão ctrl+alt+f12.
+  # Calls the pointer back to the server. This is the way out when a client
+  # freezes. Empty keeps the default, ctrl+alt+f12.
   home_hotkey: ctrl+alt+f12
 
-  # Quem fica de que lado. Cada vizinhança precisa ser dita uma vez só: o
-  # caminho de volta é preenchido sozinho.
+  # Who sits on which side. Each neighbourhood is stated once: the way back is
+  # filled in for you.
   screens:
     mba:
       right: dell
@@ -40,19 +40,20 @@ server:
       down: studio
 
 client:
-  # Endereço do servidor. Sem porta, vale a 24801. "auto", ou nada aqui, faz o
-  # cliente procurar na rede em vez de discar num endereço fixo.
+  # Address of the server, host or host:port. Without a port, 24801 is used.
+  # "auto", or nothing here, makes the client look on the network instead of
+  # dialling a fixed address.
   connect: auto
 
-  # Qual servidor procurar, quando mais de um responde. Vazio serve quando só
-  # existe um.
+  # Which server to look for, when more than one answers. Empty is fine when
+  # there is only one.
   server: mba
 
   reconnect: 2s
 
-  # Troca teclas na hora de aplicar. Útil quando o teclado é de Mac e a
-  # máquina é Windows: o command vira ctrl e o ctrl vira command. Vale para os
-  # dois lados do teclado.
+  # Swap keys as they are replayed. Useful when the keyboard is a Mac one and
+  # the machine is Windows: command becomes ctrl and ctrl becomes command.
+  # It applies to both sides of the keyboard.
   swap_keys:
     meta: ctrl
     ctrl: meta

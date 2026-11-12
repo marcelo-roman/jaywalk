@@ -1,5 +1,3 @@
-// Package wire carries input events between the server and its clients over an
-// authenticated, encrypted stream keyed by a shared secret.
 package wire
 
 import (
@@ -18,22 +16,18 @@ import (
 )
 
 const (
-	// Version is bumped whenever the framing or the message set changes in a
-	// way an older peer cannot read.
 	Version = 1
 
-	nonceLen    = 16
-	maxFrame    = 1 << 16
-	handshakeSz = 4 + 1 + nonceLen
+	nonceLen         = 16
+	maxFrame         = 1 << 16
+	handshakeSz      = 4 + 1 + nonceLen
+	handshakeTimeout = 10 * time.Second
 )
 
 var magic = [4]byte{'F', 'L', 'I', 'T'}
 
-// ErrVersion is returned when the peer speaks a different protocol version.
 var ErrVersion = errors.New("wire: protocol version mismatch")
 
-// Conn is a framed, encrypted connection. Writes are safe from several
-// goroutines; reads are not.
 type Conn struct {
 	net  net.Conn
 	send cipher.AEAD
@@ -47,7 +41,6 @@ type Conn struct {
 	buf []byte
 }
 
-// Dial connects to addr and performs the client side of the handshake.
 func Dial(addr string, secret []byte, timeout time.Duration) (*Conn, error) {
 	nc, err := net.DialTimeout("tcp", addr, timeout)
 	if err != nil {
@@ -61,10 +54,8 @@ func Dial(addr string, secret []byte, timeout time.Duration) (*Conn, error) {
 	return c, nil
 }
 
-// Client wraps an established connection as the initiating side.
 func Client(nc net.Conn, secret []byte) (*Conn, error) { return handshake(nc, secret, true) }
 
-// Server wraps an accepted connection as the answering side.
 func Server(nc net.Conn, secret []byte) (*Conn, error) { return handshake(nc, secret, false) }
 
 func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
@@ -74,52 +65,80 @@ func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
 	if tc, ok := nc.(*net.TCPConn); ok {
 		tc.SetNoDelay(true)
 	}
-	nc.SetDeadline(time.Now().Add(10 * time.Second))
+	nc.SetDeadline(time.Now().Add(handshakeTimeout))
 	defer nc.SetDeadline(time.Time{})
 
-	mine := make([]byte, handshakeSz)
+	mine, theirs, err := greet(nc)
+	if err != nil {
+		return nil, err
+	}
+	send, recv, err := keys(secret, saltFor(isClient, mine, theirs), isClient)
+	if err != nil {
+		return nil, err
+	}
+	return &Conn{
+		net:  nc,
+		hdr:  make([]byte, 4),
+		buf:  make([]byte, maxFrame),
+		send: send,
+		recv: recv,
+	}, nil
+}
+
+func greet(nc net.Conn) (mine, theirs []byte, err error) {
+	mine = make([]byte, handshakeSz)
 	copy(mine, magic[:])
 	mine[4] = Version
 	if _, err := rand.Read(mine[5:]); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if _, err := nc.Write(mine); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	theirs := make([]byte, handshakeSz)
+	theirs = make([]byte, handshakeSz)
 	if _, err := io.ReadFull(nc, theirs); err != nil {
-		return nil, fmt.Errorf("wire: handshake: %w", err)
+		return nil, nil, fmt.Errorf("wire: handshake: %w", err)
 	}
+	if err := checkGreeting(theirs); err != nil {
+		return nil, nil, err
+	}
+	return mine, theirs, nil
+}
+
+func checkGreeting(theirs []byte) error {
 	if string(theirs[:4]) != string(magic[:]) {
-		return nil, errors.New("wire: not a flit peer")
+		return errors.New("wire: not a flit peer")
 	}
 	if theirs[4] != Version {
-		return nil, fmt.Errorf("%w: peer speaks v%d, this build speaks v%d", ErrVersion, theirs[4], Version)
+		return fmt.Errorf("%w: peer speaks v%d, this build speaks v%d", ErrVersion, theirs[4], Version)
 	}
+	return nil
+}
 
-	salt := make([]byte, 2*nonceLen)
+func saltFor(isClient bool, mine, theirs []byte) []byte {
+	first, second := theirs[5:], mine[5:]
 	if isClient {
-		copy(salt, mine[5:])
-		copy(salt[nonceLen:], theirs[5:])
-	} else {
-		copy(salt, theirs[5:])
-		copy(salt[nonceLen:], mine[5:])
+		first, second = mine[5:], theirs[5:]
 	}
+	salt := make([]byte, 2*nonceLen)
+	copy(salt, first)
+	copy(salt[nonceLen:], second)
+	return salt
+}
+
+func keys(secret, salt []byte, isClient bool) (send, recv cipher.AEAD, err error) {
 	c2s, err := aead(secret, salt, "flit v1 client to server")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s2c, err := aead(secret, salt, "flit v1 server to client")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	c := &Conn{net: nc, hdr: make([]byte, 4), buf: make([]byte, maxFrame)}
 	if isClient {
-		c.send, c.recv = c2s, s2c
-	} else {
-		c.send, c.recv = s2c, c2s
+		return c2s, s2c, nil
 	}
-	return c, nil
+	return s2c, c2s, nil
 }
 
 func aead(secret, salt []byte, info string) (cipher.AEAD, error) {
@@ -140,7 +159,6 @@ func nonceFor(ctr uint64) []byte {
 	return n[:]
 }
 
-// Write encodes and sends one message.
 func (c *Conn) Write(m Message) error {
 	plain := Encode(m)
 	c.mu.Lock()
@@ -158,7 +176,6 @@ func (c *Conn) Write(m Message) error {
 	return err
 }
 
-// Read returns the next message. Only one goroutine may read at a time.
 func (c *Conn) Read() (Message, error) {
 	if _, err := io.ReadFull(c.net, c.hdr); err != nil {
 		return nil, err
@@ -179,11 +196,8 @@ func (c *Conn) Read() (Message, error) {
 	return Decode(plain)
 }
 
-// SetReadDeadline bounds how long the next Read may block.
 func (c *Conn) SetReadDeadline(t time.Time) error { return c.net.SetReadDeadline(t) }
 
-// RemoteAddr reports the peer address.
 func (c *Conn) RemoteAddr() net.Addr { return c.net.RemoteAddr() }
 
-// Close tears down the underlying connection.
 func (c *Conn) Close() error { return c.net.Close() }

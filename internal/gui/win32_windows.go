@@ -64,10 +64,10 @@ const (
 	wsBorder           = 0x00800000
 	wsGroup            = 0x00020000
 
-	bsPushButton     = 0x0000
-	bsAutoRadioButon = 0x0009
-	esAutoHScroll    = 0x0080
-	ssLeft           = 0x0000
+	bsPushButton      = 0x0000
+	bsAutoRadioButton = 0x0009
+	esAutoHScroll     = 0x0080
+	ssLeft            = 0x0000
 
 	wmCreate        = 0x0001
 	wmDestroy       = 0x0002
@@ -141,7 +141,6 @@ type wndClassEx struct {
 	hIconSm       windows.Handle
 }
 
-// minMaxInfo is how a window says how small it is willing to get.
 type minMaxInfo struct {
 	ptReserved     point
 	ptMaxSize      point

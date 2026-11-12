@@ -1,6 +1,3 @@
-// Package hid describes keys by their USB HID usage id (usage page 0x07).
-// Every platform translates to and from this set, so a key pressed on macOS
-// lands on the same physical key on Windows regardless of layout.
 package hid
 
 type Usage uint16
@@ -138,7 +135,6 @@ const (
 	RightMeta  Usage = 0xE7
 )
 
-// Modifier is a bitmask of the modifiers held down, in HID report order.
 type Modifier uint8
 
 const (
@@ -159,7 +155,6 @@ const (
 	ModMeta  = ModLeftMeta | ModRightMeta
 )
 
-// ModifierOf reports the bit a usage contributes to the modifier mask, or 0.
 func ModifierOf(u Usage) Modifier {
 	if u < LeftCtrl || u > RightMeta {
 		return 0
@@ -167,7 +162,6 @@ func ModifierOf(u Usage) Modifier {
 	return Modifier(1) << (u - LeftCtrl)
 }
 
-// IsModifier reports whether the usage is one of the eight modifier keys.
 func IsModifier(u Usage) bool { return ModifierOf(u) != 0 }
 
 var names = map[Usage]string{
@@ -208,7 +202,6 @@ var byName = func() map[string]Usage {
 	return m
 }()
 
-// ByName resolves a key name used in config files, such as "f12" or "ctrl".
 func ByName(s string) (Usage, bool) {
 	u, ok := byName[s]
 	return u, ok

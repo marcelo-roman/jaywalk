@@ -1,7 +1,5 @@
 package hid
 
-// Darwin virtual key codes (kVK_*, Carbon Events.h) are position based, so the
-// mapping to usages is fixed regardless of the selected input source.
 var toVK = map[Usage]uint16{
 	A: 0x00, S: 0x01, D: 0x02, F: 0x03, H: 0x04, G: 0x05, Z: 0x06, X: 0x07, C: 0x08,
 	V: 0x09, NonUSBSlash: 0x0A, B: 0x0B, Q: 0x0C, W: 0x0D, E: 0x0E, R: 0x0F, Y: 0x10,
@@ -32,13 +30,11 @@ var fromVK = func() map[uint16]Usage {
 	return m
 }()
 
-// ToVirtualKey maps a usage to a macOS virtual key code.
 func ToVirtualKey(u Usage) (uint16, bool) {
 	v, ok := toVK[u]
 	return v, ok
 }
 
-// FromVirtualKey maps a macOS virtual key code back to a usage.
 func FromVirtualKey(v uint16) (Usage, bool) {
 	u, ok := fromVK[v]
 	return u, ok

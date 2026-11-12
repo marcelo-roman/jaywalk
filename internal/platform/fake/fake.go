@@ -1,5 +1,3 @@
-// Package fake is a keyboard and mouse made of channels, so the parts of flit
-// that decide things can be tested without a desktop.
 package fake
 
 import (
@@ -11,9 +9,6 @@ import (
 	"flit/internal/platform"
 )
 
-// Capture stands in for a real one. The test drives it with Move, Press and
-// the rest, and it behaves the way an operating system would: while grabbing,
-// the pointer stops moving and only deltas come out.
 type Capture struct {
 	bounds geom.Rect
 
@@ -47,7 +42,6 @@ func (c *Capture) Run(ctx context.Context, events chan<- platform.Event) error {
 	return nil
 }
 
-// Started blocks until Run is pumping.
 func (c *Capture) Started() { <-c.ready }
 
 func (c *Capture) Bounds() geom.Rect { return c.bounds }
@@ -85,7 +79,6 @@ func (c *Capture) Close() error {
 	return nil
 }
 
-// Move nudges the mouse. While grabbing, the pointer stays where it is.
 func (c *Capture) Move(dx, dy int32) {
 	c.mu.Lock()
 	e := platform.Event{Kind: platform.MouseMove, DX: dx, DY: dy}
@@ -98,8 +91,6 @@ func (c *Capture) Move(dx, dy int32) {
 	out <- e
 }
 
-// MoveTo puts the pointer somewhere without pretending anything moved, the way
-// a warp does.
 func (c *Capture) MoveTo(p geom.Point) {
 	c.Warp(p)
 }
@@ -128,7 +119,6 @@ func (c *Capture) send(e platform.Event) {
 	out <- e
 }
 
-// Call is one thing an Injector was asked to do.
 type Call struct {
 	What   string
 	Pos    geom.Point
@@ -138,7 +128,6 @@ type Call struct {
 	Usage  hid.Usage
 }
 
-// Injector stands in for a real one and records what it was asked to do.
 type Injector struct {
 	bounds geom.Rect
 	pos    geom.Point

@@ -14,86 +14,83 @@ import (
 )
 
 const (
-	wsJanela = 0x00CF0000 // redimensiona e maximiza como qualquer outra
+	wsWindow = 0x00CF0000
 
-	idEstado = 101 + iota
-	idAviso
-	idDica
+	idStatus = 101 + iota
+	idWarning
+	idHint
 )
 
-const wmAtualizado = wmApp + 1
+const wmUpdated = wmApp + 1
 
 var (
-	abertaMu sync.Mutex
-	aberta   *janela
+	openMu sync.Mutex
+	isOpen *window
 )
 
-// janela mostra o que esta acontecendo e, no servidor, deixa arrastar as telas.
-// Nao tem botao: o papel vem do arquivo que estava ao lado do programa, o nome
-// vem da maquina, e arrastar ja grava.
-type janela struct {
+type window struct {
 	hwnd   windows.Handle
 	path   string
 	st     *setup.State
 	onSave func()
 
-	estado, aviso, dica windows.Handle
-	fonte, fonteTitulo  windows.Handle
-	escala              float64
-	grade               rect
+	state, warning, hint windows.Handle
+	font, titleFont      windows.Handle
+	scale                float64
+	grade                rect
 
-	arrastando   string
-	cursor       point
-	telasCliente []setup.Screen
+	dragging      string
+	cursor        point
+	clientScreens []setup.Screen
 }
 
 func open(ctx context.Context, configPath string, onSave func()) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	abertaMu.Lock()
-	if aberta != nil {
-		hwnd := aberta.hwnd
-		abertaMu.Unlock()
+	openMu.Lock()
+	if isOpen != nil {
+		hwnd := isOpen.hwnd
+		openMu.Unlock()
 		procSetForeground.Call(uintptr(hwnd))
 		return nil
 	}
 	st, err := setup.Load(configPath)
 	if err != nil {
-		abertaMu.Unlock()
+		openMu.Unlock()
 		return err
 	}
-	j := &janela{path: configPath, st: st, escala: 1, onSave: onSave}
-	aberta = j
-	abertaMu.Unlock()
+	j := &window{path: configPath, st: st, scale: 1, onSave: onSave}
+	isOpen = j
+	openMu.Unlock()
 	defer func() {
-		abertaMu.Lock()
-		aberta = nil
-		abertaMu.Unlock()
+		openMu.Lock()
+		isOpen = nil
+		openMu.Unlock()
 	}()
 
 	inst, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
 	cursor, _, _ := procLoadCursor.Call(0, idcArrow)
-	fundo, _, _ := procGetSysColorBrush.Call(colorBtnFace)
-	classe := utf16("flitConfig")
+	background, _, _ := procGetSysColorBrush.Call(colorBtnFace)
+	class := utf16("flitConfig")
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		lpfnWndProc:   wndProc,
 		hInstance:     windows.Handle(inst),
 		hCursor:       windows.Handle(cursor),
-		hbrBackground: windows.Handle(fundo),
-		lpszClassName: classe,
+		hbrBackground: windows.Handle(background),
+		lpszClassName: class,
 	}
 	procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
 
 	hwnd, _, err2 := procCreateWindowEx.Call(0,
-		uintptr(unsafe.Pointer(classe)),
-		uintptr(unsafe.Pointer(utf16(titulo(st)))),
-		wsJanela|wsVisible,
+		uintptr(unsafe.Pointer(class)),
+		uintptr(unsafe.Pointer(utf16(title(st)))),
+		wsWindow|wsVisible,
 		0x80000000, 0x80000000, 760, 600,
 		0, 0, inst, 0)
 	if hwnd == 0 {
-		return fmt.Errorf("não consegui abrir a janela: %w", err2)
+		return fmt.Errorf("cannot open the window: %w", err2)
 	}
 	j.hwnd = windows.Handle(hwnd)
 
@@ -121,16 +118,16 @@ func open(ctx context.Context, configPath string, onSave func()) error {
 	}
 }
 
-func titulo(st *setup.State) string {
-	papel := "cliente"
+func title(st *setup.State) string {
+	role := "client"
 	if st.Server() {
-		papel = "servidor"
+		role = "server"
 	}
-	return fmt.Sprintf("flit %s — %s %s", Versao, papel, st.Name)
+	return fmt.Sprintf("flit %s — %s %s", Version, role, st.Name)
 }
 
 var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wParam, lParam uintptr) uintptr {
-	j := aberta
+	j := isOpen
 	if j == nil {
 		r, _, _ := procDefWindowProc.Call(uintptr(hwnd), uintptr(message), wParam, lParam)
 		return r
@@ -138,33 +135,33 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 	switch message {
 	case wmCreate:
 		j.hwnd = hwnd
-		j.montar()
+		j.assemble()
 		return 0
 	case wmTimer:
-		j.atualizar()
+		j.refresh()
 		return 0
 	case wmSize:
-		j.posicionar()
+		j.place()
 		procInvalidateRect.Call(uintptr(hwnd), 0, 1)
 		return 0
 	case wmGetMinMaxInfo:
 		mm := (*minMaxInfo)(unsafe.Pointer(lParam))
-		mm.ptMinTrackSize = point{int32(620 * j.escala), int32(440 * j.escala)}
+		mm.ptMinTrackSize = point{int32(620 * j.scale), int32(440 * j.scale)}
 		return 0
 	case wmPaint:
-		j.pintar()
+		j.paint()
 		return 0
 	case wmLButtonDown:
-		j.pegar(point{loWord(lParam), hiWord(lParam)})
+		j.take(point{loWord(lParam), hiWord(lParam)})
 		return 0
 	case wmMouseMove:
-		if j.arrastando != "" {
+		if j.dragging != "" {
 			j.cursor = point{loWord(lParam), hiWord(lParam)}
 			procInvalidateRect.Call(uintptr(hwnd), 0, 0)
 		}
 		return 0
 	case wmLButtonUp:
-		j.soltar(point{loWord(lParam), hiWord(lParam)})
+		j.release(point{loWord(lParam), hiWord(lParam)})
 		return 0
 	case wmClose:
 		procDestroyWindow.Call(uintptr(hwnd))
@@ -177,23 +174,23 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 	return r
 })
 
-func (j *janela) px(v int) int32 { return int32(float64(v) * j.escala) }
+func (j *window) px(v int) int32 { return int32(float64(v) * j.scale) }
 
-func (j *janela) montar() {
+func (j *window) assemble() {
 	if dpi, _, _ := procGetDpiForWindow.Call(uintptr(j.hwnd)); dpi > 0 {
-		j.escala = float64(dpi) / 96
+		j.scale = float64(dpi) / 96
 	}
-	fonte := func(peso uintptr, tamanho int) windows.Handle {
-		h, _, _ := procCreateFont.Call(uintptr(-int32(float64(tamanho)*j.escala)), 0, 0, 0, peso, 0, 0, 0,
+	font := func(peso uintptr, size int) windows.Handle {
+		h, _, _ := procCreateFont.Call(uintptr(-int32(float64(size)*j.scale)), 0, 0, 0, peso, 0, 0, 0,
 			defaultCharSet, 0, 0, 0, 0, uintptr(unsafe.Pointer(utf16("Segoe UI"))))
 		return windows.Handle(h)
 	}
-	j.fonte = fonte(fwNormal, 12)
-	j.fonteTitulo = fonte(fwSemibold, 15)
+	j.font = font(fwNormal, 12)
+	j.titleFont = font(fwSemibold, 15)
 
-	j.estado = j.controle("STATIC", "", ssLeft, idEstado, j.fonteTitulo)
-	j.aviso = j.controle("STATIC", "", ssLeft, idAviso, j.fonte)
-	j.dica = j.controle("STATIC", "", ssLeft, idDica, j.fonte)
+	j.state = j.control("STATIC", "", ssLeft, idStatus, j.titleFont)
+	j.warning = j.control("STATIC", "", ssLeft, idWarning, j.font)
+	j.hint = j.control("STATIC", "", ssLeft, idHint, j.font)
 
 	var r rect
 	procGetWindowRect.Call(uintptr(j.hwnd), uintptr(unsafe.Pointer(&r)))
@@ -201,21 +198,21 @@ func (j *janela) montar() {
 		uintptr(j.px(760)), uintptr(j.px(600)), 1)
 
 	if j.st.Server() {
-		setText(j.dica, "Arraste as telas para a posição em que elas estão na mesa.")
+		setText(j.hint, "Drag the screens into the positions they have on your desk.")
 	} else {
-		setText(j.dica, "O arranjo é definido no servidor.")
+		setText(j.hint, "The arrangement is decided on the server.")
 	}
-	j.posicionar()
-	j.atualizar()
+	j.place()
+	j.refresh()
 	procSetTimer.Call(uintptr(j.hwnd), 1, 1000, 0)
 }
 
-func mesmasTelas(a, b []setup.Screen) bool {
+func sameScreens(a, b []setup.Screen) bool {
 	if len(a) != len(b) {
 		return false
 	}
-	em := func(lista []setup.Screen, t setup.Screen) bool {
-		for _, e := range lista {
+	em := func(list []setup.Screen, t setup.Screen) bool {
+		for _, e := range list {
 			if e == t {
 				return true
 			}
@@ -230,70 +227,66 @@ func mesmasTelas(a, b []setup.Screen) bool {
 	return true
 }
 
-func (j *janela) controle(classe, texto string, estilo uintptr, id int, f windows.Handle) windows.Handle {
+func (j *window) control(class, text string, style uintptr, id int, f windows.Handle) windows.Handle {
 	hwnd, _, _ := procCreateWindowEx.Call(0,
-		uintptr(unsafe.Pointer(utf16(classe))),
-		uintptr(unsafe.Pointer(utf16(texto))),
-		wsChild|wsVisible|estilo,
+		uintptr(unsafe.Pointer(utf16(class))),
+		uintptr(unsafe.Pointer(utf16(text))),
+		wsChild|wsVisible|style,
 		0, 0, 0, 0,
 		uintptr(j.hwnd), uintptr(id), 0, 0)
 	procSendMessage.Call(hwnd, wmSetFont, uintptr(f), 1)
 	return windows.Handle(hwnd)
 }
 
-func (j *janela) posicionar() {
-	if j.estado == 0 {
+func (j *window) place() {
+	if j.state == 0 {
 		return
 	}
 	var r rect
 	procGetClientRect.Call(uintptr(j.hwnd), uintptr(unsafe.Pointer(&r)))
 	W, H := r.Right, r.Bottom
 	m := j.px(18)
-	poe := func(h windows.Handle, x, y, w, alt int32) {
+	put := func(h windows.Handle, x, y, w, alt int32) {
 		procMoveWindow.Call(uintptr(h), uintptr(x), uintptr(y), uintptr(w), uintptr(alt), 1)
 	}
-	poe(j.estado, m, j.px(16), W-2*m, j.px(24))
-	poe(j.aviso, m, j.px(44), W-2*m, j.px(20))
-	poe(j.dica, m, H-m-j.px(18), W-2*m, j.px(18))
+	put(j.state, m, j.px(16), W-2*m, j.px(24))
+	put(j.warning, m, j.px(44), W-2*m, j.px(20))
+	put(j.hint, m, H-m-j.px(18), W-2*m, j.px(18))
 	j.grade = rect{m, j.px(74), W - m, H - m - j.px(28)}
 	if j.grade.Bottom < j.grade.Top+j.px(80) {
 		j.grade.Bottom = j.grade.Top + j.px(80)
 	}
 }
 
-// atualizar mantem a tela contando a verdade sozinha: quem chegou, quem saiu,
-// e o que o programa esta fazendo agora.
-func (j *janela) atualizar() {
-	setText(j.estado, Estado())
-	setText(j.aviso, Aviso())
+func (j *window) refresh() {
+	setText(j.state, State())
+	setText(j.warning, Warning())
 
 	if !j.st.Server() {
-		antes := len(j.telasCliente)
-		j.telasCliente = setup.DoTexto(Arranjo(), j.st.Name)
-		if len(j.telasCliente) != antes {
+		antes := len(j.clientScreens)
+		j.clientScreens = setup.OfText(Arrangement(), j.st.Name)
+		if len(j.clientScreens) != antes {
 			procInvalidateRect.Call(uintptr(j.hwnd), 0, 1)
 		}
 		return
 	}
-	if j.arrastando != "" {
+	if j.dragging != "" {
 		return
 	}
-	novo, err := setup.Load(j.path)
+	fresh, err := setup.Load(j.path)
 	if err != nil {
 		return
 	}
-	// O arquivo manda: telas que chegaram aparecem, telas que sairam somem.
-	if !mesmasTelas(j.st.Screens, novo.Screens) {
-		j.st.Screens = novo.Screens
+
+	if !sameScreens(j.st.Screens, fresh.Screens) {
+		j.st.Screens = fresh.Screens
 		procInvalidateRect.Call(uintptr(j.hwnd), 0, 1)
 	}
 }
 
-// gravar acontece ao largar uma tela: nao ha botao de salvar porque nao ha
-// nada a confirmar.
-func (j *janela) gravar() {
+func (j *window) persist() {
 	if err := setup.Save(j.path, *j.st); err != nil {
-		setText(j.aviso, "não consegui gravar: "+err.Error())
+		setText(j.warning, "cannot save: "+err.Error())
 		return
 	}
 	if j.onSave != nil {
@@ -301,8 +294,8 @@ func (j *janela) gravar() {
 	}
 }
 
-func (j *janela) erro(texto string) {
+func (j *window) failure(text string) {
 	procMessageBox.Call(uintptr(j.hwnd),
-		uintptr(unsafe.Pointer(utf16(texto))),
+		uintptr(unsafe.Pointer(utf16(text))),
 		uintptr(unsafe.Pointer(utf16("flit"))), mbIconError)
 }

@@ -1,9 +1,9 @@
-// Package setup reads and writes what the configuration window edits: who this
-// machine is, what it does, and where the other screens sit around it.
 package setup
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"flit/internal/config"
@@ -11,31 +11,25 @@ import (
 	"flit/internal/layout"
 )
 
-// Cols and Rows are the size of the board the screens are dragged onto. Big
-// enough for any desk, small enough to stay readable.
 const (
 	Cols = 5
 	Rows = 3
 )
 
-// Screen is one machine and where it sits on the board.
 type Screen struct {
 	Name string
 	X, Y int
 }
 
-// State is everything the window edits.
 type State struct {
 	Name    string
-	Role    string // "servidor" ou "cliente"
+	Role    string
 	Connect string
 	Screens []Screen
 }
 
-// Server reports whether this machine is the one with the keyboard.
-func (s State) Server() bool { return s.Role == "servidor" }
+func (s State) Server() bool { return s.Role == "server" }
 
-// At finds the screen sitting on a square, if any.
 func (s State) At(x, y int) *Screen {
 	for i := range s.Screens {
 		if s.Screens[i].X == x && s.Screens[i].Y == y {
@@ -45,8 +39,7 @@ func (s State) At(x, y int) *Screen {
 	return nil
 }
 
-// Tem reports whether a screen is already on the board.
-func (s State) Tem(name string) bool {
+func (s State) Has(name string) bool {
 	for _, e := range s.Screens {
 		if e.Name == name {
 			return true
@@ -55,7 +48,6 @@ func (s State) Tem(name string) bool {
 	return false
 }
 
-// Move puts a screen on a square, trading places with whoever was there.
 func (s *State) Move(name string, x, y int) {
 	var moving *Screen
 	for i := range s.Screens {
@@ -72,7 +64,6 @@ func (s *State) Move(name string, x, y int) {
 	moving.X, moving.Y = x, y
 }
 
-// Add puts a new screen on the first free square.
 func (s *State) Add(name string) bool {
 	for _, e := range s.Screens {
 		if e.Name == name {
@@ -90,7 +81,6 @@ func (s *State) Add(name string) bool {
 	return false
 }
 
-// Remove takes a screen off the board.
 func (s *State) Remove(name string) {
 	out := s.Screens[:0]
 	for _, e := range s.Screens {
@@ -101,35 +91,31 @@ func (s *State) Remove(name string) {
 	s.Screens = out
 }
 
-// DoTexto builds a board from the arrangement the server sends, in the form
-// "from>side>to" per line. It is how a client shows the same picture without
-// keeping a copy of anybody's configuration.
-func DoTexto(texto, start string) []Screen {
+func OfText(text, start string) []Screen {
 	l := layout.New()
-	for _, linha := range strings.Split(texto, "\n") {
-		partes := strings.Split(strings.TrimSpace(linha), ">")
-		if len(partes) != 3 || partes[0] == "" {
+	for _, line := range strings.Split(text, "\n") {
+		parts := strings.Split(strings.TrimSpace(line), ">")
+		if len(parts) != 3 || parts[0] == "" {
 			continue
 		}
-		l.Declare(partes[0])
-		if partes[1] == "" || partes[2] == "" {
+		l.Declare(parts[0])
+		if parts[1] == "" || parts[2] == "" {
 			continue
 		}
-		if lado, ok := geom.ParseSide(partes[1]); ok {
-			l.Link(partes[0], lado, partes[2])
+		if side, ok := geom.ParseSide(parts[1]); ok {
+			l.Link(parts[0], side, parts[2])
 		}
 	}
-	nomes := l.Names()
-	if len(nomes) == 0 {
+	names := l.Names()
+	if len(names) == 0 {
 		return nil
 	}
 	if start == "" || !l.Has(start) {
-		start = nomes[0]
+		start = names[0]
 	}
 	return arrange(l, start)
 }
 
-// Load reads the configuration into something the window can show.
 func Load(path string) (*State, error) {
 	cfg, err := config.Load(path)
 	if err != nil {
@@ -137,16 +123,15 @@ func Load(path string) (*State, error) {
 	}
 	s := &State{
 		Name:    cfg.ScreenName(),
-		Role:    "cliente",
+		Role:    "client",
 		Connect: cfg.Client.Connect,
 	}
-	if cfg.EhServidor() {
-		s.Role = "servidor"
+	if cfg.IsServer() {
+		s.Role = "server"
 	}
 	l, err := cfg.Layout(s.Name)
 	if err != nil {
-		// A layout that does not add up should still be openable, or the page
-		// could never be used to fix it.
+
 		l = layout.New()
 		l.Declare(s.Name)
 	}
@@ -154,8 +139,6 @@ func Load(path string) (*State, error) {
 	return s, nil
 }
 
-// arrange walks the links and puts every screen on the board, starting from
-// this machine, so an arrangement written by hand comes back as boxes.
 func arrange(l *layout.Layout, start string) []Screen {
 	step := map[geom.Side][2]int{
 		geom.Left: {-1, 0}, geom.Right: {1, 0}, geom.Up: {0, -1}, geom.Down: {0, 1},
@@ -203,20 +186,28 @@ func arrange(l *layout.Layout, start string) []Screen {
 	return out
 }
 
-// Save writes the window back to the configuration file.
+func loadOrEmpty(path string) (*config.Config, error) {
+	cfg, err := config.Load(path)
+	if err == nil {
+		return cfg, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return &config.Config{}, nil
+	}
+	return nil, err
+}
+
 func Save(path string, s State) error {
 	if s.Name == "" {
-		return fmt.Errorf("esta máquina precisa de um nome")
+		return fmt.Errorf("this machine needs a name")
 	}
-	cfg, err := config.Load(path)
+	cfg, err := loadOrEmpty(path)
 	if err != nil {
 		return err
 	}
-	// O nome nao vai para o arquivo: ele vem da maquina, e um arquivo que o
-	// fixasse deixaria de servir para as outras.
-	if s.Role == "servidor" {
-		// Um servidor pode nascer sozinho: as outras telas se apresentam
-		// quando conectam, e e o servidor que lhes da lugar.
+
+	if s.Role == "server" {
+
 		cfg.Server.Screens = links(s.Screens)
 		if len(cfg.Server.Screens) == 0 {
 			cfg.Server.Screens = map[string]map[string]string{s.Name: {}}
@@ -237,7 +228,6 @@ func Save(path string, s State) error {
 	return cfg.Save(path)
 }
 
-// links turns the board back into who is beside whom.
 func links(screens []Screen) map[string]map[string]string {
 	at := map[[2]int]string{}
 	for _, s := range screens {

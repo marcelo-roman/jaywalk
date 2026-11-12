@@ -20,7 +20,6 @@ var group = net.IPv4(224, 0, 0, 251)
 
 var groupAddr = &net.UDPAddr{IP: group, Port: port}
 
-// Announcer keeps saying, whenever asked, where this server is.
 type Announcer struct {
 	server Server
 	conn   *net.UDPConn
@@ -30,9 +29,6 @@ type Announcer struct {
 	done chan struct{}
 }
 
-// Advertise starts answering for a server on every interface that can carry
-// multicast. It is not fatal for the whole program if this fails: a client
-// can always be given an address by hand.
 func Advertise(s Server, log *slog.Logger) (*Announcer, error) {
 	if s.Instance == "" || s.Port == 0 {
 		return nil, fmt.Errorf("mdns: a server needs a name and a port to be advertised")
@@ -59,7 +55,6 @@ func Advertise(s Server, log *slog.Logger) (*Announcer, error) {
 	return a, nil
 }
 
-// Server is what this announcer is telling the network about.
 func (a *Announcer) Server() Server { return a.server }
 
 func (a *Announcer) serve() {
@@ -89,8 +84,6 @@ func (a *Announcer) serve() {
 	}
 }
 
-// announce shouts the records a few times on the way in, which is what makes
-// a client that is already looking notice the server at once.
 func (a *Announcer) announce() {
 	msg, err := announcement(a.server, false)
 	if err != nil {
@@ -110,7 +103,6 @@ func (a *Announcer) announce() {
 	}
 }
 
-// Close says goodbye, so nobody keeps looking for a server that left.
 func (a *Announcer) Close() error {
 	a.once.Do(func() {
 		close(a.done)
@@ -122,11 +114,6 @@ func (a *Announcer) Close() error {
 	return nil
 }
 
-// listen opens the mDNS port and subscribes to the group. The socket is bound
-// to the wildcard rather than to the group address on purpose: binding to the
-// group makes Windows refuse the membership on a real network card whenever a
-// virtual switch is in the way, and a server nobody can hear is worse than no
-// server at all.
 func listen(log *slog.Logger) (*net.UDPConn, []string, error) {
 	lc := net.ListenConfig{Control: reuse}
 	p, err := lc.ListenPacket(context.Background(), "udp4", ":"+strconv.Itoa(port))
@@ -148,13 +135,6 @@ func listen(log *slog.Logger) (*net.UDPConn, []string, error) {
 	return conn, joined, nil
 }
 
-// Browse asks the network which flit servers are around and collects the
-// answers for as long as it is given.
-//
-// The question goes out of every interface from a socket bound to that
-// interface's own address. Choosing the interface with a socket option alone
-// is not enough on a machine full of virtual switches, where the routing table
-// sends multicast somewhere no other screen can hear.
 func Browse(ctx context.Context, wait time.Duration, log *slog.Logger) ([]Server, error) {
 	if log == nil {
 		log = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -241,8 +221,6 @@ func sorted(m map[string]Server) []Server {
 	return out
 }
 
-// openProbes gives one socket per interface that has an address, plus one that
-// follows the routing table, so no path is left untried.
 func openProbes(log *slog.Logger) []*net.UDPConn {
 	var out []*net.UDPConn
 	for _, ifi := range multicastInterfaces() {
@@ -282,8 +260,6 @@ func openProbes(log *slog.Logger) []*net.UDPConn {
 	return out
 }
 
-// Lookup finds one server by name, or the only one there is when no name is
-// given.
 func Lookup(ctx context.Context, instance string, wait time.Duration, log *slog.Logger) (Server, error) {
 	servers, err := Browse(ctx, wait, log)
 	if err != nil {
@@ -340,7 +316,6 @@ func multicastInterfaces() []net.Interface {
 	return out
 }
 
-// localAddrs lists the addresses worth telling other machines about.
 func localAddrs() []net.IP {
 	var out []net.IP
 	for _, ifi := range multicastInterfaces() {

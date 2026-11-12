@@ -8,11 +8,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// A window subsystem program starts with no console, which is what makes a
-// double click open the window instead of a black rectangle. The command line
-// still has to work, so when this was started from a terminal it borrows that
-// terminal. Handles the shell already gave us, as in a redirection to a file,
-// are left alone.
 func init() {
 	kernel32 := windows.NewLazySystemDLL("kernel32.dll")
 	const attachParentProcess = ^uintptr(0)

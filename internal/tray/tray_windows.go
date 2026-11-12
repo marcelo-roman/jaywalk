@@ -47,7 +47,7 @@ const (
 	wmLButtonUp = 0x0202
 	wmTrayIcon  = 0x8004
 	wmAppClose  = 0x8005
-	wmMostrar   = 0x8006
+	wmShow      = 0x8006
 
 	nimAdd    = 0x0
 	nimDelete = 0x2
@@ -62,7 +62,6 @@ const (
 
 	mfSeparator = 0x0800
 
-	// idQuit is last so the extra items can count up from one.
 	idFirstItem = 1
 	idQuit      = 100
 )
@@ -132,9 +131,8 @@ func run(ctx context.Context, tip string, items []Item) error {
 		hInstance:     windows.Handle(inst),
 		lpszClassName: class,
 	}
-	// Ja registrada e o caso normal da segunda vez: o registro vale para o
-	// processo inteiro e sobrevive a janela que o usou.
-	if r, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !jaRegistrada(err) {
+
+	if r, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !alreadyRegistered(err) {
 		return fmt.Errorf("tray: cannot register the window class: %w", err)
 	}
 	hwnd, _, err := procCreateWindowEx.Call(0,
@@ -201,9 +199,8 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 			go current.items[i].Do()
 		}
 		return 0
-	case wmMostrar:
-		// Alguem tentou abrir um segundo flit: em vez de subir outro, este
-		// mostra a janela de configuracao.
+	case wmShow:
+
 		if len(current.items) > 0 {
 			go current.items[0].Do()
 		}
@@ -216,8 +213,6 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 	return r
 })
 
-// showMenu puts a one item menu where the pointer is. The foreground call is
-// what makes the menu close when the person clicks elsewhere.
 func showMenu(hwnd windows.Handle) {
 	menu, _, _ := procCreatePopupMenu.Call()
 	if menu == 0 {
@@ -232,7 +227,7 @@ func showMenu(hwnd windows.Handle) {
 		procAppendMenu.Call(menu, mfSeparator, 0, 0)
 	}
 	procAppendMenu.Call(menu, mfString, idQuit,
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Sair do flit"))))
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Quit flit"))))
 
 	var p point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
@@ -240,43 +235,37 @@ func showMenu(hwnd windows.Handle) {
 	procTrackPopupMenu.Call(menu, tpmRightButton, uintptr(p.X), uintptr(p.Y), 0, uintptr(hwnd), 0)
 }
 
-// JaExiste reports whether another flit is already running here, and asks it to
-// show its window. One program, one icon.
-func JaExiste() bool {
-	hwnd := aOutra()
+func AlreadyExists() bool {
+	hwnd := theOther()
 	if hwnd == 0 {
 		return false
 	}
-	procPostMessage.Call(hwnd, wmMostrar, 0, 0)
+	procPostMessage.Call(hwnd, wmShow, 0, 0)
 	return true
 }
 
-// PedirSaida asks the flit already running to stand down, and waits for it to
-// go. It is how a shortcut that names a different configuration takes over
-// without anybody having to quit the old one by hand.
-func PedirSaida(limite time.Duration) {
-	hwnd := aOutra()
+func RequestQuit(limit time.Duration) {
+	hwnd := theOther()
 	if hwnd == 0 {
 		return
 	}
 	procPostMessage.Call(hwnd, wmAppClose, 0, 0)
-	fim := time.Now().Add(limite)
-	for time.Now().Before(fim) {
-		if aOutra() == 0 {
+	end := time.Now().Add(limit)
+	for time.Now().Before(end) {
+		if theOther() == 0 {
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-// jaRegistrada reports the one failure of RegisterClassEx that is not one.
-func jaRegistrada(err error) bool {
+func alreadyRegistered(err error) bool {
 	var errno syscall.Errno
-	return errors.As(err, &errno) && errno == 1410 // ERROR_CLASS_ALREADY_EXISTS
+	return errors.As(err, &errno) && errno == 1410
 }
 
-func aOutra() uintptr {
-	classe := windows.StringToUTF16Ptr("flitTray")
-	hwnd, _, _ := procFindWindow.Call(uintptr(unsafe.Pointer(classe)), 0)
+func theOther() uintptr {
+	class := windows.StringToUTF16Ptr("flitTray")
+	hwnd, _, _ := procFindWindow.Call(uintptr(unsafe.Pointer(class)), 0)
 	return hwnd
 }

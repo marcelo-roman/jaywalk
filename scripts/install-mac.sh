@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds flit on this Mac, installs it, and leaves a client config behind.
 #
-#   ./scripts/install-mac.sh -n mac                       # acha o servidor sozinho
-#   ./scripts/install-mac.sh -n mac -s 192.168.0.50      # endereço na mão
+#   ./scripts/install-mac.sh -n mac                  # finds the server on its own
+#   ./scripts/install-mac.sh -n mac -s 192.168.0.50  # address by hand
 #   ./scripts/install-mac.sh -n mac --launchd
 set -e
 
@@ -18,33 +18,33 @@ while [ $# -gt 0 ]; do
 	-n) name="$2"; shift 2 ;;
 	--launchd) launchd=yes; shift ;;
 	-h|--help) sed -n '2,6p' "$0"; exit 0 ;;
-	*) echo "flit: opção desconhecida $1" >&2; exit 2 ;;
+	*) echo "flit: unknown option $1" >&2; exit 2 ;;
 	esac
 done
 
-echo "==> conferindo o que precisa estar aqui"
+echo "==> checking what has to be here"
 if ! xcode-select -p >/dev/null 2>&1; then
-	echo "faltam as ferramentas de linha de comando da Apple. Rode:"
+	echo "the Apple command line tools are missing. Run:"
 	echo "  xcode-select --install"
 	exit 1
 fi
 if ! command -v go >/dev/null 2>&1; then
-	echo "falta o Go. Instale com:"
+	echo "Go is missing. Install it with:"
 	echo "  brew install go"
 	exit 1
 fi
 
-echo "==> compilando (cgo, precisa ser aqui mesmo)"
+echo "==> building (cgo, so it has to happen here)"
 CGO_ENABLED=1 go build -o ./flit ./cmd/flit
 
-echo "==> instalando em $prefix"
+echo "==> installing into $prefix"
 sudo install -m 0755 ./flit "$prefix/flit"
 
 mkdir -p "$appsup"
 chmod 700 "$appsup"
 
 if [ ! -f "$appsup/flit.yaml" ]; then
-	echo "==> escrevendo $appsup/flit.yaml"
+	echo "==> writing $appsup/flit.yaml"
 	cat > "$appsup/flit.yaml" <<YAML
 name: $name
 
@@ -52,21 +52,21 @@ client:
   connect: $server
   reconnect: 2s
 
-  # Teclado de Mac mandando em Windows: o command vira ctrl e o ctrl vira
-  # command. Comente as duas linhas se preferir as teclas como estão.
+  # A Mac keyboard driving Windows: command becomes ctrl and ctrl becomes
+  # command. Comment both lines out to keep the keys as they are.
   swap_keys:
     meta: ctrl
     ctrl: meta
 YAML
 else
-	echo "==> $appsup/flit.yaml já existe, deixei como está"
+	echo "==> $appsup/flit.yaml already exists, left alone"
 fi
 
 if [ ! -f "$appsup/secret" ]; then
 	echo
-	echo "!! falta o segredo. Copie o arquivo do servidor para:"
+	echo "!! the secret is missing. Copy the file from the server to:"
 	echo "   $appsup/secret"
-	echo "   e depois: chmod 600 '$appsup/secret'"
+	echo "   then: chmod 600 '$appsup/secret'"
 fi
 
 if [ "$launchd" = yes ]; then
@@ -92,18 +92,18 @@ if [ "$launchd" = yes ]; then
 PLIST
 	launchctl unload "$plist" 2>/dev/null || true
 	launchctl load "$plist"
-	echo "==> agente carregado, log em ~/Library/Logs/flit.log"
+	echo "==> agent loaded, log at ~/Library/Logs/flit.log"
 fi
 
 echo
-echo "==> pronto. Falta a permissão de Acessibilidade:"
-echo "   Ajustes do Sistema > Privacidade e Segurança > Acessibilidade"
-echo "   e marque $prefix/flit (arraste o binário para a lista)."
+echo "==> done. Accessibility is still missing:"
+echo "   System Settings > Privacy & Security > Accessibility"
+echo "   and switch $prefix/flit on (drag the binary into the list)."
 echo
-echo "   flit doctor      # confere config, segredo e permissão"
+echo "   flit doctor      # checks config, secret and permission"
 if [ "$server" = auto ]; then
-	echo "   flit discover    # mostra os servidores que responderam na rede"
-	echo "   flit client      # acha o servidor sozinho"
+	echo "   flit discover    # servers that answered on the network"
+	echo "   flit client      # finds the server on its own"
 else
-	echo "   flit client      # conecta em $server"
+	echo "   flit client      # connects to $server"
 fi

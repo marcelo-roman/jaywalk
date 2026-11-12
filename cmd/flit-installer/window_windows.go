@@ -56,8 +56,8 @@ const (
 	fwSemibold     = 600
 	defaultCharSet = 1
 
-	idInstalar = 101
-	idFechar   = 102
+	idInstall = 101
+	idClose   = 102
 )
 
 type point struct{ X, Y int32 }

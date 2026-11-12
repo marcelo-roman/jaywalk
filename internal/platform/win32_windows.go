@@ -105,11 +105,9 @@ const (
 
 	vkPause = 0x13
 
-	// flitTag marks the events this process injects, so a capture running on
-	// the same machine can tell them apart from the real user.
 	flitTag = 0x464C4954
 
-	dpiAwarePerMonitorV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, which is -4
+	dpiAwarePerMonitorV2 = ^uintptr(3)
 )
 
 type point struct{ X, Y int32 }
@@ -222,8 +220,6 @@ func setCursorPos(x, y int32) {
 	procSetCursorPos.Call(uintptr(x), uintptr(y))
 }
 
-// markDPIAware asks Windows for real pixels, so coordinates match what the
-// other machines see instead of being scaled behind our back.
 func markDPIAware() {
 	if procSetProcessDPIAware.Find() == nil {
 		procSetProcessDPIAware.Call(dpiAwarePerMonitorV2)

@@ -186,7 +186,7 @@ func TestAnnouncementDescribesTheServer(t *testing.T) {
 }
 
 func TestHalfAnAnswerIsNoAnswer(t *testing.T) {
-	// A pointer with no address behind it is not something to dial.
+
 	s := testServer()
 	s.Addrs = nil
 	rs, err := s.records()
