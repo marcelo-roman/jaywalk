@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 const vkPauseInject = 0x13

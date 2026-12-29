@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 func (s *Server) join(ses *session) {

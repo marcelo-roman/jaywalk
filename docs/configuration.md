@@ -7,10 +7,10 @@ except the name — and the name defaults to the hostname.
 ## Where it is looked for
 
 1. `-c <path>`, if given
-2. `./flit.yaml`, then `./flit.yml`
-3. the user config dir — `%AppData%\flit\flit.yaml` on Windows,
-   `~/Library/Application Support/flit/flit.yaml` on macOS
-4. `~/.config/flit/flit.yaml`
+2. `./pointerdeck.yaml`, then `./pointerdeck.yml`
+3. the user config dir — `%AppData%\pointerdeck\pointerdeck.yaml` on Windows,
+   `~/Library/Application Support/pointerdeck/pointerdeck.yaml` on macOS
+4. `~/.config/pointerdeck/pointerdeck.yaml`
 
 Unknown keys are an error, not a shrug: a typo in a key name fails the load
 naming the file, instead of silently doing nothing.
@@ -24,14 +24,14 @@ naming the file, instead of silently doing nothing.
 | `secret` | — | The secret inline. Convenient, and worse: anyone who reads the file can type on your machine |
 | `log_file` | — | Append the log here instead of the terminal |
 
-`FLIT_SECRET` in the environment beats both secret keys.
+`POINTERDECK_SECRET` in the environment beats both secret keys.
 
 ## `server:`
 
 | Key | Default | Meaning |
 |---|---|---|
 | `listen` | `:24801` | Address to listen on |
-| `advertise` | `true` | Announce as `_flit._tcp` so clients find this machine |
+| `advertise` | `true` | Announce as `_pointerdeck._tcp` so clients find this machine |
 | `edge_delay` | `0ms` | How long the pointer must rest against an edge before it crosses |
 | `switch_while_held` | `false` | Whether the pointer may cross with a button down. Off, so dragging a window to the edge does not throw it onto another machine |
 | `lock_hotkey` | — | Pins the pointer to the screen it is on. Empty disables it |

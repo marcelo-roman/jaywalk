@@ -4,15 +4,15 @@
 # This machine's name in the layout. Without it, the hostname is used.
 name: mba
 
-# The shared secret. Make one with `flit keygen` and copy the file to every
-# machine, or export FLIT_SECRET. Outside this file is better: anyone who can
+# The shared secret. Make one with `pointerdeck keygen` and copy the file to every
+# machine, or export POINTERDECK_SECRET. Outside this file is better: anyone who can
 # read it can type on your machine.
-secret_file: ~/.config/flit/secret
+secret_file: ~/.config/pointerdeck/secret
 
 server:
   listen: 0.0.0.0:24801
 
-  # Announce as _flit._tcp so a client finds this machine on its own.
+  # Announce as _pointerdeck._tcp so a client finds this machine on its own.
   # false turns it off, and then every client needs an address by hand.
   advertise: true
 

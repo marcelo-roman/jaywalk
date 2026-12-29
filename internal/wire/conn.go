@@ -24,7 +24,7 @@ const (
 	handshakeTimeout = 10 * time.Second
 )
 
-var magic = [4]byte{'F', 'L', 'I', 'T'}
+var magic = [4]byte{'P', 'D', 'C', 'K'}
 
 var ErrVersion = errors.New("wire: protocol version mismatch")
 
@@ -107,7 +107,7 @@ func greet(nc net.Conn) (mine, theirs []byte, err error) {
 
 func checkGreeting(theirs []byte) error {
 	if string(theirs[:4]) != string(magic[:]) {
-		return errors.New("wire: not a flit peer")
+		return errors.New("wire: not a Pointerdeck peer")
 	}
 	if theirs[4] != Version {
 		return fmt.Errorf("%w: peer speaks v%d, this build speaks v%d", ErrVersion, theirs[4], Version)
@@ -127,11 +127,11 @@ func saltFor(isClient bool, mine, theirs []byte) []byte {
 }
 
 func keys(secret, salt []byte, isClient bool) (send, recv cipher.AEAD, err error) {
-	c2s, err := aead(secret, salt, "flit v1 client to server")
+	c2s, err := aead(secret, salt, "pointerdeck v1 client to server")
 	if err != nil {
 		return nil, nil, err
 	}
-	s2c, err := aead(secret, salt, "flit v1 server to client")
+	s2c, err := aead(secret, salt, "pointerdeck v1 server to client")
 	if err != nil {
 		return nil, nil, err
 	}

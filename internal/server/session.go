@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 const (

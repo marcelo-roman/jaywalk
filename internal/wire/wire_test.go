@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 var everyMessage = []Message{

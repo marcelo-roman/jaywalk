@@ -9,7 +9,7 @@ package platform
 import "C"
 
 import (
-	"flit/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
 )
 
 const (
@@ -26,21 +26,21 @@ const (
 
 func desktopBounds() geom.Rect {
 	var x, y, w, h C.double
-	C.flit_desktop(&x, &y, &w, &h)
+	C.pointerdeck_desktop(&x, &y, &w, &h)
 	return geom.Rect{X: int32(x), Y: int32(y), W: int32(w), H: int32(h)}
 }
 
 func cursorPos() geom.Point {
 	var x, y C.double
-	C.flit_cursor(&x, &y)
+	C.pointerdeck_cursor(&x, &y)
 	return geom.Point{X: int32(x), Y: int32(y)}
 }
 
-func warpCursor(p geom.Point) { C.flit_warp(C.double(p.X), C.double(p.Y)) }
+func warpCursor(p geom.Point) { C.pointerdeck_warp(C.double(p.X), C.double(p.Y)) }
 
-func setGrabbed(on bool) { C.flit_grab(cbool(on)) }
+func setGrabbed(on bool) { C.pointerdeck_grab(cbool(on)) }
 
-func Trusted(prompt bool) bool { return C.flit_trusted(cbool(prompt)) != 0 }
+func Trusted(prompt bool) bool { return C.pointerdeck_trusted(cbool(prompt)) != 0 }
 
 func cbool(b bool) C.int {
 	if b {

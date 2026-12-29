@@ -1,13 +1,13 @@
 # Architecture
 
-flit is one binary that plays two roles. `flit server` owns the real keyboard
-and mouse; `flit client` replays what the server sends. Both link the same
+Pointerdeck is one binary that plays two roles. `pointerdeck server` owns the real keyboard
+and mouse; `pointerdeck client` replays what the server sends. Both link the same
 packages, and the role only decides which half wakes up.
 
 ## Layers
 
 ```
-                   cmd/flit
+                   cmd/pointerdeck
                       │
         ┌─────────────┴─────────────┐
         │                           │
@@ -30,10 +30,10 @@ packages, and the role only decides which half wakes up.
 | `internal/hid` | The key tables: HID usage ↔ Windows virtual key ↔ macOS keycode | nothing |
 | `internal/wire` | Sealed frames and every message type | `hid`, `geom` |
 | `internal/platform` | Capture, injection, monitors, cursor confinement, per OS | `geom`, `hid` |
-| `internal/mdns` | A responder and a browser for `_flit._tcp` only | nothing |
+| `internal/mdns` | A responder and a browser for `_pointerdeck._tcp` only | nothing |
 | `internal/server` | Which screen input goes to, and when the pointer crosses | all of the above |
 | `internal/client` | Receiving and replaying | `wire`, `hid`, `platform` |
-| `internal/config` | `flit.yaml`, secrets, hotkey parsing | `layout` |
+| `internal/config` | `pointerdeck.yaml`, secrets, hotkey parsing | `layout` |
 | `internal/gui`, `internal/tray`, `internal/setup` | The Windows settings window and the notification area | `config`, `setup` |
 | `internal/session` | Launching a process inside the interactive session, from a service | Windows only |
 

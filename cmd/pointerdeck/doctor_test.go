@@ -2,10 +2,11 @@ package main
 
 import (
 	"bytes"
+	"path/filepath"
 	"strings"
 	"testing"
 
-	"flit/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
 )
 
 func TestReportSecretSaysFoundWhenItIsThere(t *testing.T) {
@@ -25,7 +26,7 @@ func TestReportSecretSaysWhereItLooked(t *testing.T) {
 	if !strings.Contains(out, "MISSING") {
 		t.Fatalf("output was %q", out)
 	}
-	if !strings.Contains(out, "nowhere/secret") {
+	if !strings.Contains(out, filepath.Join("nowhere", "secret")) {
 		t.Errorf("the message should name the path it wanted, got %q", out)
 	}
 }

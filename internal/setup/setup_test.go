@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"flit/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
 )
 
 func screens(names ...string) []Screen {
@@ -181,7 +181,7 @@ func TestOfTextOfNothingIsNothing(t *testing.T) {
 }
 
 func TestSaveRefusesAnUnnamedMachine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "pointerdeck.yaml")
 	if err := Save(path, State{Role: "client"}); err == nil {
 		t.Fatal("a machine with no name cannot be written")
 	}
@@ -189,7 +189,7 @@ func TestSaveRefusesAnUnnamedMachine(t *testing.T) {
 
 func TestSaveWritesTheLayoutOfAServer(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "flit.yaml")
+	path := filepath.Join(dir, "pointerdeck.yaml")
 
 	err := Save(path, State{
 		Name:    "mba",
@@ -210,7 +210,7 @@ func TestSaveWritesTheLayoutOfAServer(t *testing.T) {
 }
 
 func TestSaveKeepsTheNameOutOfTheFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "pointerdeck.yaml")
 	if err := Save(path, State{Name: "mba", Role: "client", Connect: "auto"}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestSaveKeepsTheNameOutOfTheFile(t *testing.T) {
 }
 
 func TestSaveThenLoadKeepsTheClientAddress(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "pointerdeck.yaml")
 	if err := Save(path, State{Name: "mba", Role: "client", Connect: "10.0.0.1"}); err != nil {
 		t.Fatal(err)
 	}

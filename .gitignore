@@ -1,8 +1,9 @@
-/flit
-/flit.exe
-/dist/
-/flit.yaml
+/pointerdeck
+/pointerdeck-dev
+/pointerdeck.yaml
+/*.exe
 /*.secret
-/flit-dev
+/dist/
+/publish/
+*.syso
 /.vscode/*.local.json
-/flit-instalar.exe

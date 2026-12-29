@@ -105,7 +105,7 @@ const (
 
 	vkPause = 0x13
 
-	flitTag = 0x464C4954
+	injectedTag = 0x5044434B
 
 	dpiAwarePerMonitorV2 = ^uintptr(3)
 )
@@ -180,7 +180,7 @@ func mouseEvent(flags uint32, dx, dy int32, data uint32) input {
 	var in input
 	in.typ = inputMouse
 	*(*mouseInput)(unsafe.Pointer(&in.data[0])) = mouseInput{
-		dx: dx, dy: dy, mouseData: data, dwFlags: flags, dwExtraInfo: flitTag,
+		dx: dx, dy: dy, mouseData: data, dwFlags: flags, dwExtraInfo: injectedTag,
 	}
 	return in
 }
@@ -189,7 +189,7 @@ func keyEvent(vk, scan uint16, flags uint32) input {
 	var in input
 	in.typ = inputKeyboard
 	*(*keybdInput)(unsafe.Pointer(&in.data[0])) = keybdInput{
-		wVk: vk, wScan: scan, dwFlags: flags, dwExtraInfo: flitTag,
+		wVk: vk, wScan: scan, dwFlags: flags, dwExtraInfo: injectedTag,
 	}
 	return in
 }

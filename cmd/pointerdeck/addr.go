@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
 )
 
 const (

@@ -3,10 +3,10 @@ package client
 import (
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {

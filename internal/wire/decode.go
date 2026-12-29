@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 type decoder func(p []byte) (Message, error)

@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"flit/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
 )
 
 func TestOneMonitorTakesTheMachineName(t *testing.T) {

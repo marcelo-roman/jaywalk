@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 func Interactive() bool {

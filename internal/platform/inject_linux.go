@@ -7,8 +7,8 @@ import (
 	"os"
 	"sync"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 const (

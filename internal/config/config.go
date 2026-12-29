@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/layout"
 	"gopkg.in/yaml.v3"
 )
 
@@ -107,12 +107,12 @@ func Load(path string) (*Config, error) {
 }
 
 func searchPaths() []string {
-	paths := []string{"flit.yaml", "flit.yml"}
+	paths := []string{"pointerdeck.yaml", "pointerdeck.yml"}
 	if dir, err := os.UserConfigDir(); err == nil {
-		paths = append(paths, filepath.Join(dir, "flit", "flit.yaml"))
+		paths = append(paths, filepath.Join(dir, "pointerdeck", "pointerdeck.yaml"))
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		paths = append(paths, filepath.Join(home, ".config", "flit", "flit.yaml"))
+		paths = append(paths, filepath.Join(home, ".config", "pointerdeck", "pointerdeck.yaml"))
 	}
 	return paths
 }
@@ -128,16 +128,16 @@ func Find() string {
 
 func DefaultConfigFile() string {
 	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "flit", "flit.yaml")
+		return filepath.Join(dir, "pointerdeck", "pointerdeck.yaml")
 	}
-	return "flit.yaml"
+	return "pointerdeck.yaml"
 }
 
 func DefaultSecretFile() string {
 	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "flit", "secret")
+		return filepath.Join(dir, "pointerdeck", "secret")
 	}
-	return filepath.Join(".", "flit.secret")
+	return filepath.Join(".", "pointerdeck.secret")
 }
 
 func Expand(path string) string {
@@ -152,7 +152,7 @@ func Expand(path string) string {
 }
 
 func (c *Config) ResolveSecret() ([]byte, error) {
-	if v := os.Getenv("FLIT_SECRET"); v != "" {
+	if v := os.Getenv("POINTERDECK_SECRET"); v != "" {
 		return []byte(strings.TrimSpace(v)), nil
 	}
 	if c.Secret != "" {
@@ -182,7 +182,7 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	header := "# Written by flit. Editing it by hand still works.\n\n"
+	header := "# Written by Pointerdeck. Editing it by hand still works.\n\n"
 	path = Expand(path)
 	if dir := filepath.Dir(path); dir != "" {
 		os.MkdirAll(dir, 0o700)
@@ -202,7 +202,7 @@ func (c *Config) LogPath() string {
 	if c.LogFile != "" {
 		return c.beside(c.LogFile)
 	}
-	name := "flit-" + c.ScreenName() + ".log"
+	name := "pointerdeck-" + c.ScreenName() + ".log"
 	if c.dir != "" {
 		return filepath.Join(c.dir, name)
 	}

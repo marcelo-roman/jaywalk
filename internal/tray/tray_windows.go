@@ -29,6 +29,8 @@ var (
 	procPostMessage         = user32.NewProc("PostMessageW")
 	procPostQuitMessage     = user32.NewProc("PostQuitMessage")
 	procLoadIcon            = user32.NewProc("LoadIconW")
+	procLoadImage           = user32.NewProc("LoadImageW")
+	procGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
 	procCreatePopupMenu     = user32.NewProc("CreatePopupMenu")
 	procAppendMenu          = user32.NewProc("AppendMenuW")
 	procTrackPopupMenu      = user32.NewProc("TrackPopupMenu")
@@ -56,7 +58,10 @@ const (
 	nifIcon    = 0x02
 	nifTip     = 0x04
 
+	idAppIcon      = 1
 	idiApplication = 32512
+	imageIcon      = 1
+	smCxSmIcon     = 49
 	mfString       = 0x0000
 	tpmRightButton = 0x0002
 
@@ -124,7 +129,7 @@ func run(ctx context.Context, tip string, items []Item) error {
 	current.items = items
 
 	inst, _, _ := procGetModuleHandle.Call(0)
-	class := windows.StringToUTF16Ptr("flitTray")
+	class := windows.StringToUTF16Ptr("pointerdeckTray")
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		lpfnWndProc:   wndProc,
@@ -137,7 +142,7 @@ func run(ctx context.Context, tip string, items []Item) error {
 	}
 	hwnd, _, err := procCreateWindowEx.Call(0,
 		uintptr(unsafe.Pointer(class)),
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("flit"))),
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Pointerdeck"))),
 		0, 0, 0, 0, 0, 0, 0, inst, 0)
 	if hwnd == 0 {
 		return fmt.Errorf("tray: cannot create the window: %w", err)
@@ -145,14 +150,13 @@ func run(ctx context.Context, tip string, items []Item) error {
 	current.hwnd = windows.Handle(hwnd)
 	defer procDestroyWindow.Call(hwnd)
 
-	icon, _, _ := procLoadIcon.Call(0, idiApplication)
 	current.icon = notifyIconData{
 		cbSize:           uint32(unsafe.Sizeof(notifyIconData{})),
 		hWnd:             windows.Handle(hwnd),
 		uID:              1,
 		uFlags:           nifMessage | nifIcon | nifTip,
 		uCallbackMessage: wmTrayIcon,
-		hIcon:            windows.Handle(icon),
+		hIcon:            windows.Handle(smallIcon(inst)),
 	}
 	copy(current.icon.szTip[:len(current.icon.szTip)-1], windows.StringToUTF16(tip))
 
@@ -213,6 +217,15 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 	return r
 })
 
+func smallIcon(inst uintptr) uintptr {
+	size, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+	if icon, _, _ := procLoadImage.Call(inst, idAppIcon, imageIcon, size, size, 0); icon != 0 {
+		return icon
+	}
+	icon, _, _ := procLoadIcon.Call(0, idiApplication)
+	return icon
+}
+
 func showMenu(hwnd windows.Handle) {
 	menu, _, _ := procCreatePopupMenu.Call()
 	if menu == 0 {
@@ -227,7 +240,7 @@ func showMenu(hwnd windows.Handle) {
 		procAppendMenu.Call(menu, mfSeparator, 0, 0)
 	}
 	procAppendMenu.Call(menu, mfString, idQuit,
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Quit flit"))))
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Quit Pointerdeck"))))
 
 	var p point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
@@ -265,7 +278,7 @@ func alreadyRegistered(err error) bool {
 }
 
 func theOther() uintptr {
-	class := windows.StringToUTF16Ptr("flitTray")
+	class := windows.StringToUTF16Ptr("pointerdeckTray")
 	hwnd, _, _ := procFindWindow.Call(uintptr(unsafe.Pointer(class)), 0)
 	return hwnd
 }

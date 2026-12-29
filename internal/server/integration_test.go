@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/client"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
-	"flit/internal/platform/fake"
-	"flit/internal/server"
+	"github.com/marcelo-roman/pointerdeck/internal/client"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/layout"
+	"github.com/marcelo-roman/pointerdeck/internal/platform/fake"
+	"github.com/marcelo-roman/pointerdeck/internal/server"
 )
 
 type pair struct {

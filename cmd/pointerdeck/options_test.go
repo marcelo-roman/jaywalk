@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/config"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -18,7 +18,7 @@ func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)
 func write(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
-	path := filepath.Join(dir, "flit.yaml")
+	path := filepath.Join(dir, "pointerdeck.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestEmptyClientFlagsChangeNothing(t *testing.T) {
 
 func TestAMissingSecretStopsTheOptions(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "flit.yaml")
+	path := filepath.Join(dir, "pointerdeck.yaml")
 	if err := os.WriteFile(path, []byte("name: cli\nsecret_file: secret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

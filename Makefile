@@ -1,4 +1,4 @@
-BIN := flit
+BIN := pointerdeck
 DIST := dist
 
 VERSION := $(shell date +%Y.%m.%d-%H%M)
@@ -6,15 +6,14 @@ VERSION := $(shell date +%Y.%m.%d-%H%M)
 .PHONY: build dev mac windows test vet check dist clean
 
 build:
-	go build -o $(BIN) ./cmd/flit
+	go build -o $(BIN) ./cmd/pointerdeck
 
-# The Windows pair: the program itself and its installer, both stamped with the
-# same version so two machines can be told apart at a glance, and both built for
-# the window subsystem so neither flashes a console.
+# Stamped with a version so two machines can be told apart at a glance, and
+# built for the window subsystem so it does not flash a console. The installer
+# comes from scripts/build-installer.ps1, on Windows.
 windows:
 	mkdir -p $(DIST)
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/flit.exe ./cmd/flit
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/flit-installer.exe ./cmd/flit-installer
+	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/pointerdeck.exe ./cmd/pointerdeck
 	@echo "version $(VERSION)"
 
 # The build VS Code attaches to. Two things matter and neither is the speed:
@@ -25,25 +24,25 @@ windows:
 # self-signed certificate the requirement is the identifier plus the leaf, and
 # one grant lasts. Make the certificate once, in Keychain Access > Certificate
 # Assistant > Create a Certificate, as a self-signed code signing certificate,
-# then build with FLIT_SIGN set to its name.
-FLIT_SIGN ?= -
+# then build with POINTERDECK_SIGN set to its name.
+POINTERDECK_SIGN ?= -
 
 dev:
-	CGO_ENABLED=1 go build -gcflags "all=-N -l" -o flit-dev ./cmd/flit
-	codesign -f -s "$(FLIT_SIGN)" --identifier com.criarch.flit flit-dev
+	CGO_ENABLED=1 go build -gcflags "all=-N -l" -o pointerdeck-dev ./cmd/pointerdeck
+	codesign -f -s "$(POINTERDECK_SIGN)" --identifier com.criarch.pointerdeck pointerdeck-dev
 
 # macOS needs cgo, so this one only runs on the Mac itself. The identifier is
 # pinned because the Accessibility permission is bound to the signature: with a
 # stable name the entry in System Settings at least stays recognisable, and a
 # replaced binary always has to be granted again.
 mac:
-	CGO_ENABLED=1 go build -o $(BIN) ./cmd/flit
-	codesign -f -s - --identifier com.criarch.flit $(BIN)
+	CGO_ENABLED=1 go build -o $(BIN) ./cmd/pointerdeck
+	codesign -f -s - --identifier com.criarch.pointerdeck $(BIN)
 	@echo
 	@echo "installed nothing yet. To finish:"
-	@echo "  install -m 0755 $(BIN) /opt/homebrew/bin/flit"
+	@echo "  install -m 0755 $(BIN) /opt/homebrew/bin/pointerdeck"
 	@echo "  then in System Settings > Privacy & Security > Accessibility,"
-	@echo "  remove the old flit entry and add /opt/homebrew/bin/flit again."
+	@echo "  remove the old Pointerdeck entry and add /opt/homebrew/bin/pointerdeck again."
 
 test:
 	go test -race ./...
@@ -58,10 +57,10 @@ check: vet test
 
 dist:
 	mkdir -p $(DIST)
-	GOOS=windows GOARCH=amd64 go build -o $(DIST)/$(BIN)-windows-amd64.exe ./cmd/flit
-	GOOS=windows GOARCH=arm64 go build -o $(DIST)/$(BIN)-windows-arm64.exe ./cmd/flit
+	GOOS=windows GOARCH=amd64 go build -o $(DIST)/$(BIN)-windows-amd64.exe ./cmd/pointerdeck
+	GOOS=windows GOARCH=arm64 go build -o $(DIST)/$(BIN)-windows-arm64.exe ./cmd/pointerdeck
 	@echo "macOS needs cgo, so build it on the Mac itself:"
-	@echo "  CGO_ENABLED=1 go build -o $(DIST)/$(BIN)-darwin ./cmd/flit"
+	@echo "  CGO_ENABLED=1 go build -o $(DIST)/$(BIN)-darwin ./cmd/pointerdeck"
 
 clean:
 	rm -rf $(BIN) $(DIST)

@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"flit/internal/config"
-	"flit/internal/mdns"
-	"flit/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/mdns"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
 )
 
 func runDiscover(args []string) error {
@@ -32,7 +32,7 @@ func runDiscover(args []string) error {
 		return err
 	}
 	if len(found) == 0 {
-		fmt.Println("no flit server answered on this network")
+		fmt.Println("no Pointerdeck server answered on this network")
 		return nil
 	}
 	for _, s := range found {
@@ -43,10 +43,10 @@ func runDiscover(args []string) error {
 
 func runTrust() error {
 	if platform.Trusted(true) {
-		fmt.Println("flit is already trusted to read and post input")
+		fmt.Println("Pointerdeck is already trusted to read and post input")
 		return nil
 	}
-	fmt.Println("asked for permission. Allow flit under System Settings >")
+	fmt.Println("asked for permission. Allow pointerdeck under System Settings >")
 	fmt.Println("Privacy & Security > Accessibility, and it starts working on its own.")
 	return nil
 }
@@ -72,6 +72,6 @@ func runKeygen(args []string) error {
 	if err := os.WriteFile(path, []byte(secret), 0o600); err != nil {
 		return err
 	}
-	fmt.Printf("wrote %s\ncopy this same file to every machine, or export it as FLIT_SECRET\n", path)
+	fmt.Printf("wrote %s\ncopy this same file to every machine, or export it as POINTERDECK_SECRET\n", path)
 	return nil
 }

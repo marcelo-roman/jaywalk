@@ -41,6 +41,7 @@ var (
 	procEnableWindow     = user32.NewProc("EnableWindow")
 	procSetForeground    = user32.NewProc("SetForegroundWindow")
 	procLoadCursor       = user32.NewProc("LoadCursorW")
+	procLoadIcon         = user32.NewProc("LoadIconW")
 	procGetSysColorBrush = user32.NewProc("GetSysColorBrush")
 	procSetFocus         = user32.NewProc("SetFocus")
 	procSetTimer         = user32.NewProc("SetTimer")

@@ -90,7 +90,7 @@ func TestAnswersTheMetaQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 	if reply == nil {
-		t.Fatal("a server should say it has a flit service when asked what it has")
+		t.Fatal("a server should say it has a pointerdeck service when asked what it has")
 	}
 }
 
@@ -112,7 +112,7 @@ func TestKeepsQuietForEverybodyElse(t *testing.T) {
 	}{
 		{"_ssh._tcp.local.", dnsmessage.TypePTR},
 		{"someone-else.local.", dnsmessage.TypeA},
-		{"mac._flit._tcp.local.", dnsmessage.TypeSRV},
+		{"mac._pointerdeck._tcp.local.", dnsmessage.TypeSRV},
 	} {
 		reply, _, err := answer(askFor(t, q.name, q.typ, false), port, s)
 		if err != nil {

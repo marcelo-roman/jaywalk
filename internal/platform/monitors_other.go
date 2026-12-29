@@ -2,6 +2,6 @@
 
 package platform
 
-import "flit/internal/geom"
+import "github.com/marcelo-roman/pointerdeck/internal/geom"
 
 func monitors() []geom.Rect { return nil }

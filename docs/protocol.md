@@ -10,12 +10,12 @@ Both sides send the same 21 bytes at once, then read the other's:
 ```
  0      3  4        5                     20
 ┌────────┬──┬─────────────────────────────┐
-│ "FLIT" │ 1│  16 random bytes (nonce)    │
+│ "PDCK" │ 1│  16 random bytes (nonce)    │
 └────────┴──┴─────────────────────────────┘
   magic   version        salt half
 ```
 
-A peer whose magic does not match is not flit. A peer whose version does not
+A peer whose magic does not match is not Pointerdeck. A peer whose version does not
 match fails with `ErrVersion`, naming both versions, because two machines
 running different builds is the common cause.
 
@@ -24,13 +24,13 @@ feeds HKDF-SHA256 over the shared secret, producing two AES-256-GCM keys from
 two different info strings:
 
 ```
-c2s = HKDF(secret, salt, "flit v1 client to server")
-s2c = HKDF(secret, salt, "flit v1 server to client")
+c2s = HKDF(secret, salt, "pointerdeck v1 client to server")
+s2c = HKDF(secret, salt, "pointerdeck v1 server to client")
 ```
 
 Each direction gets its own key, so a frame can never be replayed back at its
 sender. There is no certificate and no identity beyond the secret: whoever holds
-the file is trusted, which is why `flit keygen` writes it `0600` and why
+the file is trusted, which is why `pointerdeck keygen` writes it `0600` and why
 discovery alone proves nothing.
 
 The handshake itself is in the clear, so a wrong secret shows up on the first

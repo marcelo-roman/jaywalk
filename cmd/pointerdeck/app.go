@@ -12,12 +12,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"flit/internal/client"
-	"flit/internal/config"
-	"flit/internal/gui"
-	"flit/internal/mdns"
-	"flit/internal/server"
-	"flit/internal/tray"
+	"github.com/marcelo-roman/pointerdeck/internal/client"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/gui"
+	"github.com/marcelo-roman/pointerdeck/internal/mdns"
+	"github.com/marcelo-roman/pointerdeck/internal/server"
+	"github.com/marcelo-roman/pointerdeck/internal/tray"
 )
 
 type app struct {
@@ -180,7 +180,7 @@ func runApp(args []string) error {
 	if path == "" {
 		path = config.Find()
 	}
-	logDest := filepath.Join(filepath.Dir(config.Expand(path)), "flit.log")
+	logDest := filepath.Join(filepath.Dir(config.Expand(path)), "pointerdeck.log")
 	if cfg, err := config.Load(path); err == nil {
 		logDest = cfg.LogPath()
 	}
@@ -215,7 +215,7 @@ func runApp(args []string) error {
 	if !*quiet {
 		go open()
 	}
-	return tray.Run(ctx, "flit", tray.Item{Label: "Configure the screens", Do: open})
+	return tray.Run(ctx, "Pointerdeck", tray.Item{Label: "Configure the screens", Do: open})
 }
 
 func withTray(ctx context.Context, tip, cfgPath string, work func(context.Context) error) error {
@@ -230,11 +230,11 @@ func withTray(ctx context.Context, tip, cfgPath string, work func(context.Contex
 
 	configure := tray.Item{Label: "Configure the screens", Do: func() {
 		if err := gui.Open(ctx, cfgPath, nil); err != nil {
-			fmt.Fprintln(os.Stderr, "flit:", err)
+			fmt.Fprintln(os.Stderr, "pointerdeck:", err)
 		}
 	}}
 	if err := tray.Run(ctx, tip, configure); err != nil {
-		fmt.Fprintln(os.Stderr, "flit:", err)
+		fmt.Fprintln(os.Stderr, "pointerdeck:", err)
 		return <-errc
 	}
 	cancel()

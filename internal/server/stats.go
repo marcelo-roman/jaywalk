@@ -3,7 +3,7 @@ package server
 import (
 	"fmt"
 
-	"flit/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
 )
 
 func (s *Server) measure() {

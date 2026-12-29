@@ -3,9 +3,9 @@ package server
 import (
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 func (s *Server) justEntered(side geom.Side) bool {

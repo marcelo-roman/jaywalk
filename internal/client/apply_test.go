@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform/fake"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/platform/fake"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 var desktop = geom.Rect{X: 0, Y: 0, W: 1280, H: 800}

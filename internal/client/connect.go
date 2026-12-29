@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/mdns"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/mdns"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 
 func (c *Client) Run(ctx context.Context) error {
 	defer c.in.Close()
-	c.log.Info("flit client up",
+	c.log.Info("client up",
 		"screen", c.opts.Name,
 		"server", c.where(),
 		"desktop", fmt.Sprintf("%dx%d", c.in.Bounds().W, c.in.Bounds().H))

@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/mdns"
-	"flit/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/mdns"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
 )
 
 func runDoctor(args []string) error {
@@ -45,7 +45,7 @@ func runDoctor(args []string) error {
 }
 
 func reportBuild(w io.Writer) {
-	fmt.Fprintf(w, "flit    %s on %s/%s\n", version(), runtime.GOOS, runtime.GOARCH)
+	fmt.Fprintf(w, "version %s on %s/%s\n", version(), runtime.GOOS, runtime.GOARCH)
 }
 
 func reportSecret(w io.Writer, cfg *config.Config) {
@@ -87,7 +87,7 @@ func sortedLinks(links map[geom.Side]string) []link {
 func reportInput(w io.Writer) bool {
 	if !platform.Trusted(platform.Interactive()) {
 		fmt.Fprintln(w, "input   NOT ALLOWED: open System Settings > Privacy & Security >")
-		fmt.Fprintln(w, "        Accessibility, remove any older flit entry with the minus")
+		fmt.Fprintln(w, "        Accessibility, remove any older Pointerdeck entry with the minus")
 		fmt.Fprintln(w, "        button, then add this binary and switch it on")
 		return false
 	}
@@ -122,7 +122,7 @@ func reportConfinement(w io.Writer) {
 func reportNetwork(ctx context.Context, w io.Writer) {
 	found, err := mdns.Browse(ctx, 2*time.Second, nil)
 	if err != nil || len(found) == 0 {
-		fmt.Fprintln(w, "network no flit server answered")
+		fmt.Fprintln(w, "network no Pointerdeck server answered")
 		return
 	}
 	for i, s := range found {

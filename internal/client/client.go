@@ -5,9 +5,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
 )
 
 type Options struct {

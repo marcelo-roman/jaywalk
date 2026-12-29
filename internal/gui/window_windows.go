@@ -9,12 +9,13 @@ import (
 	"sync"
 	"unsafe"
 
-	"flit/internal/setup"
+	"github.com/marcelo-roman/pointerdeck/internal/setup"
 	"golang.org/x/sys/windows"
 )
 
 const (
-	wsWindow = 0x00CF0000
+	wsWindow  = 0x00CF0000
+	idAppIcon = 1
 
 	idStatus = 101 + iota
 	idWarning
@@ -71,12 +72,14 @@ func open(ctx context.Context, configPath string, onSave func()) error {
 
 	inst, _, _ := windows.NewLazySystemDLL("kernel32.dll").NewProc("GetModuleHandleW").Call(0)
 	cursor, _, _ := procLoadCursor.Call(0, idcArrow)
+	icon, _, _ := procLoadIcon.Call(inst, idAppIcon)
 	background, _, _ := procGetSysColorBrush.Call(colorBtnFace)
-	class := utf16("flitConfig")
+	class := utf16("pointerdeckConfig")
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		lpfnWndProc:   wndProc,
 		hInstance:     windows.Handle(inst),
+		hIcon:         windows.Handle(icon),
 		hCursor:       windows.Handle(cursor),
 		hbrBackground: windows.Handle(background),
 		lpszClassName: class,
@@ -123,7 +126,7 @@ func title(st *setup.State) string {
 	if st.Server() {
 		role = "server"
 	}
-	return fmt.Sprintf("flit %s — %s %s", Version, role, st.Name)
+	return fmt.Sprintf("Pointerdeck %s — %s %s", Version, role, st.Name)
 }
 
 var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wParam, lParam uintptr) uintptr {
@@ -297,5 +300,5 @@ func (j *window) persist() {
 func (j *window) failure(text string) {
 	procMessageBox.Call(uintptr(j.hwnd),
 		uintptr(unsafe.Pointer(utf16(text))),
-		uintptr(unsafe.Pointer(utf16("flit"))), mbIconError)
+		uintptr(unsafe.Pointer(utf16("Pointerdeck"))), mbIconError)
 }

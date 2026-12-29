@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"unsafe"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 	"golang.org/x/sys/windows"
 )
 
@@ -142,7 +142,7 @@ func (c *winCapture) Run(ctx context.Context, events chan<- Event) error {
 
 func (c *winCapture) createOverlay() error {
 	inst, _, _ := procGetModuleHandle.Call(0)
-	class := windows.StringToUTF16Ptr("flitOverlay")
+	class := windows.StringToUTF16Ptr("pointerdeckOverlay")
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		lpfnWndProc:   wndProcCallback,
@@ -157,7 +157,7 @@ func (c *winCapture) createOverlay() error {
 	hwnd, _, err := procCreateWindowEx.Call(
 		wsExLayered|wsExToolWindow|wsExTopMost|wsExNoActivate,
 		uintptr(unsafe.Pointer(class)),
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("flit"))),
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Pointerdeck"))),
 		wsPopup,
 		uintptr(b.X), uintptr(b.Y), uintptr(b.W), uintptr(b.H),
 		0, 0, inst, 0,
@@ -239,7 +239,7 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 	}
 
 	h := (*msLLHook)(unsafe.Pointer(lParam))
-	if h.DwExtraInfo == flitTag {
+	if h.DwExtraInfo == injectedTag {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 		return r
 	}
@@ -295,7 +295,7 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 	}
 
 	h := (*kbdLLHook)(unsafe.Pointer(lParam))
-	if h.DwExtraInfo == flitTag {
+	if h.DwExtraInfo == injectedTag {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 		return r
 	}

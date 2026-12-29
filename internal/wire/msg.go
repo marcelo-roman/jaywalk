@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 type Type uint8

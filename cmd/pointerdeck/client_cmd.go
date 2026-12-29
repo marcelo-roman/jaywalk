@@ -4,8 +4,8 @@ import (
 	"flag"
 	"log/slog"
 
-	"flit/internal/client"
-	"flit/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/client"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
 )
 
 type clientFlags struct {
@@ -21,7 +21,7 @@ type clientFlags struct {
 func parseClientFlags(args []string) clientFlags {
 	var f clientFlags
 	fs := flag.NewFlagSet("client", flag.ExitOnError)
-	fs.StringVar(&f.cfgPath, "c", "", "config file (default: ./flit.yaml, then the user config dir)")
+	fs.StringVar(&f.cfgPath, "c", "", "config file (default: ./pointerdeck.yaml, then the user config dir)")
 	fs.StringVar(&f.name, "name", "", "name of this screen in the layout (default: the hostname)")
 	fs.StringVar(&f.connect, "connect", "", "address of the server, host or host:port, or auto to look on the network")
 	fs.StringVar(&f.from, "server", "", "name of the server to look for, when several answer")
@@ -92,5 +92,5 @@ func runClient(args []string) error {
 	if !f.inTray {
 		return c.Run(ctx)
 	}
-	return withTray(ctx, "flit client: "+opts.Name, f.cfgPath, c.Run)
+	return withTray(ctx, "Pointerdeck client: "+opts.Name, f.cfgPath, c.Run)
 }

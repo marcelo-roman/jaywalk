@@ -6,9 +6,9 @@ import (
 	"log/slog"
 	"time"
 
-	"flit/internal/config"
-	"flit/internal/layout"
-	"flit/internal/server"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/layout"
+	"github.com/marcelo-roman/pointerdeck/internal/server"
 )
 
 type serverFlags struct {
@@ -24,7 +24,7 @@ type serverFlags struct {
 func parseServerFlags(args []string) serverFlags {
 	var f serverFlags
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
-	fs.StringVar(&f.cfgPath, "c", "", "config file (default: ./flit.yaml, then the user config dir)")
+	fs.StringVar(&f.cfgPath, "c", "", "config file (default: ./pointerdeck.yaml, then the user config dir)")
 	fs.StringVar(&f.name, "name", "", "name of this screen in the layout (default: the hostname)")
 	fs.StringVar(&f.listen, "listen", "", "address to listen on (default: :"+config.DefaultPort+")")
 	fs.DurationVar(&f.edge, "edge-delay", -1, "how long the pointer must rest against an edge before it crosses")
@@ -119,5 +119,5 @@ func runServer(args []string) error {
 	if !f.inTray {
 		return srv.Run(ctx)
 	}
-	return withTray(ctx, "flit server: "+opts.Name, f.cfgPath, srv.Run)
+	return withTray(ctx, "Pointerdeck server: "+opts.Name, f.cfgPath, srv.Run)
 }

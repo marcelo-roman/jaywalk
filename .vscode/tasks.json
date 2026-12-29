@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "flit: build dev (mac)",
+      "label": "pointerdeck: build dev (mac)",
       "type": "shell",
       "command": "make dev",
       "problemMatcher": ["$go"],

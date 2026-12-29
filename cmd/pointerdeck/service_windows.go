@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"flit/internal/session"
+	"github.com/marcelo-roman/pointerdeck/internal/session"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
-const serviceName = "flit"
+const serviceName = "pointerdeck"
 
 func runService(args []string) error {
 	fs := flag.NewFlagSet("service", flag.ExitOnError)
@@ -28,16 +28,16 @@ func runService(args []string) error {
 	}
 
 	switch command {
-	case "install", "instalar":
+	case "install":
 		return installService(*cfgPath)
-	case "remove", "remover":
+	case "remove":
 		return removeService()
-	case "run", "rodar":
+	case "run":
 		return svc.Run(serviceName, &service{config: *cfgPath})
-	case "status", "estado":
+	case "status":
 		return serviceStatus()
 	}
-	fmt.Println("usage: flit service install | remove | status")
+	fmt.Println("usage: pointerdeck service install | remove | status")
 	return nil
 }
 
@@ -66,7 +66,7 @@ func (s *service) supervise(stop <-chan struct{}) {
 	exe := session.Self()
 	config := s.config
 	if config == "" {
-		config = filepath.Join(filepath.Dir(exe), "flit.yaml")
+		config = filepath.Join(filepath.Dir(exe), "pointerdeck.yaml")
 	}
 	var pid uint32
 	var where uint32 = session.None
@@ -103,7 +103,7 @@ func installService(config string) error {
 	}
 	exe := session.Self()
 	if config == "" {
-		config = filepath.Join(filepath.Dir(exe), "flit.yaml")
+		config = filepath.Join(filepath.Dir(exe), "pointerdeck.yaml")
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -118,7 +118,7 @@ func installService(config string) error {
 		time.Sleep(time.Second)
 	}
 	fresh, err := m.CreateService(serviceName, exe, mgr.Config{
-		DisplayName:      "flit",
+		DisplayName:      "Pointerdeck",
 		Description:      "Shares keyboard and mouse, lock screen included.",
 		StartType:        mgr.StartAutomatic,
 		ServiceStartName: "LocalSystem",

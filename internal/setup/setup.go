@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/layout"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/layout"
 )
 
 const (

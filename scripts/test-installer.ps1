@@ -1,0 +1,86 @@
+# Installs the x64 build in silence in each role, opens it, updates it, and uninstalls it. Only for a clean machine, such as Windows Sandbox.
+param([Parameter(Mandatory)][string]$Version)
+$ErrorActionPreference = 'Stop'
+Set-Location "$PSScriptRoot/.."
+$setup = (Resolve-Path "dist/Pointerdeck-$Version-x64-setup.exe").Path
+$folder = "$env:LOCALAPPDATA\Programs\Pointerdeck"
+$settings = "$env:APPDATA\pointerdeck"
+$flit = "$env:APPDATA\flit"
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs"
+foreach ($path in $folder, $settings, $flit) { if (Test-Path $path) { throw "$path already exists: this test needs a clean machine" } }
+
+function Assert([bool]$Ok, [string]$What) { if (-not $Ok) { throw "FAILED: $What" }; "ok  $What" }
+
+function Invoke-Setup([string]$Path, [string[]]$Options = @()) {
+    $process = Start-Process $Path -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') + $Options) -PassThru
+    if (-not $process.WaitForExit(90000)) { throw "$Path did not finish" }
+    $process.ExitCode
+}
+
+function Get-Autostart([string]$Name) { (Get-ItemProperty $run).$Name }
+
+function Test-Rule { netsh advfirewall firewall show rule name=pointerdeck | Out-Null; $LASTEXITCODE -eq 0 }
+
+function Uninstall {
+    Assert ((Invoke-Setup "$folder\unins000.exe") -eq 0) 'uninstalls'
+    # The uninstaller removes itself last, after it returns. Installing before that would leave two of them.
+    for ($i = 0; $i -lt 40 -and (Test-Path $folder); $i++) { Start-Sleep -Milliseconds 500 }
+    Assert (-not (Test-Path $folder)) 'the program is gone'
+    Assert (-not (Get-Autostart pointerdeck)) 'it no longer starts with Windows'
+    Assert (-not (Test-Rule)) 'the firewall rule is gone'
+    Assert (Test-Path "$settings\secret") 'the settings stay'
+    Remove-Item $settings -Recurse
+}
+
+'== server'
+Assert ((Invoke-Setup $setup '/ROLE=server') -eq 0) 'installs'
+$info = (Get-Item "$folder\pointerdeck.exe").VersionInfo
+Assert ($info.ProductName -eq 'Pointerdeck' -and $info.ProductVersion.StartsWith($Version)) "the program says it is $Version"
+Assert (Test-Path "$menu\Pointerdeck.lnk") 'there is a shortcut in the Start menu'
+Assert ((Get-Autostart pointerdeck) -like '*-background') 'it starts with Windows'
+Assert (Test-Rule) 'the firewall allows it'
+foreach ($file in 'LICENSE', 'licenses\go.txt', 'licenses\golang.org-x-sys.txt', 'licenses\gopkg.in-yaml.v3.txt') { Assert (Test-Path "$folder\$file") "has $file" }
+$secret = (Get-Content "$settings\secret" -Raw).Trim()
+Assert ($secret.Length -eq 43) 'a secret of 256 bits was created'
+
+$app = Start-Process "$folder\pointerdeck.exe" -PassThru
+$port = $null
+for ($i = 0; $i -lt 30 -and -not $port; $i++) { Start-Sleep -Milliseconds 500; $port = Get-NetTCPConnection -LocalPort 24801 -State Listen -ErrorAction SilentlyContinue }
+if (-not $port) { Get-Content "$settings\*.log" -ErrorAction SilentlyContinue }
+Assert ([bool]$port -and -not $app.HasExited) 'it opens and waits for the other machines'
+
+Assert ((Invoke-Setup $setup) -eq 0) 'updates while it is open'
+Assert ($app.HasExited) 'the update closed the program'
+Assert ((Get-Content "$settings\secret" -Raw).Trim() -eq $secret) 'the update kept the secret'
+Uninstall
+
+'== client'
+Assert ((Invoke-Setup $setup '/ROLE=client') -ne 0) 'refuses a client with no secret'
+Assert (-not (Test-Path "$folder\pointerdeck.exe")) 'and installs nothing'
+$given = Join-Path $env:TEMP 'pointerdeck-secret'
+Set-Content $given $secret
+Assert ((Invoke-Setup $setup '/ROLE=client', "/SECRETFILE=`"$given`"", '/CONNECT=192.168.0.10', '/TASKS=firewall') -eq 0) 'installs'
+Remove-Item $given
+Assert ((Get-Content "$settings\secret" -Raw).Trim() -eq $secret) 'has the secret of the server'
+Assert ((Get-Content "$settings\pointerdeck.yaml" -Raw) -match 'connect: "192\.168\.0\.10"') 'has the address of the server'
+Assert (-not (Get-Autostart pointerdeck)) 'respects the choice of not starting with Windows'
+Uninstall
+
+'== from flit, the former name'
+New-Item $flit -ItemType Directory | Out-Null
+Set-Content "$flit\flit.yaml" "client:`n  connect: auto"
+Set-Content "$flit\secret" $secret
+Set-Content "$menu\flit.lnk" ''
+Set-ItemProperty $run flit 'flit.exe'
+Assert ((Invoke-Setup $setup) -eq 0) 'installs'
+Assert ((Get-Content "$settings\pointerdeck.yaml" -Raw) -match 'connect: auto') 'copied the settings'
+Assert ((Get-Content "$settings\secret" -Raw).Trim() -eq $secret) 'copied the secret'
+Assert (-not (Get-Autostart flit) -and -not (Test-Path "$menu\flit.lnk")) 'the old one no longer starts'
+Assert (Test-Path "$flit\flit.yaml") 'left the old folder alone'
+Uninstall
+Remove-Item $flit -Recurse
+
+"Pointerdeck $Version passed."
+# GitHub ends the step with the code of the last netsh, which is 1 when the rule is gone.
+$global:LASTEXITCODE = 0

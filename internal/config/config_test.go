@@ -5,13 +5,13 @@ import (
 	"path/filepath"
 	"testing"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 const sample = `
 name: mba
-secret_file: ~/.config/flit/secret
+secret_file: ~/.config/pointerdeck/secret
 
 server:
   listen: 0.0.0.0:24801
@@ -34,7 +34,7 @@ client:
 
 func write(t *testing.T, body string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "pointerdeck.yaml")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestParseHotkey(t *testing.T) {
 }
 
 func TestSecretComesFromTheEnvironmentFirst(t *testing.T) {
-	t.Setenv("FLIT_SECRET", "  from-the-environment  ")
+	t.Setenv("POINTERDECK_SECRET", "  from-the-environment  ")
 	cfg := &Config{Secret: "from-the-file"}
 	got, err := cfg.ResolveSecret()
 	if err != nil {
@@ -149,7 +149,7 @@ func TestSecretComesFromTheEnvironmentFirst(t *testing.T) {
 }
 
 func TestMissingSecretSaysWhatToDo(t *testing.T) {
-	t.Setenv("FLIT_SECRET", "")
+	t.Setenv("POINTERDECK_SECRET", "")
 	missing := filepath.Join(t.TempDir(), "nope")
 	cfg := &Config{SecretFile: missing}
 	_, err := cfg.ResolveSecret()
@@ -163,12 +163,12 @@ func TestMissingSecretSaysWhatToDo(t *testing.T) {
 }
 
 func TestSecretBesideTheConfig(t *testing.T) {
-	t.Setenv("FLIT_SECRET", "")
+	t.Setenv("POINTERDECK_SECRET", "")
 	pasta := t.TempDir()
 	if err := os.WriteFile(filepath.Join(pasta, "secret"), []byte("do-side\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(pasta, "flit.yaml")
+	path := filepath.Join(pasta, "pointerdeck.yaml")
 	if err := os.WriteFile(path, []byte("secret_file: secret\n\nclient:\n  connect: auto\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func TestSecretBesideTheConfig(t *testing.T) {
 		t.Errorf("secret = %q", got)
 	}
 
-	if want := filepath.Join(pasta, "flit-"+cfg.ScreenName()+".log"); cfg.LogPath() != want {
+	if want := filepath.Join(pasta, "pointerdeck-"+cfg.ScreenName()+".log"); cfg.LogPath() != want {
 		t.Errorf("log at %q, wanted %q", cfg.LogPath(), want)
 	}
 }

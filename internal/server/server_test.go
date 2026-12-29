@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/client"
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
-	"flit/internal/mdns"
-	"flit/internal/platform/fake"
-	"flit/internal/server"
+	"github.com/marcelo-roman/pointerdeck/internal/client"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/layout"
+	"github.com/marcelo-roman/pointerdeck/internal/mdns"
+	"github.com/marcelo-roman/pointerdeck/internal/platform/fake"
+	"github.com/marcelo-roman/pointerdeck/internal/server"
 )
 
 const discovered = "discovered"

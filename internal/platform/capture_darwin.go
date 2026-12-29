@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"unsafe"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
 )
 
 var active atomic.Pointer[macCapture]
@@ -51,7 +51,7 @@ func (c *macCapture) Grab(on bool) {
 }
 
 func (c *macCapture) Close() error {
-	C.flit_tap_stop()
+	C.pointerdeck_tap_stop()
 	return nil
 }
 
@@ -67,22 +67,22 @@ func (c *macCapture) Run(ctx context.Context, events chan<- Event) error {
 	defer c.Grab(false)
 
 	c.events = events
-	if C.flit_tap_start() == 0 {
+	if C.pointerdeck_tap_start() == 0 {
 		return fmt.Errorf("capture: macOS refused the event tap, check the Accessibility permission")
 	}
-	defer C.flit_tap_close()
+	defer C.pointerdeck_tap_close()
 
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
 		select {
 		case <-ctx.Done():
-			C.flit_tap_stop()
+			C.pointerdeck_tap_stop()
 		case <-stop:
 		}
 	}()
 
-	C.flit_tap_run()
+	C.pointerdeck_tap_run()
 	return nil
 }
 
@@ -108,15 +108,15 @@ var modifierMasks = map[hid.Usage]uint64{
 	hid.CapsLock:   maskCapsLock,
 }
 
-//export flitTapCallback
-func flitTapCallback(proxy C.CGEventTapProxy, typ C.CGEventType, event C.CGEventRef, ctx unsafe.Pointer) C.CGEventRef {
+//export pointerdeckTapCallback
+func pointerdeckTapCallback(proxy C.CGEventTapProxy, typ C.CGEventType, event C.CGEventRef, ctx unsafe.Pointer) C.CGEventRef {
 	c := active.Load()
 	if c == nil {
 		return event
 	}
 
 	if typ == C.kCGEventTapDisabledByTimeout || typ == C.kCGEventTapDisabledByUserInput {
-		C.flit_tap_reenable()
+		C.pointerdeck_tap_reenable()
 		return event
 	}
 

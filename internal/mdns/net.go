@@ -271,11 +271,11 @@ func Lookup(ctx context.Context, instance string, wait time.Duration, log *slog.
 				return s, nil
 			}
 		}
-		return Server{}, fmt.Errorf("mdns: no flit server called %q answered", instance)
+		return Server{}, fmt.Errorf("mdns: no Pointerdeck server called %q answered", instance)
 	}
 	switch len(servers) {
 	case 0:
-		return Server{}, fmt.Errorf("mdns: no flit server answered on this network")
+		return Server{}, fmt.Errorf("mdns: no Pointerdeck server answered on this network")
 	case 1:
 		return servers[0], nil
 	}

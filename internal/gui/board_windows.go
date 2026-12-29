@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unsafe"
 
-	"flit/internal/setup"
+	"github.com/marcelo-roman/pointerdeck/internal/setup"
 	"golang.org/x/sys/windows"
 )
 

@@ -9,13 +9,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
-	"flit/internal/mdns"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/pointerdeck/internal/config"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/hid"
+	"github.com/marcelo-roman/pointerdeck/internal/layout"
+	"github.com/marcelo-roman/pointerdeck/internal/mdns"
+	"github.com/marcelo-roman/pointerdeck/internal/platform"
+	"github.com/marcelo-roman/pointerdeck/internal/wire"
 )
 
 type Options struct {
@@ -138,7 +138,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	s.log.Info("flit server up",
+	s.log.Info("server up",
 		"screen", s.opts.Name,
 		"listen", ln.Addr().String(),
 		"desktop", fmt.Sprintf("%dx%d", s.cap.Bounds().W, s.cap.Bounds().H),

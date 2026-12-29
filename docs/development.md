@@ -4,7 +4,7 @@
 
 ```bash
 make build      # this machine
-make windows    # flit.exe + installer, cross-compiled from anywhere
+make windows    # pointerdeck.exe, cross-compiled from anywhere
 make mac        # on the Mac itself: needs cgo
 make check      # vet on linux and windows, then the tests
 ```
@@ -41,7 +41,25 @@ and assert what lands on the other side: crossings, typing, drags, the home and
 lock hotkeys, a client that dies, a client with the wrong secret, discovery.
 
 What has no test is what cannot have one here: `internal/platform` proper, the
-Windows GUI and tray, and the installer. Those are the OS.
+Windows GUI and tray. Those are the OS.
+
+**The installer.** `scripts/build-installer.ps1` builds it on Windows, with Go and
+[Inno Setup 6](https://jrsoftware.org/isdl.php). `scripts/test-installer.ps1`
+installs it in each role, updates it while it is open and uninstalls it. CI runs
+both. The test refuses a machine that already has Pointerdeck, so on your own
+computer run it in Windows Sandbox:
+
+```powershell
+# Once, as administrator. It may ask to restart.
+Enable-WindowsOptionalFeature -Online -All -FeatureName Containers-DisposableClientVM
+
+./scripts/build-installer.ps1 -Version 0.0.0
+./scripts/sandbox.ps1 -Version 0.0.0 -Test   # the automatic test
+./scripts/sandbox.ps1 -Version 0.0.0         # the wizard, by hand
+```
+
+The sandbox is also a second machine: install it there as a client, run the
+server on the computer, and cross the pointer into its window.
 
 ## Debugging in VS Code
 
@@ -54,7 +72,7 @@ The macOS profile therefore uses `mode: exec` over a binary built beforehand at
 a fixed path:
 
 ```bash
-make dev FLIT_SIGN=flit-dev
+make dev POINTERDECK_SIGN=pointerdeck-dev
 ```
 
 That builds with `-gcflags "all=-N -l"` — no inlining, no optimisation, so
@@ -65,7 +83,7 @@ variables survive to the breakpoint — and signs with a stable identity. See
 
 **Do not breakpoint inside the Windows capture.** The `WH_MOUSE_LL` and
 `WH_KEYBOARD_LL` callbacks have 300 ms (`LowLevelHooksTimeout`). Stop longer
-than that and Windows removes the hook **without saying anything**: flit stays
+than that and Windows removes the hook **without saying anything**: Pointerdeck stays
 alive, capturing nothing. It looks exactly like a bug in the capture logic and
 it is the debugger.
 

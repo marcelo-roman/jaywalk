@@ -3,7 +3,7 @@
 package platform
 
 import (
-	"flit/internal/geom"
+	"github.com/marcelo-roman/pointerdeck/internal/geom"
 	"golang.org/x/sys/windows"
 )
 
