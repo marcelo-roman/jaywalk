@@ -1,8 +1,15 @@
 package wire
 
 import (
+	"crypto/ecdh"
+	"crypto/rand"
+	"crypto/sha256"
+	"errors"
+	"io"
 	"net"
 	"reflect"
+	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,6 +41,12 @@ var everyMessage = []Message{
 	Consent{Yes: true},
 	Grant{Key: "k3y", Port: 24801},
 	Kept{},
+	Lead{Plan: []byte("server: {}")},
+	Ready{Port: 24801, Error: "no room"},
+	Moved{Server: "note", Address: "192.168.0.9:24801"},
+	Ask{},
+	Lock{},
+	Refused{Why: NameClash, With: "laptop"},
 	Reset{},
 	MouseRel{DX: -3, DY: 7},
 	Pos{X: 800, Y: 600},
@@ -177,11 +190,15 @@ func TestNothingTravelsInTheClear(t *testing.T) {
 	go func() {
 
 		hs := make([]byte, handshakeSz)
-		b.Read(hs)
+		io.ReadFull(b, hs)
 		out := make([]byte, handshakeSz)
 		copy(out, magic[:])
 		out[4] = Version
 		b.Write(out)
+		theirs := make([]byte, 32)
+		io.ReadFull(b, theirs)
+		own, _ := ecdh.X25519().GenerateKey(rand.Reader)
+		b.Write(own.PublicKey().Bytes())
 		buf := make([]byte, 512)
 		n, _ := b.Read(buf)
 		seen <- buf[:n]
@@ -201,5 +218,83 @@ func TestNothingTravelsInTheClear(t *testing.T) {
 	}
 	if len(frame) < 4+1+16 {
 		t.Fatalf("frame of %d bytes is too small to be sealed", len(frame))
+	}
+}
+
+type recorded struct {
+	net.Conn
+	mu      sync.Mutex
+	in, out []byte
+}
+
+func (r *recorded) Read(p []byte) (int, error) {
+	n, err := r.Conn.Read(p)
+	r.mu.Lock()
+	r.in = append(r.in, p[:n]...)
+	r.mu.Unlock()
+	return n, err
+}
+
+func (r *recorded) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	r.out = append(r.out, p...)
+	r.mu.Unlock()
+	return r.Conn.Write(p)
+}
+
+func TestTheSecretDoesNotOpenARecording(t *testing.T) {
+	a, b := tcpPair(t)
+	tap := &recorded{Conn: a}
+	served := make(chan *Conn, 1)
+	go func() {
+		c, _ := Server(b, []byte("s3cret"))
+		served <- c
+	}()
+	client, err := Client(tap, []byte("s3cret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := <-served
+	defer client.Close()
+	defer server.Close()
+	client.Write(Key{Usage: hid.A, Down: true})
+	if m, err := server.Read(); err != nil || m.Type() != TypeKey {
+		t.Fatalf("got %v %v", m, err)
+	}
+
+	tap.mu.Lock()
+	defer tap.mu.Unlock()
+	mine, theirs := tap.out[:handshakeSz], tap.in[:handshakeSz]
+	public, other := tap.out[handshakeSz:handshakeSz+32], tap.in[handshakeSz:handshakeSz+32]
+	sealed := tap.out[handshakeSz+32+4:]
+	h := sha256.New()
+	h.Write([]byte(sessionLabel))
+	for _, part := range [][]byte{mine, theirs, public, other} {
+		h.Write(part)
+	}
+	transcript := h.Sum(nil)
+	salt := slices.Concat(mine[5:], theirs[5:])
+	for name, known := range map[string][]byte{"nothing more": nil, "the key of the client": public, "the key of the server": other, "both keys": slices.Concat(public, other)} {
+		for _, with := range [][]byte{transcript, salt} {
+			send, _, err := keys(slices.Concat(known, []byte("s3cret")), with, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := send.Open(nil, nonceFor(0), sealed, nil); err == nil {
+				t.Errorf("the secret and %s opened what was recorded", name)
+			}
+		}
+	}
+}
+
+func TestAMessageThatIsTooLargeDoesNotBreakTheConnection(t *testing.T) {
+	client, server := pair(t, "s3cret", "s3cret")
+	if err := client.Write(Lead{Plan: make([]byte, maxFrame)}); !errors.Is(err, ErrTooLarge) {
+		t.Fatalf("got %v", err)
+	}
+	go client.Write(Ping{Stamp: 7})
+	server.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if m, err := server.Read(); err != nil || m != (Ping{Stamp: 7}) {
+		t.Fatalf("after a message that did not fit: %v %v", m, err)
 	}
 }

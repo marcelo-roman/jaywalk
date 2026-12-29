@@ -35,10 +35,14 @@ type Sink interface {
 	Close(failure error) error
 }
 
-const pieceSize = 32 << 10
+const (
+	pieceSize = 32 << 10
+	mostOpen  = 8
+)
 
 var (
 	errGone      = errors.New("the connection is gone")
+	errCrowded   = errors.New("too many transfers at once")
 	ErrCancelled = errors.New("cancelled")
 )
 
@@ -93,7 +97,10 @@ func (l *Link) Run() error {
 			to := l.waiting[v.ID]
 			l.mu.Unlock()
 			if to != nil {
-				to <- v
+				select {
+				case to <- v:
+				default:
+				}
 			}
 		}
 	}
@@ -103,6 +110,9 @@ func (l *Link) offered(v wire.Offer) {
 	var h Header
 	err := json.Unmarshal(v.Header, &h)
 	var s Sink
+	if err == nil && (l.sinks[v.ID] != nil || len(l.sinks) >= mostOpen) {
+		err = errCrowded
+	}
 	if err == nil {
 		s, err = l.take(h)
 	}

@@ -74,7 +74,9 @@ func (w *window) activate(id string) {
 		return
 	}
 	if what, option, ok := choiceOf(id); ok {
-		w.choose(what, option)
+		if !w.alter(what, option) {
+			w.choose(what, option)
+		}
 		return
 	}
 	w.press(id)
@@ -116,6 +118,26 @@ func (w *window) press(id string) {
 		}
 	case idDismiss:
 		w.app.Dismiss()
+	case idLeadYes, idLeadNo:
+		w.answerLead(id == idLeadYes)
+	case idSwitch:
+		w.switchScreen(v.chosen, false)
+	case idCloseProps:
+		v.editing = nil
+	case idSaveProps:
+		w.saveProperties()
+	case idReverse:
+		if v.editing != nil {
+			v.editing.Draft.Reverse = !v.editing.Draft.Reverse
+		}
+	case idDoubleTap:
+		w.change(func(c *config.Config) { c.Server.DoubleTap = !s.DoubleTap })
+	case idWithCtrl:
+		w.change(func(c *config.Config) { c.Server.CrossWithCtrl = !s.WithCtrl })
+	case idLockTogether:
+		w.change(func(c *config.Config) { c.Server.LockTogether = !s.LockTogether })
+	case idLayout:
+		w.pickLayout()
 	case idRemove:
 		v.removing = v.machineOf(v.chosen)
 	case idKeep:
@@ -130,9 +152,7 @@ func (w *window) press(id string) {
 	case idVisit:
 		w.app.Visit(v.chosen)
 	case idSend:
-		if paths := w.pick(false); len(paths) > 0 {
-			w.app.SendFiles(v.machineOf(v.chosen), paths)
-		}
+		w.sendTo(v.machineOf(v.chosen))
 	case idCopyAddress:
 		w.copied(copyText(windows.Handle(w.hwnd), v.facts.Address, false))
 	case idCopySecret:
@@ -143,6 +163,10 @@ func (w *window) press(id string) {
 		w.copied(err)
 	case idServerRole, idClientRole:
 		role := map[string]string{idServerRole: config.RoleServer, idClientRole: config.RoleClient}[id]
+		if id == idServerRole && !s.Server && v.status.Link == Linked {
+			w.app.Lead(s.Name)
+			return
+		}
 		if s.Server != (role == config.RoleServer) {
 			if w.settle(setup.Become(w.path, role)) {
 				w.app.Did(stats.RoleChanged, stats.Done)
@@ -244,6 +268,10 @@ func (w *window) saveSecret() {
 		}
 		return
 	}
+	if len(strings.TrimSpace(secret)) < config.LeastSecret {
+		w.tell(fmt.Sprintf(w.view.words.SecretShort, config.LeastSecret), true)
+		return
+	}
 	if w.settle(setup.Change(w.path, func(c *config.Config) error { return c.SaveSecret(secret) })) {
 		w.setText(b, "")
 		w.tell(w.view.words.SecretSaved, false)
@@ -283,6 +311,12 @@ func (w *window) record(lParam uintptr, down bool) {
 			return
 		}
 		chord = strings.Join(append(parts, hid.Name(u)), "+")
+	}
+	if key == jumpKey {
+		if v.editing != nil {
+			v.editing.Draft.Hotkey = strings.TrimPrefix(chord, config.NoHotkey)
+		}
+		return
 	}
 	w.change(func(c *config.Config) {
 		switch key {

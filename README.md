@@ -34,7 +34,13 @@ update every machine at once.
 
 - **Screens where you want them.** Every monitor shows its resolution and is drawn
   in proportion to the others. Drag them freely: they snap where the pointer
-  crosses.
+  crosses. Drag one far away to switch it off for a while.
+- **Any machine can have the mouse and keyboard.** The one that has them is marked
+  on the desk. Right-click another one to hand them over, with nothing to set up
+  again.
+- **Each machine its own way**: a name on the desk, the speed of the pointer and
+  of the wheel, keys that trade places for a Mac, a hotkey that takes the pointer
+  straight to it.
 - **Add a machine with two clicks.** The window lists the machines on the network
   that have Jaywalk. The same code shows up on both screens, and the other
   machine only comes in after somebody accepts it there.
@@ -43,11 +49,14 @@ update every machine at once.
 - **Finds the server** on the local network or in the DNS of your network. An
   address written by hand works too.
 - **Copy on one, paste on the other**: text, images and files. Files can also be
-  dropped on a screen in the window. (Windows)
+  dropped on a screen in the window, or dragged to the edge of the screen.
+  (Windows)
+- **Shortcuts** to Remote Desktop, shared folders and SSH on each machine, to wake
+  it up over the network, and to lock one or all of them. (Windows)
 - **Types the same characters** when the two keyboards have different layouts:
   `ç` stays `ç` on a machine with an American keyboard. (Windows)
 - **Pause** with a button or with `ctrl+alt+f11`, for a game or a full screen
-  application.
+  application. The pointer can also wait for two touches on the edge, or for Ctrl.
 - **Updates itself** from the releases of this repository, or only tells you, or
   does nothing. (Windows, with the installer)
 - **Light.** In the background it uses about 4 MB of memory, and almost no CPU.
@@ -97,7 +106,7 @@ are in `SHA256SUMS.txt`. A package for the Microsoft Store is being prepared.
 
 ### macOS
 
-Requires [Go](https://go.dev/dl/) 1.26 or newer and the Apple command line
+Requires [Go](https://go.dev/dl/) 1.27 or newer and the Apple command line
 tools: `xcode-select --install`.
 
 ```bash
@@ -121,7 +130,7 @@ missing, and [Permissions](docs/permissions.md) explains why.
 ### Linux
 
 A Linux machine can be controlled, on Wayland and on X11. It cannot be the one
-with the mouse and keyboard. Requires [Go](https://go.dev/dl/) 1.26 or newer.
+with the mouse and keyboard. Requires [Go](https://go.dev/dl/) 1.27 or newer.
 
 ```bash
 go install github.com/marcelo-roman/jaywalk/cmd/jaywalk@latest
@@ -135,7 +144,7 @@ Give yourself the
 ## Use from the terminal
 
 ```bash
-jaywalk server                  # needs a jaywalk.yaml like jaywalk.example.yaml
+jaywalk server -c jaywalk.yaml  # a file like jaywalk.example.yaml; without -c, the one in the user config dir
 jaywalk pair                    # waits to be added by a server, shows the code and asks
 jaywalk client -name notebook   # without -name, the hostname is used
 jaywalk discover                # servers that answered on the network

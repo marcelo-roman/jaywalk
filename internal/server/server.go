@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -34,6 +33,9 @@ type Options struct {
 	Lobby   Lobby
 
 	OnLayout func(*layout.Desk)
+	Asked    func(machine string)
+	Ready    func(machine string, answer wire.Ready)
+	Offered  func(screen string, side geom.Side, at geom.Point)
 }
 
 type Lobby interface {
@@ -47,6 +49,11 @@ type Rules struct {
 	LockHotkey      config.Hotkey
 	HomeHotkey      config.Hotkey
 	PauseHotkey     config.Hotkey
+	DoubleTap       bool
+	WithCtrl        bool
+	Layout          string
+	Jumps           []Jump
+	Machines        map[string]Treatment
 }
 
 type Hub interface {
@@ -82,6 +89,14 @@ type Server struct {
 	edgeSide   geom.Side
 	edgeSince  time.Time
 	edgePushed time.Time
+
+	tapSide geom.Side
+	tapAt   time.Time
+	tapLeft bool
+	tapOpen bool
+
+	offeredAt time.Time
+	spare     [4]float64
 
 	enteredBy geom.Side
 	enteredAt time.Time
@@ -141,6 +156,7 @@ func New(l *layout.Desk, opts Options) (*Server, error) {
 	if s.measureDesk() {
 		s.keepDesk()
 	}
+	s.readKeyboard()
 	s.told.Store(s.arrangement())
 	return s, nil
 }
@@ -208,7 +224,6 @@ func (s *Server) advertise(ctx context.Context, ln net.Listener) (stop func()) {
 		Text: map[string]string{
 			"screen":  s.opts.Name,
 			"version": s.opts.Version,
-			"screens": strings.Join(s.layout.Names(), ","),
 		},
 	}
 	go func() {
@@ -219,6 +234,7 @@ func (s *Server) advertise(ctx context.Context, ln net.Listener) (stop func()) {
 }
 
 func (s *Server) accept(ctx context.Context, ln net.Listener) {
+	arriving := make(chan struct{}, mostArriving)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -226,21 +242,47 @@ func (s *Server) accept(ctx context.Context, ln net.Listener) {
 				return
 			}
 			s.log.Warn("accept failed", "err", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(acceptAgain):
+			}
 			continue
 		}
-		go s.handshake(ctx, conn)
+		select {
+		case arriving <- struct{}{}:
+			go func() {
+				s.greet(ctx, conn)
+				<-arriving
+			}()
+		default:
+			s.log.Warn("too many machines arriving at once", "peer", conn.RemoteAddr().String())
+			conn.Close()
+		}
 	}
 }
 
-func (s *Server) handshake(ctx context.Context, nc net.Conn) {
-	log := s.log.With("peer", nc.RemoteAddr().String())
+func (s *Server) greet(ctx context.Context, nc net.Conn) {
+	v, door, ok := s.meet(nc)
+	if !ok {
+		return
+	}
+	go s.handshake(ctx, v, door, nc.RemoteAddr().String())
+}
+
+func (s *Server) meet(nc net.Conn) (wire.Visitor, *Door, bool) {
 	door := s.door.Load()
 	v, err := wire.Accept(nc, door.known())
 	if err != nil {
-		log.Warn("rejected", "err", err)
+		s.log.Warn("rejected", "peer", nc.RemoteAddr().String(), "err", err)
 		nc.Close()
-		return
+		return wire.Visitor{}, nil, false
 	}
+	return v, door, true
+}
+
+func (s *Server) handshake(ctx context.Context, v wire.Visitor, door *Door, peer string) {
+	log := s.log.With("peer", peer)
 	conn := v.Conn
 	if v.Stranger {
 		if s.opts.Lobby == nil {
@@ -257,10 +299,17 @@ func (s *Server) handshake(ctx context.Context, nc net.Conn) {
 	if err == nil && name == s.opts.Name {
 		err = errors.New("a machine cannot be its own client")
 	}
+	if other := layout.Clash(name, s.known(door)); err == nil && other != "" {
+		err = clash{name, other}
+	}
 	if err != nil {
 		log.Warn("rejected", "machine", name, "err", err)
-		if errors.Is(err, errRemoved) {
+		var near clash
+		switch {
+		case errors.Is(err, errRemoved):
 			conn.Write(wire.Removed{})
+		case errors.As(err, &near):
+			conn.Write(wire.Refused{Why: wire.NameClash, With: near.other})
 		}
 		conn.Close()
 		return
@@ -320,4 +369,7 @@ func (s *Server) end() {
 	}
 }
 
-const grace = 250 * time.Millisecond
+const (
+	grace     = 250 * time.Millisecond
+	tapWithin = 500 * time.Millisecond
+)

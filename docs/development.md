@@ -6,8 +6,15 @@
 make build      # this machine
 make windows    # jaywalk.exe, cross-compiled from anywhere
 make mac        # on the Mac itself: needs cgo
-make check      # vet on linux and windows, then the tests
+make check      # vet, the linters and the tests
+make sbom       # what the program is made of, in CycloneDX
 ```
+
+`make check` needs [staticcheck](https://staticcheck.dev) and
+[govulncheck](https://go.dev/doc/security/vuln/). The CI runs the same, and once a
+week with no change at all, so a weakness found later in Go or in a dependency
+does not wait for the next commit. `go.mod` names the version of Go that builds
+the releases: raise it when govulncheck asks.
 
 Windows cross-compiles from anywhere because it is all `syscall` with no C.
 macOS does not: `internal/platform/mac.c` is real C against CoreGraphics, so

@@ -17,21 +17,22 @@ func TestAddressesAreTakenInsideTheSystemCall(t *testing.T) {
 		t.Skip("the source code is not here")
 	}
 	files := token.NewFileSet()
+	packages := map[string][]*ast.File{}
 	err := filepath.WalkDir(source, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
 		file, err := parser.ParseFile(files, path, nil, parser.SkipObjectResolution|parser.ParseComments)
-		if err != nil {
-			return err
-		}
-		for _, at := range looseAddresses(file) {
-			t.Errorf("%s: this address goes stale when Go moves the stack; convert it inside the arguments of the system call", files.Position(at))
-		}
-		return nil
+		packages[filepath.Dir(path)] = append(packages[filepath.Dir(path)], file)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, all := range packages {
+		for _, at := range looseAddresses(all...) {
+			t.Errorf("%s: this address goes stale when Go moves the stack; convert it inside the arguments of the system call", files.Position(at))
+		}
 	}
 }
 
@@ -56,19 +57,37 @@ func TestALooseAddressIsFound(t *testing.T) {
 			t.Errorf("%q: found %d loose addresses, want %d", body, got, loose)
 		}
 	}
+	parse := func(body string) *ast.File {
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n"+body, parser.SkipObjectResolution|parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	held, use := parse("//go:uintptrescapes\nfunc held(a ...uintptr) {}"), parse("func f() { held(uintptr(unsafe.Pointer(&m))) }")
+	if got := len(looseAddresses(held, use)); got != 0 {
+		t.Errorf("a function that holds its arguments does so in every file of its package, found %d", got)
+	}
+	if got := len(looseAddresses(use)); got != 1 {
+		t.Errorf("without it the address is loose, found %d", got)
+	}
 }
 
-func looseAddresses(file *ast.File) []token.Pos {
+func looseAddresses(files ...*ast.File) []token.Pos {
 	var loose []token.Pos
+	var all []ast.Decl
+	for _, file := range files {
+		all = append(all, file.Decls...)
+	}
 	holds := map[string]bool{"Call": true}
-	for _, d := range file.Decls {
+	for _, d := range all {
 		if f, ok := d.(*ast.FuncDecl); ok && f.Doc != nil {
 			for _, line := range f.Doc.List {
 				holds[f.Name.Name] = holds[f.Name.Name] || line.Text == "//go:uintptrescapes"
 			}
 		}
 	}
-	for _, d := range file.Decls {
+	for _, d := range all {
 		pinned, safe := map[string]bool{}, map[ast.Node]bool{}
 		ast.Inspect(d, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)

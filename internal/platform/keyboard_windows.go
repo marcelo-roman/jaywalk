@@ -2,11 +2,14 @@ package platform
 
 import (
 	"fmt"
+	"strconv"
+	"sync"
 	"unicode"
 	"unicode/utf16"
 	"unsafe"
 
 	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"golang.org/x/sys/windows/registry"
 )
 
 var (
@@ -17,6 +20,8 @@ var (
 	procGetKeyState        = user32.NewProc("GetKeyState")
 	procGetForeground      = user32.NewProc("GetForegroundWindow")
 	procGetWindowThreadPid = user32.NewProc("GetWindowThreadProcessId")
+	procGetKeyboardList    = user32.NewProc("GetKeyboardLayoutList")
+	procLockWorkStation    = user32.NewProc("LockWorkStation")
 )
 
 const (
@@ -84,8 +89,7 @@ func (p *press) text(layout, flags uintptr) (string, bool) {
 	return text, n < 0
 }
 
-func (t *typing) text(u hid.Usage, mods hid.Modifier) (string, bool) {
-	layout := layoutInUse()
+func (t *typing) text(layout uintptr, u hid.Usage, mods hid.Modifier) (string, bool) {
 	p, ok := pressOf(u, layout)
 	if !ok {
 		return "", false
@@ -121,11 +125,106 @@ func (t *typing) text(u hid.Usage, mods hid.Modifier) (string, bool) {
 	return text, false
 }
 
-func (i *winInjector) Keyboard() string { return fmt.Sprintf("%08X", uint32(layoutInUse())) }
+func (i *winInjector) Keyboard() string { return Keyboard() }
+
+func Keyboard() string { return fmt.Sprintf("%08X", uint32(layoutInUse())) }
+
+func layoutOf(id string) uintptr {
+	n, err := strconv.ParseUint(id, 16, 32)
+	if err != nil {
+		return 0
+	}
+	return uintptr(int64(int32(uint32(n))))
+}
+
+func (c *winCapture) ReadAs(layout string) { c.reads.Store(layoutOf(layout)) }
+
+func (c *winCapture) layout() uintptr {
+	if chosen := c.reads.Load(); chosen != 0 {
+		return chosen
+	}
+	return layoutInUse()
+}
+
+func Keyboards() []string {
+	var all [32]uintptr
+	n, _, _ := procGetKeyboardList.Call(uintptr(len(all)), uintptr(unsafe.Pointer(&all[0])))
+	var out []string
+	for _, layout := range all[:min(int(n), len(all))] {
+		out = append(out, fmt.Sprintf("%08X", uint32(layout)))
+	}
+	return out
+}
+
+const keyboardsKey = `SYSTEM\CurrentControlSet\Control\Keyboard Layouts`
+
+const mostKeyboardNames = 256
+
+var keyboardNames = struct {
+	sync.Mutex
+	of map[string]string
+}{of: map[string]string{}}
+
+func KeyboardName(id string) string {
+	keyboardNames.Lock()
+	defer keyboardNames.Unlock()
+	if name, ok := keyboardNames.of[id]; ok {
+		return name
+	}
+	name := readKeyboardName(id)
+	if len(keyboardNames.of) < mostKeyboardNames {
+		keyboardNames.of[id] = name
+	}
+	return name
+}
+
+func readKeyboardName(id string) string {
+	layout := uint32(layoutOf(id))
+	if layout == 0 {
+		return ""
+	}
+	device := layout >> 16
+	if device>>12 != 0xF {
+		return nameOfKeyboard(fmt.Sprintf("%08X", device))
+	}
+	all, err := registry.OpenKey(registry.LOCAL_MACHINE, keyboardsKey, registry.ENUMERATE_SUB_KEYS)
+	if err != nil {
+		return ""
+	}
+	defer all.Close()
+	names, _ := all.ReadSubKeyNames(-1)
+	for _, name := range names {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, keyboardsKey+`\`+name, registry.QUERY_VALUE)
+		if err != nil {
+			continue
+		}
+		text, _, _ := k.GetStringValue("Layout Id")
+		k.Close()
+		if n, err := strconv.ParseUint(text, 16, 32); err == nil && uint32(n) == device&0xFFF {
+			return nameOfKeyboard(name)
+		}
+	}
+	return ""
+}
+
+func nameOfKeyboard(key string) string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, keyboardsKey+`\`+key, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	if name, err := k.GetMUIStringValue("Layout Display Name"); err == nil && name != "" {
+		return name
+	}
+	name, _, _ := k.GetStringValue("Layout Text")
+	return name
+}
+
+func Lock() { procLockWorkStation.Call() }
 
 func (i *winInjector) Produces(u hid.Usage, mods hid.Modifier) (string, bool) {
 	var fresh typing
-	return fresh.text(u, mods)
+	return fresh.text(layoutInUse(), u, mods)
 }
 
 func (i *winInjector) Locate(text string) (hid.Usage, bool) {

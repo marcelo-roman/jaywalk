@@ -98,22 +98,6 @@ func ParseSide(s string) (Side, bool) {
 
 var Sides = []Side{Left, Right, Up, Down}
 
-func Exit(r Rect, p Point) (Side, int32) {
-	var side Side
-	var over int32
-	if d := r.X - p.X; d > 0 {
-		side, over = Left, d
-	} else if d := p.X - (r.Right() - 1); d > 0 {
-		side, over = Right, d
-	}
-	if d := r.Y - p.Y; d > over {
-		side, over = Up, d
-	} else if d := p.Y - (r.Bottom() - 1); d > over {
-		side, over = Down, d
-	}
-	return side, over
-}
-
 func Inside(r Rect, p Point, side Side) Point {
 	inset := max(min(r.W, r.H)/100, 8)
 	switch side {

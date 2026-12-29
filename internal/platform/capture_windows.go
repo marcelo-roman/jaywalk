@@ -33,6 +33,7 @@ type winCapture struct {
 
 	mods   hid.Modifier
 	typing typing
+	reads  atomic.Uintptr
 
 	events chan<- Event
 
@@ -368,7 +369,7 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 				c.mods |= bit
 			}
 		} else if down && c.grabbed.Load() {
-			e.Text, e.Dead = c.typing.text(usage, c.mods)
+			e.Text, e.Dead = c.typing.text(c.layout(), usage, c.mods)
 		}
 		c.emit(e)
 	}

@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/marcelo-roman/jaywalk/internal/pair"
 	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
@@ -16,17 +15,35 @@ type Door struct {
 	Removed []string
 }
 
+const leastKey = 32
+
 var errRemoved = errors.New("this machine was removed")
 
 func (d *Door) known() []wire.Known {
 	var out []wire.Known
 	for _, machine := range slices.Sorted(maps.Keys(d.Keys)) {
-		out = append(out, wire.Known{Machine: machine, Secret: []byte(d.Keys[machine])})
+		if key := d.Keys[machine]; len(key) >= leastKey {
+			out = append(out, wire.Known{Machine: machine, Secret: []byte(key)})
+		}
 	}
 	if len(d.Secret) > 0 {
 		out = append(out, wire.Known{Secret: d.Secret})
 	}
 	return out
+}
+
+type clash struct{ name, other string }
+
+func (c clash) Error() string {
+	return fmt.Sprintf("the name %s is too close to %s: one reads as a monitor of the other, so one of the two needs another name", c.name, c.other)
+}
+
+func (s *Server) known(d *Door) []string {
+	names := append(slices.Collect(maps.Keys(d.Keys)), s.opts.Name)
+	for _, m := range s.Members() {
+		names = append(names, m.Machine)
+	}
+	return names
 }
 
 func (d *Door) lets(machine, key string) error {
@@ -47,7 +64,7 @@ func nameOf(first wire.Message) (string, error) {
 	case wire.Share:
 		return m.Name, nil
 	case wire.Hello:
-		if !pair.UsableName(m.Name) {
+		if !wire.UsableName(m.Name) {
 			return "", fmt.Errorf("%q cannot be the name of a machine", m.Name)
 		}
 		if m.W <= 0 || m.H <= 0 {

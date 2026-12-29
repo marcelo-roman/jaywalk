@@ -4,9 +4,16 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"crypto/sha256"
+	"fmt"
 	"io"
 	"net"
+	"slices"
 	"time"
+)
+
+const (
+	sessionLabel = "jaywalk session v2"
+	pairingLabel = "jaywalk pairing v2"
 )
 
 type Known struct {
@@ -31,14 +38,20 @@ func Accept(nc net.Conn, known []Known) (Visitor, error) {
 		c, err := meet(nc, mine, theirs, false)
 		return Visitor{Conn: c, Stranger: true}, err
 	}
-	salt := saltFor(false, mine, theirs)
+	shared, transcript, err := exchange(nc, mine, theirs, false, sessionLabel)
+	if err != nil {
+		return Visitor{}, err
+	}
 	c := newConn(nc, nil, nil)
 	sealed, err := c.frame()
 	if err != nil {
 		return Visitor{}, err
 	}
 	for _, k := range known {
-		send, recv, err := keys(k.Secret, salt, false)
+		if len(k.Secret) == 0 {
+			continue
+		}
+		send, recv, err := keys(slices.Concat(shared, k.Secret), transcript, false)
 		if err != nil {
 			return Visitor{}, err
 		}
@@ -71,36 +84,10 @@ func Knock(addr string, timeout time.Duration) (*Conn, error) {
 }
 
 func meet(nc net.Conn, mine, theirs []byte, dialer bool) (*Conn, error) {
-	own, err := ecdh.X25519().GenerateKey(rand.Reader)
+	shared, transcript, err := exchange(nc, mine, theirs, dialer, pairingLabel)
 	if err != nil {
 		return nil, err
 	}
-	public := own.PublicKey().Bytes()
-	if _, err := nc.Write(public); err != nil {
-		return nil, err
-	}
-	other := make([]byte, len(public))
-	if _, err := io.ReadFull(nc, other); err != nil {
-		return nil, err
-	}
-	peer, err := ecdh.X25519().NewPublicKey(other)
-	if err != nil {
-		return nil, err
-	}
-	shared, err := own.ECDH(peer)
-	if err != nil {
-		return nil, err
-	}
-	said := [][]byte{theirs, mine, other, public}
-	if dialer {
-		said = [][]byte{mine, theirs, public, other}
-	}
-	h := sha256.New()
-	h.Write([]byte("jaywalk pairing v1"))
-	for _, part := range said {
-		h.Write(part)
-	}
-	transcript := h.Sum(nil)
 	send, recv, err := keys(shared, transcript, dialer)
 	if err != nil {
 		return nil, err
@@ -108,6 +95,38 @@ func meet(nc net.Conn, mine, theirs []byte, dialer bool) (*Conn, error) {
 	c := newConn(nc, send, recv)
 	c.transcript = transcript
 	return c, nil
+}
+
+func exchange(nc net.Conn, mine, theirs []byte, dialer bool, label string) (shared, transcript []byte, err error) {
+	own, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	public := own.PublicKey().Bytes()
+	if _, err := nc.Write(public); err != nil {
+		return nil, nil, err
+	}
+	other := make([]byte, len(public))
+	if _, err := io.ReadFull(nc, other); err != nil {
+		return nil, nil, fmt.Errorf("wire: handshake: %w", err)
+	}
+	peer, err := ecdh.X25519().NewPublicKey(other)
+	if err != nil {
+		return nil, nil, err
+	}
+	if shared, err = own.ECDH(peer); err != nil {
+		return nil, nil, err
+	}
+	said := [][]byte{theirs, mine, other, public}
+	if dialer {
+		said = [][]byte{mine, theirs, public, other}
+	}
+	h := sha256.New()
+	h.Write([]byte(label))
+	for _, part := range said {
+		h.Write(part)
+	}
+	return shared, h.Sum(nil), nil
 }
 
 func (c *Conn) Transcript() []byte { return c.transcript }

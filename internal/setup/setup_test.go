@@ -90,9 +90,9 @@ func TestABrokenFileIsNotReplaced(t *testing.T) {
 func TestTheTextOfTheServer(t *testing.T) {
 	got := OfText("- -100 0 100 100 away\naop 1920 180 1280 720 my note\nos 0 0 1920 1080 srv\nrubbish\no 1 2 0 4 nothing\n")
 	want := []Tile{
-		{Name: "away", Place: geom.Rect{X: -100, W: 100, H: 100}},
-		{Name: "my note", Place: geom.Rect{X: 1920, Y: 180, W: 1280, H: 720}, Active: true, Online: true, Paused: true},
-		{Name: "srv", Place: geom.Rect{W: 1920, H: 1080}, Online: true, Server: true},
+		{Name: "away", Label: "away", Place: geom.Rect{X: -100, W: 100, H: 100}},
+		{Name: "my note", Label: "my note", Place: geom.Rect{X: 1920, Y: 180, W: 1280, H: 720}, Active: true, Online: true, Paused: true},
+		{Name: "srv", Label: "srv", Place: geom.Rect{W: 1920, H: 1080}, Online: true, Server: true},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)

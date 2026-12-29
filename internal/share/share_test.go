@@ -3,6 +3,7 @@ package share
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -299,7 +300,7 @@ func TestDangerousNamesAreRefused(t *testing.T) {
 		}
 	}
 	folder := t.TempDir()
-	u, err := unpack(folder, nil, nil)
+	u, err := unpack(folder, bounds{}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,5 +344,105 @@ func TestSqueezeAndExpand(t *testing.T) {
 		if _, err := expand(bad); err == nil {
 			t.Error("want an error")
 		}
+	}
+}
+
+func refusedBy(t *testing.T, within bounds, items ...item) error {
+	t.Helper()
+	folder := t.TempDir()
+	u, err := unpack(folder, within, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := pack(items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.Copy(u, io.LimitReader(p, int64(p.head.Len())))
+	u.Close(err)
+	if left, _ := os.ReadDir(folder); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
+	return err
+}
+
+func TestWhatArrivesIsWhatWasAnnounced(t *testing.T) {
+	two := []item{{Path: "a", Size: 600}, {Path: "b", Size: 600}}
+	if err := refusedBy(t, bounds{size: 100, checked: true}, two...); !errors.Is(err, errManifest) {
+		t.Errorf("more than what was announced: %v", err)
+	}
+	if err := refusedBy(t, bounds{size: 1200, checked: true, most: 1000}, two...); !errors.Is(err, ErrTooBig) {
+		t.Errorf("more than the clipboard takes: %v", err)
+	}
+	if err := refusedBy(t, bounds{size: 1 << 60, checked: true}, item{Path: "a", Size: 1 << 60}); !errors.Is(err, ErrNoRoom) {
+		t.Errorf("more than the disk has: %v", err)
+	}
+	if err := refusedBy(t, bounds{}, item{Path: "a", Size: 1 << 62}, item{Path: "b", Size: 1 << 62}, item{Path: "c", Size: 1 << 62}); !errors.Is(err, errManifest) {
+		t.Errorf("sizes that do not add up: %v", err)
+	}
+	many := make([]item, mostItems+1)
+	for i := range many {
+		many[i] = item{Path: "f" + strings.Repeat("x", i%7) + string(rune('a'+i%26)), Dir: true}
+	}
+	if err := refusedBy(t, bounds{}, many...); !errors.Is(err, errManifest) {
+		t.Errorf("more files than one transfer has: %v", err)
+	}
+}
+
+func offer(t *testing.T, c *wire.Conn, id uint32, h Header) wire.Answer {
+	t.Helper()
+	head, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Write(wire.Offer{ID: id, Header: head}); err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		m, err := c.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if a, ok := m.(wire.Answer); ok && a.ID == id {
+			return a
+		}
+	}
+}
+
+func TestOnlyTheServerAsksForCopiedFiles(t *testing.T) {
+	d := newDesk(t)
+	path := write(t, filepath.Join(t.TempDir(), "private.txt"), []byte("mine"))
+	d.boards["srv"].copies(clipboard.Content{Files: []string{path}})
+	until(t, "the server to know its copy", func() bool {
+		n := d.nodes["srv"]
+		n.mu.Lock()
+		defer n.mu.Unlock()
+		return len(n.copied) == 1
+	})
+	mine, theirs := pair(t)
+	go d.nodes["srv"].Join("note", theirs)
+	if a := offer(t, mine, 1, Header{Kind: fetch, To: "note"}); a.Error == "" {
+		t.Error("the server gave its copied files to a machine that asked for them")
+	}
+	if all := d.nodes["srv"].Transfers(); len(all) != 0 {
+		t.Errorf("it started %+v", all)
+	}
+}
+
+func TestAMachineCannotOpenTransfersWithoutEnd(t *testing.T) {
+	d := newDesk(t)
+	mine, theirs := pair(t)
+	go d.nodes["srv"].Join("note", theirs)
+	for id := range uint32(mostOpen) {
+		if a := offer(t, mine, id+1, Header{Kind: clipData}); a.Error != "" {
+			t.Fatalf("transfer %d: %s", id+1, a.Error)
+		}
+	}
+	if a := offer(t, mine, 1, Header{Kind: clipData}); a.Error == "" {
+		t.Error("a number that is in use was taken again")
+	}
+	if a := offer(t, mine, 99, Header{Kind: clipData}); a.Error == "" {
+		t.Error("one more than the limit was taken")
 	}
 }

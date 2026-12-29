@@ -4,8 +4,6 @@ import "math"
 
 type colour uint32
 
-func opaque(rgb uint32) colour { return colour(0xFF000000 | rgb) }
-
 func (c colour) channels() (a, r, g, b uint32) {
 	return uint32(c) >> 24, uint32(c) >> 16 & 0xFF, uint32(c) >> 8 & 0xFF, uint32(c) & 0xFF
 }
@@ -68,8 +66,6 @@ func (c *canvas) within(b box) (undo func()) {
 	return func() { c.limit = before }
 }
 
-func (c *canvas) at(x, y int) colour { return colour(c.Pix[y*c.W+x]) }
-
 func (c *canvas) blend(i int, col colour, cover float64) {
 	a, r, g, b := col.channels()
 	share := uint32(float64(a)*cover*257 + 0.5)
@@ -122,21 +118,6 @@ func cover(b box, radius float64, x, y int) float64 {
 func (c *canvas) clip(b box) (x0, y0, x1, y1 int) {
 	b = b.meet(c.limit)
 	return b.X, b.Y, b.right(), b.bottom()
-}
-
-func (c *canvas) paint(b box, radius float64, of func(x, y int) colour) {
-	x0, y0, x1, y1 := c.clip(b)
-	corner := int(math.Ceil(radius))
-	for y := y0; y < y1; y++ {
-		straight := y >= b.Y+corner && y < b.bottom()-corner
-		for x := x0; x < x1; x++ {
-			share := 1.0
-			if !straight && (x < b.X+corner || x >= b.right()-corner) {
-				share = cover(b, radius, x, y)
-			}
-			c.blend(y*c.W+x, of(x, y), share)
-		}
-	}
 }
 
 func (c *canvas) gradient(b box, radius float64, from, to colour, share float64) {

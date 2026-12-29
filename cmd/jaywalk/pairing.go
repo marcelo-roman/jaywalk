@@ -7,13 +7,16 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/finder"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
 	"github.com/marcelo-roman/jaywalk/internal/pair"
 	"github.com/marcelo-roman/jaywalk/internal/setup"
 )
@@ -23,6 +26,7 @@ type pairing struct {
 	saved     func()
 	asked     func()
 	joined    func()
+	free      func() bool
 }
 
 func roomOptions(cfg *config.Config, path string, log *slog.Logger, p pairing) pair.Options {
@@ -32,12 +36,19 @@ func roomOptions(cfg *config.Config, path string, log *slog.Logger, p pairing) p
 	}
 	return pair.Options{
 		Name: cfg.ScreenName(), Version: version(), Server: cfg.IsServer(), Port: port, Log: log,
-		Asked: p.asked, Joined: p.joined,
+		Asked: p.asked, Joined: p.joined, Free: p.free,
 		Grant: func(machine string) (key string, err error) {
 			if p.connected(machine) {
 				return "", pair.ErrTaken
 			}
 			err = setup.Change(path, func(c *config.Config) error {
+				keys, err := c.Keys()
+				if err != nil {
+					return err
+				}
+				if other := layout.Clash(machine, append(slices.Collect(maps.Keys(keys)), c.ScreenName())); other != "" {
+					return fmt.Errorf("the name %s is too close to %s, rename one of the two", machine, other)
+				}
 				key, err = c.Welcome(machine)
 				return err
 			})
@@ -57,6 +68,20 @@ func roomOptions(cfg *config.Config, path string, log *slog.Logger, p pairing) p
 			return setup.Change(path, func(c *config.Config) error { return c.Follow(server, key, address) })
 		},
 	}
+}
+
+func alone(cfg *config.Config) bool {
+	me := cfg.ScreenName()
+	d, err := cfg.Layout(me)
+	if err != nil {
+		return false
+	}
+	for _, name := range d.Names() {
+		if setup.MachineOf(name, d.Has) != me {
+			return false
+		}
+	}
+	return true
 }
 
 func portOf(address string) uint16 {
@@ -85,7 +110,7 @@ func waitingAt(cfg *config.Config, log *slog.Logger) func(context.Context) []fin
 
 func runPair(args []string) error {
 	fs := flag.NewFlagSet("pair", flag.ExitOnError)
-	cfgPath := fs.String("c", "", "config file (default: ./jaywalk.yaml, then the user config dir)")
+	cfgPath := fs.String("c", "", "config file (default: jaywalk.yaml in the user config dir)")
 	connect := fs.String("connect", "", "address of the server, when it does not show up on its own")
 	fs.Parse(args)
 

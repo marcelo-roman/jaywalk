@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -56,6 +57,7 @@ func (c *Config) Forget(machine string) error {
 	if !slices.Contains(c.Server.Removed, machine) {
 		c.Server.Removed = append(c.Server.Removed, machine)
 	}
+	delete(c.Server.Machines, machine)
 	return c.DropKey(machine)
 }
 
@@ -71,6 +73,67 @@ func (c *Config) Follow(server, key, address string) error {
 	c.Client.Server, c.Client.Paired, c.Client.Last = server, server, address
 	if c.Client.Connect == "" {
 		c.Client.Connect = "auto"
+	}
+	return nil
+}
+
+func (c *Config) Yield(to, address string) error {
+	keys, err := c.Keys()
+	if err != nil {
+		return err
+	}
+	c.Client.Connect = "auto"
+	if keys[to] != "" {
+		return c.Follow(to, keys[to], address)
+	}
+	c.Role = RoleClient
+	c.Client.Server, c.Client.Paired, c.Client.Last = to, "", address
+	return nil
+}
+
+func (c *Config) Moved(to, address string) error {
+	keys, err := c.Keys()
+	if err != nil {
+		return err
+	}
+	key := keys[c.Client.Paired]
+	c.Client.Connect = "auto"
+	if c.Client.Paired != "" && key != "" {
+		return c.Follow(to, key, address)
+	}
+	c.Client.Server, c.Client.Last = to, address
+	return nil
+}
+
+func (c *Config) Lead(from string, chosen Server, others Keys, secret string) error {
+	keys, err := c.Keys()
+	if err != nil {
+		return err
+	}
+	mine := keys[from]
+	if c.Client.Paired != from {
+		mine = ""
+	}
+	if err := c.changeKeys(func(k Keys) {
+		clear(k)
+		maps.Copy(k, others)
+		if mine != "" {
+			k[from] = mine
+		}
+	}); err != nil {
+		return err
+	}
+	chosen.Listen, chosen.Advertise, chosen.KeyboardLayout = c.Server.Listen, c.Server.Advertise, c.Server.KeyboardLayout
+	if chosen.Listen == "" {
+		chosen.Listen = "0.0.0.0:" + DefaultPort
+	}
+	c.Role, c.Server = RoleServer, chosen
+	c.Client.Connect, c.Client.Server, c.Client.Paired, c.Client.Last = "auto", "", "", ""
+	if secret != "" {
+		return c.SaveSecret(secret)
+	}
+	if _, err := c.ResolveSecret(); err != nil {
+		return c.SaveSecret(NewSecret())
 	}
 	return nil
 }

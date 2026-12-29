@@ -2,6 +2,8 @@ package server
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -83,6 +85,9 @@ func (s *Server) settle() {
 		s.keepDesk()
 	}
 	s.edgeSide = geom.NoSide
+	if s.layout.Apart(s.active) {
+		s.goHome()
+	}
 	s.tellArrangement()
 }
 
@@ -164,7 +169,15 @@ func (s *Server) Arrange(l *layout.Desk) {
 	})
 }
 
-func (s *Server) Rule(r Rules) { s.order(func() { s.opts.Rules = r }) }
+func (s *Server) Rule(r Rules) {
+	s.order(func() {
+		s.opts.Rules = r
+		s.readKeyboard()
+		if s.arrangement() != s.Arrangement() {
+			s.tellArrangement()
+		}
+	})
+}
 
 func (s *Server) Pause(on bool) { s.order(func() { s.pause(on) }) }
 
@@ -183,15 +196,17 @@ func (s *Server) pause(on bool) {
 }
 
 func (s *Server) Visit(name string) {
-	s.order(func() {
-		if name == s.opts.Name {
-			s.goHome()
-			return
-		}
-		if t, ok := s.screens[name]; ok && s.reachable(name) && !s.paused.Load() {
-			s.crossTo(name, t.area.Center(), geom.NoSide)
-		}
-	})
+	s.order(func() { s.visit(name) })
+}
+
+func (s *Server) visit(name string) {
+	if name == s.opts.Name {
+		s.goHome()
+		return
+	}
+	if t, ok := s.screens[name]; ok && s.reachable(name) && !s.paused.Load() {
+		s.crossTo(name, t.area.Center(), geom.NoSide)
+	}
 }
 
 func (s *Server) rest(ses *session, paused bool) {
@@ -295,11 +310,7 @@ func screensOf(ses *session) map[string]geom.Rect {
 	}
 	out := map[string]geom.Rect{}
 	for i, m := range ses.monitors {
-		name := ses.name
-		if i > 0 {
-			name = fmt.Sprintf("%s-%d", ses.name, i+1)
-		}
-		out[name] = m
+		out[layout.PartOf(ses.name, i)] = m
 	}
 	return out
 }
@@ -341,11 +352,19 @@ func (s *Server) arrangement() string {
 				marks += "p"
 			}
 		}
+		if s.layout.Apart(name) {
+			marks += "x"
+		}
 		if marks == "" {
 			marks = "-"
 		}
 		r, _ := s.layout.Place(name)
 		fmt.Fprintf(&b, "%s %d %d %d %d %s\n", marks, r.X, r.Y, r.W, r.H, name)
+	}
+	for _, machine := range slices.Sorted(maps.Keys(s.opts.Rules.Machines)) {
+		if label := s.opts.Rules.Machines[machine].Label; label != "" {
+			fmt.Fprintf(&b, "n %s\t%s\n", label, machine)
+		}
 	}
 	if parts := s.monitors(); len(parts) > 1 {
 		home := s.cap.Bounds()

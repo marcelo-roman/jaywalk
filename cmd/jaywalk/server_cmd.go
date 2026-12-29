@@ -3,7 +3,10 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
@@ -24,7 +27,7 @@ type serverFlags struct {
 func parseServerFlags(args []string) serverFlags {
 	var f serverFlags
 	fs := flag.NewFlagSet("server", flag.ExitOnError)
-	fs.StringVar(&f.cfgPath, "c", "", "config file (default: ./jaywalk.yaml, then the user config dir)")
+	fs.StringVar(&f.cfgPath, "c", "", "config file (default: jaywalk.yaml in the user config dir)")
 	fs.StringVar(&f.name, "name", "", "name of this screen in the layout (default: the hostname)")
 	fs.StringVar(&f.listen, "listen", "", "address to listen on (default: :"+config.DefaultPort+")")
 	fs.DurationVar(&f.edge, "edge-delay", -1, "how long the pointer must rest against an edge before it crosses")
@@ -52,6 +55,9 @@ func serverRules(cfg *config.Config) (server.Rules, error) {
 		EdgeDelay:       cfg.Server.EdgeDelay.Or(0),
 		SwitchWhileHeld: cfg.Server.SwitchWhileHeld,
 		GuardCorners:    cfg.Server.GuardCorners,
+		DoubleTap:       cfg.Server.DoubleTap,
+		WithCtrl:        cfg.Server.CrossWithCtrl,
+		Layout:          cfg.Server.KeyboardLayout,
 	}
 	for _, k := range []struct {
 		to   *config.Hotkey
@@ -60,6 +66,26 @@ func serverRules(cfg *config.Config) (server.Rules, error) {
 		var err error
 		if *k.to, err = config.ParseHotkey(k.text); err != nil {
 			return r, err
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(cfg.Server.Machines)) {
+		m := cfg.Server.Machines[name]
+		t := server.Treatment{Label: m.Label, Physical: !m.SameCharacters()}
+		t.Pointer, t.Wheel = m.Speeds()
+		var err error
+		if t.Swaps, err = m.Swaps(); err != nil {
+			return r, fmt.Errorf("machine %s: %w", name, err)
+		}
+		if r.Machines == nil {
+			r.Machines = map[string]server.Treatment{}
+		}
+		r.Machines[name] = t
+		keys, err := config.ParseHotkey(m.Hotkey)
+		if err != nil {
+			return r, fmt.Errorf("machine %s: %w", name, err)
+		}
+		if len(keys) > 0 {
+			r.Jumps = append(r.Jumps, server.Jump{Machine: name, Keys: keys})
 		}
 	}
 	return r, nil

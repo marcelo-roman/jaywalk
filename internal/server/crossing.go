@@ -24,7 +24,21 @@ func (s *Server) dwelled(side geom.Side) bool {
 	return now.Sub(s.edgeSince) >= s.opts.Rules.EdgeDelay
 }
 
+func (s *Server) tapped(side geom.Side) bool {
+	if !s.opts.Rules.DoubleTap {
+		return true
+	}
+	if now := time.Now(); s.tapSide != side || s.tapLeft {
+		s.tapOpen = s.tapSide == side && now.Sub(s.tapAt) < tapWithin
+		s.tapSide, s.tapAt, s.tapLeft = side, now, false
+	}
+	return s.tapOpen
+}
+
 func (s *Server) letGo(b geom.Rect, p geom.Point) {
+	if !onEdge(b, p, s.tapSide) {
+		s.tapLeft = true
+	}
 	if !onEdge(b, p, s.edgeSide) {
 		s.edgeSide = geom.NoSide
 	}
@@ -48,12 +62,18 @@ func (s *Server) mayCross() bool {
 	if s.locked || s.paused.Load() {
 		return false
 	}
+	if s.opts.Rules.WithCtrl && s.mods()&hid.ModCtrl == 0 {
+		return false
+	}
 	return s.opts.Rules.SwitchWhileHeld || len(s.held) == 0
 }
 
 func (s *Server) reachable(name string) bool {
 	if name == s.opts.Name {
 		return true
+	}
+	if s.layout.Apart(name) {
+		return false
 	}
 	ses := s.sessionOf(name)
 	return ses != nil && !ses.paused
@@ -121,7 +141,7 @@ func (s *Server) crossTo(name string, at geom.Point, inputFrom geom.Side) {
 
 		prev.send(wire.Leave{})
 	}
-	s.edgeSide = geom.NoSide
+	s.edgeSide, s.tapSide, s.spare = geom.NoSide, geom.NoSide, [4]float64{}
 	defer s.arrived(name)
 
 	if name == s.opts.Name {
@@ -167,7 +187,7 @@ func (s *Server) replayHeld(ses *session) {
 	mods := s.mods()
 	for u := range s.keys {
 		if hid.IsModifier(u) {
-			ses.send(wire.Key{Usage: u, Down: true, Mods: mods})
+			ses.send(s.treated(wire.Key{Usage: u, Down: true, Mods: mods}))
 		}
 	}
 	for b := range s.held {
@@ -185,7 +205,7 @@ func (s *Server) goHome() {
 func (s *Server) toActive(m wire.Message) {
 	if ses := s.sessionOf(s.active); ses != nil {
 		s.sent.Add(1)
-		ses.send(m)
+		ses.send(s.treated(m))
 	}
 }
 

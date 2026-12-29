@@ -3,6 +3,7 @@ package wire
 import (
 	"bytes"
 	"errors"
+	"net"
 	"testing"
 	"time"
 )
@@ -99,5 +100,32 @@ func TestStrangersMeetWithNoSecret(t *testing.T) {
 	another, _ := arrive(t, family, func(addr string) (*Conn, error) { return Knock(addr, time.Second) })
 	if bytes.Equal(another.Transcript(), c.Transcript()) {
 		t.Error("two conversations look the same")
+	}
+}
+
+func TestAMachineWithNoKeyIsNotLetIn(t *testing.T) {
+	keyless := func(addr string) (*Conn, error) {
+		nc, err := net.DialTimeout("tcp", addr, time.Second)
+		if err != nil {
+			return nil, err
+		}
+		mine, theirs, err := greet(nc, magic, magic)
+		if err != nil {
+			return nil, err
+		}
+		shared, transcript, err := exchange(nc, mine, theirs, true, sessionLabel)
+		if err != nil {
+			return nil, err
+		}
+		send, recv, err := keys(shared, transcript, true)
+		if err != nil {
+			return nil, err
+		}
+		c := newConn(nc, send, recv)
+		return c, c.Write(Hello{Name: "note", W: 1, H: 1})
+	}
+	_, a := arrive(t, []Known{{Machine: "note"}, {Machine: "mac", Secret: []byte{}}}, keyless)
+	if !errors.Is(a.err, ErrSecret) {
+		t.Errorf("a machine that knows no key got in as %q: %v", a.Key, a.err)
 	}
 }

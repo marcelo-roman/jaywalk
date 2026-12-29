@@ -127,14 +127,14 @@ func finish(operation, result uintptr) error {
 			break
 		}
 		if time.Now().After(limit) {
-			return errors.New("Windows did not answer")
+			return errors.New("no answer from Windows")
 		}
 	}
 	if err := call(operation, getResults, result); err != nil {
 		return err
 	}
 	if status != completed {
-		return errors.New("Windows cancelled the request")
+		return errors.New("the request was cancelled by Windows")
 	}
 	return nil
 }
@@ -162,4 +162,4 @@ func call(object uintptr, position uintptr, args ...uintptr) error {
 	return nil
 }
 
-func failure(code uintptr) error { return fmt.Errorf("Windows answered 0x%08X", uint32(code)) }
+func failure(code uintptr) error { return fmt.Errorf("error 0x%08X from Windows", uint32(code)) }

@@ -30,6 +30,14 @@ var (
 	procSendMessage             = user32.NewProc("SendMessageW")
 	procGetWindowText           = user32.NewProc("GetWindowTextW")
 	procScreenToClient          = user32.NewProc("ScreenToClient")
+	procClientToScreen          = user32.NewProc("ClientToScreen")
+	procSetLayeredAttributes    = user32.NewProc("SetLayeredWindowAttributes")
+	procMonitorFromPoint        = user32.NewProc("MonitorFromPoint")
+	procGetMonitorInfo          = user32.NewProc("GetMonitorInfoW")
+	procGetMessage              = user32.NewProc("GetMessageW")
+	procInvalidateRect          = user32.NewProc("InvalidateRect")
+	procGetClientRect           = user32.NewProc("GetClientRect")
+	procGetDpiForMonitor        = windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
 	procTranslateMessage        = user32.NewProc("TranslateMessage")
 	procDispatchMessage         = user32.NewProc("DispatchMessageW")
 	procPostQuitMessage         = user32.NewProc("PostQuitMessage")
@@ -113,6 +121,8 @@ const (
 	wmSysKeyDown     = 0x0104
 	wmSysKeyUp       = 0x0105
 	wmCtlColorEdit   = 0x0133
+	wmContextMenu    = 0x007B
+	emSetSel         = 0x00B1
 	wmMouseWheel     = 0x020A
 	wmEnterSizeMove  = 0x0231
 	wmExitSizeMove   = 0x0232
@@ -150,6 +160,7 @@ const (
 	vkRight  = 0x27
 	vkDown   = 0x28
 	vkDelete = 0x2E
+	vkF2     = 0x71
 
 	swShow    = 5
 	swRestore = 9

@@ -11,7 +11,10 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
-const tellEvery = 50 * time.Millisecond
+const (
+	tellEvery  = 50 * time.Millisecond
+	offerEvery = 150 * time.Millisecond
+)
 
 type Options struct {
 	Name string
@@ -31,6 +34,12 @@ type Options struct {
 	Injector platform.Injector
 	Share    func(conn *wire.Conn)
 	Removed  func()
+	Refused  func()
+	Lock     func()
+	Moved    func(server, address string)
+	Lead     func(server string, plan []byte) (port uint16, err error)
+	Offered  func(side geom.Side, at geom.Point)
+	Paired   bool
 }
 
 type Client struct {
@@ -52,11 +61,18 @@ type Client struct {
 	pointer     atomic.Bool
 	paused      atomic.Bool
 	conn        atomic.Pointer[wire.Conn]
+	allowed     atomic.Pointer[geom.Rect]
 
 	received, applied, held int
 	lastBefore, lastAfter   geom.Point
 	measuredAt              time.Time
 	toldAt                  time.Time
+
+	server    string
+	misses    int
+	guessing  bool
+	pulling   bool
+	offeredAt time.Time
 }
 
 func (c *Client) Arrangement() string {
@@ -84,6 +100,7 @@ const (
 	WrongSecret
 	OtherVersion
 	Removed
+	NameClash
 )
 
 type status struct {
@@ -102,8 +119,6 @@ func (c *Client) Problem() Problem {
 	return v.problem
 }
 
-func (c *Client) Paused() bool { return c.paused.Load() }
-
 func (c *Client) Pause(on bool) {
 	if c.paused.Swap(on) == on {
 		return
@@ -112,6 +127,25 @@ func (c *Client) Pause(on bool) {
 	if conn := c.conn.Load(); conn != nil {
 		conn.Write(wire.State{Paused: on})
 	}
+}
+
+func (c *Client) Ask() bool {
+	conn := c.conn.Load()
+	return conn != nil && conn.Write(wire.Ask{}) == nil
+}
+
+func (c *Client) Address() string {
+	if conn := c.conn.Load(); conn != nil {
+		return conn.RemoteAddr().String()
+	}
+	return ""
+}
+
+func (c *Client) Area() geom.Rect {
+	if area := c.allowed.Load(); area != nil {
+		return *area
+	}
+	return geom.Rect{}
 }
 
 func (c *Client) Here() bool { return c.pointer.Load() }

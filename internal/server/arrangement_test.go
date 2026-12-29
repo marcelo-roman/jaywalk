@@ -6,6 +6,7 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/layout"
 	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func lone(t *testing.T) *Server {
@@ -18,7 +19,7 @@ func lone(t *testing.T) *Server {
 }
 
 func note(monitors ...geom.Rect) *session {
-	return &session{name: "note", bounds: geom.Rect{W: 1920, H: 1080}, monitors: monitors}
+	return &session{name: "note", bounds: geom.Rect{W: 1920, H: 1080}, monitors: monitors, out: make(chan wire.Message, sendQueue)}
 }
 
 func TestTheArrangementSaysWhereEverybodyIs(t *testing.T) {

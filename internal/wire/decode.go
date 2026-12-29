@@ -39,6 +39,12 @@ var decoders = map[Type]decoder{
 	TypeConsent:  decodeConsent,
 	TypeGrant:    decodeGrant,
 	TypeKept:     func([]byte) (Message, error) { return Kept{}, nil },
+	TypeLead:     func(p []byte) (Message, error) { return Lead{Plan: bytes.Clone(p)}, nil },
+	TypeReady:    decodeReady,
+	TypeMoved:    decodeMoved,
+	TypeAsk:      func([]byte) (Message, error) { return Ask{}, nil },
+	TypeLock:     func([]byte) (Message, error) { return Lock{}, nil },
+	TypeRefused:  decodeRefused,
 }
 
 func Decode(b []byte) (Message, error) {
@@ -258,4 +264,30 @@ func decodeGrant(p []byte) (Message, error) {
 		return nil, short(TypeGrant)
 	}
 	return Grant{Port: binary.BigEndian.Uint16(p), Key: string(p[2:])}, nil
+}
+
+func decodeReady(p []byte) (Message, error) {
+	if len(p) < 2 {
+		return nil, short(TypeReady)
+	}
+	return Ready{Port: binary.BigEndian.Uint16(p), Error: string(p[2:])}, nil
+}
+
+func decodeRefused(p []byte) (Message, error) {
+	if len(p) < 1 {
+		return nil, short(TypeRefused)
+	}
+	return Refused{Why: Why(p[0]), With: string(p[1:])}, nil
+}
+
+func decodeMoved(p []byte) (Message, error) {
+	server, rest, err := lenPrefixed(p, TypeMoved)
+	if err != nil {
+		return nil, err
+	}
+	address, _, err := lenPrefixed(rest, TypeMoved)
+	if err != nil {
+		return nil, err
+	}
+	return Moved{Server: server, Address: address}, nil
 }

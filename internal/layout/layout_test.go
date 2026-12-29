@@ -230,3 +230,107 @@ func BenchmarkDock(b *testing.B) {
 		d.Dock("a", at(2000, 900, 1280, 800))
 	}
 }
+
+func TestAScreenTakenFarAwayIsSwitchedOff(t *testing.T) {
+	d := deskOf(map[string]geom.Rect{"a": at(0, 0, 1920, 1080), "b": at(1920, 0, 1920, 1080), "c": at(3840, 0, 1920, 1080)})
+	d.Drag("b", at(1920, 2600, 1920, 1080), "a")
+	if !d.Apart("b") || d.Apart("a") || d.Apart("c") {
+		t.Fatalf("only b should be off: %v", d.apart)
+	}
+	if got, _, ok := d.Next("a", geom.Right, geom.Point{X: 1919, Y: 500}, anybody); !ok || got != "c" {
+		t.Errorf("the pointer should reach c, got %q %v", got, ok)
+	}
+	if c, _ := d.Place("c"); c.X != 1920 {
+		t.Errorf("c should close the gap that b left, it is at %v", c)
+	}
+	if got, _, ok := d.Next("a", geom.Down, geom.Point{X: 1919, Y: 1079}, anybody); ok {
+		t.Errorf("a screen that is off has no border, got %q", got)
+	}
+	if _, _, ok := d.Next("b", geom.Up, geom.Point{X: 2000, Y: 2600}, anybody); ok {
+		t.Error("there is no way out of a screen that is off")
+	}
+	d.Drag("b", at(-1900, 100, 1920, 1080), "a")
+	if got, _, ok := d.Next("a", geom.Left, geom.Point{X: 0, Y: 500}, anybody); d.Apart("b") || !ok || got != "b" {
+		t.Errorf("b came back beside a, got %q %v", got, ok)
+	}
+	sound(t, d)
+}
+
+func TestAScreenThatIsOffStaysWhereItWasLeft(t *testing.T) {
+	d := deskOf(map[string]geom.Rect{"a": at(0, 0, 1920, 1080), "b": at(1920, 0, 1920, 1080), "c": at(-1920, 0, 1920, 1080)})
+	d.Drag("b", at(9000, 9000, 1920, 1080), "a")
+	before, _ := d.Place("b")
+	if before.X > 1920+farthest || before.Y > 1080+farthest {
+		t.Errorf("it is too far to be seen: %v", before)
+	}
+	d.Gather("a")
+	d.Resize("a", map[string]Size{"c": {2560, 1440}})
+	if after, _ := d.Place("b"); after != before || !d.Apart("b") {
+		t.Errorf("it went from %v to %v", before, after)
+	}
+	d.Move("c", at(before.X, before.Y-1080, 2560, 1440), "a")
+	b, _ := d.Place("b")
+	if c, _ := d.Place("c"); over(b, c) {
+		t.Errorf("c %v covers b %v", c, b)
+	}
+	other := d.Clone()
+	if other.Part("b", false); other.Same(d) {
+		t.Error("a screen that is on is not the same desk")
+	}
+}
+
+func TestAScreenPutAsideIsOffAndLeavesNoHole(t *testing.T) {
+	d := New()
+	d.Put("a", geom.Rect{W: 1920, H: 1080})
+	d.Put("b", geom.Rect{X: 1920, W: 1920, H: 1080})
+	d.Put("c", geom.Rect{X: 3840, W: 1920, H: 1080})
+	d.Aside("b", "a")
+	if !d.Apart("b") || d.Apart("a") || d.Apart("c") {
+		t.Fatal("only b is off")
+	}
+	open := func(string) bool { return true }
+	if next, _, ok := d.Next("a", geom.Right, geom.Point{X: 1919, Y: 500}, open); !ok || next != "c" {
+		t.Errorf("c takes the place of b, got %q %v", next, ok)
+	}
+	b, _ := d.Place("b")
+	for _, other := range []string{"a", "c"} {
+		if r, _ := d.Place(other); over(b, r) || touching(b, r) {
+			t.Errorf("b at %v is against %s at %v", b, other, r)
+		}
+	}
+	before := d.Clone()
+	if d.Aside("a", "a"); !d.Same(before) {
+		t.Error("the screen of the server stays")
+	}
+}
+
+func TestTheScreenOfTheServerCannotBeSwitchedOffByDragging(t *testing.T) {
+	d := deskOf(map[string]geom.Rect{"a": at(0, 0, 1920, 1080), "b": at(1920, 0, 1920, 1080)})
+	if d.Drag("a", at(9000, 9000, 1920, 1080), "a"); d.Apart("a") {
+		t.Error("the server is off")
+	}
+	sound(t, d)
+}
+
+func TestAMachineNameThatReadsAsAMonitorOfAnother(t *testing.T) {
+	known := []string{"mesa", "laptop", "sala-3", "pc-1"}
+	for name, want := range map[string]string{
+		"note": "", "laptop": "", "laptop-2": "laptop", "laptop-10": "laptop", "sala": "sala-3", "sala-3": "", "sala-2": "",
+		"laptop-1": "", "laptop-02": "", "laptop-x": "", "office-2": "", "pc": "", "-2": "",
+	} {
+		if got := Clash(name, known); got != want {
+			t.Errorf("%q: clashes with %q, want %q", name, got, want)
+		}
+	}
+	for screen, want := range map[string]string{"note-2": "note", "note-12": "note", "note": "", "note-1": "", "note-0": "", "note-+2": "", "a-b-3": "a-b"} {
+		machine, part := WholeOf(screen)
+		if part != (want != "") || part && machine != want {
+			t.Errorf("%q: got %q %v", screen, machine, part)
+		}
+	}
+	for i := range 4 {
+		if machine, part := WholeOf(PartOf("note", i)); machine != "note" || part != (i > 0) {
+			t.Errorf("monitor %d: got %q %v", i, machine, part)
+		}
+	}
+}

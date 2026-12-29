@@ -20,7 +20,7 @@ flowchart LR
     ci --> installer[Build x64 and ARM64<br/>installers and .zip]
     notes --> installer
     installer --> test[Install, open, update<br/>and uninstall x64]
-    test --> publish[Publish release<br/>and SHA256SUMS.txt]
+    test --> publish[Publish release,<br/>SHA256SUMS.txt and SBOM]
 ```
 
 - Release notes come from `CHANGELOG.md`.
@@ -64,6 +64,13 @@ What is different in the package is in [Architecture](architecture.md#package-of
 ## Statistics
 
 The variable `STATISTICS_KEY` of the repository has the key of the app in [Aptabase](https://aptabase.com). Without it, neither the installer nor the window asks, and nothing is sent. The key is not a secret: it is inside the program that everyone downloads. What may be sent is in [Privacy](privacy.md).
+
+## What it is made of
+
+Each release has `Jaywalk-<version>-sbom.cdx.json`: the modules inside the program
+for Windows and the version of Go that built it, in [CycloneDX](https://cyclonedx.org).
+The CI makes it with [cyclonedx-gomod](https://github.com/CycloneDX/cyclonedx-gomod),
+and any tool that follows dependencies, such as Dependency-Track, reads it.
 
 ## Attestation
 

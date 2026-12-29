@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	Version = 1
+	Version = 2
 
 	nonceLen         = 16
 	tagLen           = 16
@@ -34,8 +34,9 @@ var (
 )
 
 var (
-	ErrVersion = errors.New("wire: protocol version mismatch")
-	ErrSecret  = errors.New("wire: decrypt failed, secrets do not match")
+	ErrVersion  = errors.New("wire: protocol version mismatch")
+	ErrSecret   = errors.New("wire: decrypt failed, secrets do not match")
+	ErrTooLarge = errors.New("wire: frame too large")
 )
 
 type Conn struct {
@@ -91,7 +92,11 @@ func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	send, recv, err := keys(secret, saltFor(isClient, mine, theirs), isClient)
+	shared, transcript, err := exchange(nc, mine, theirs, isClient, sessionLabel)
+	if err != nil {
+		return nil, err
+	}
+	send, recv, err := keys(slices.Concat(shared, secret), transcript, isClient)
 	if err != nil {
 		return nil, err
 	}
@@ -136,23 +141,12 @@ func checkGreeting(theirs []byte, welcome [][4]byte) error {
 	return nil
 }
 
-func saltFor(isClient bool, mine, theirs []byte) []byte {
-	first, second := theirs[5:], mine[5:]
-	if isClient {
-		first, second = mine[5:], theirs[5:]
-	}
-	salt := make([]byte, 2*nonceLen)
-	copy(salt, first)
-	copy(salt[nonceLen:], second)
-	return salt
-}
-
 func keys(secret, salt []byte, isClient bool) (send, recv cipher.AEAD, err error) {
-	c2s, err := aead(secret, salt, "jaywalk v1 client to server")
+	c2s, err := aead(secret, salt, "jaywalk v2 client to server")
 	if err != nil {
 		return nil, nil, err
 	}
-	s2c, err := aead(secret, salt, "jaywalk v1 server to client")
+	s2c, err := aead(secret, salt, "jaywalk v2 server to client")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -182,16 +176,16 @@ func nonceFor(ctr uint64) []byte {
 
 func (c *Conn) Write(m Message) error {
 	plain := Encode(m)
+	body := len(plain) + c.send.Overhead()
+	if body > maxFrame {
+		return ErrTooLarge
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	nonce := nonceFor(c.sendCtr)
 	c.sendCtr++
-	out := make([]byte, 4, 4+len(plain)+c.send.Overhead())
+	out := make([]byte, 4, 4+body)
 	out = c.send.Seal(out, nonce, plain, nil)
-	body := len(out) - 4
-	if body > maxFrame {
-		return errors.New("wire: frame too large")
-	}
 	binary.BigEndian.PutUint32(out, uint32(body))
 	_, err := c.net.Write(out)
 	return err

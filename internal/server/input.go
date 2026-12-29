@@ -52,6 +52,9 @@ func (s *Server) onKey(e platform.Event) {
 		s.log.Info("hotkey: lock toggled", "locked", s.locked, "screen", s.active)
 		return
 	}
+	if e.Down && s.jumped() {
+		return
+	}
 	if !s.atHome() {
 		s.toActive(wire.Key{Usage: e.Usage, Down: e.Down, Mods: s.mods(), Text: e.Text, Dead: e.Dead})
 	}
@@ -125,6 +128,7 @@ func (s *Server) moveAtHome(e platform.Event) {
 		return
 	}
 	if !s.mayCross() || s.inCorner(b, p, side) {
+		s.offer(side, p)
 		s.edgeSide = geom.NoSide
 		return
 	}
@@ -133,7 +137,7 @@ func (s *Server) moveAtHome(e platform.Event) {
 		s.edgeSide = geom.NoSide
 		return
 	}
-	if !s.dwelled(side) {
+	if !s.tapped(side) || !s.dwelled(side) {
 		return
 	}
 	s.crossTo(next, at, side.Opposite())

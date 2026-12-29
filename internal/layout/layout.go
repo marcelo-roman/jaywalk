@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 )
@@ -12,13 +14,19 @@ type Size struct{ W, H int32 }
 
 var Usual = Size{1920, 1080}
 
-const Snap = 90
+const (
+	Snap = 90
+	Away = 700
+
+	farthest = 1200
+)
 
 type Desk struct {
 	places map[string]geom.Rect
+	apart  map[string]bool
 }
 
-func New() *Desk { return &Desk{places: map[string]geom.Rect{}} }
+func New() *Desk { return &Desk{places: map[string]geom.Rect{}, apart: map[string]bool{}} }
 
 func (d *Desk) Put(name string, r geom.Rect) {
 	if r.W <= 0 || r.H <= 0 {
@@ -37,16 +45,29 @@ func (d *Desk) Has(name string) bool {
 	return ok
 }
 
-func (d *Desk) Remove(name string) { delete(d.places, name) }
+func (d *Desk) Remove(name string) {
+	delete(d.places, name)
+	delete(d.apart, name)
+}
+
+func (d *Desk) Apart(name string) bool { return d.apart[name] }
+
+func (d *Desk) Part(name string, on bool) {
+	if delete(d.apart, name); on && d.Has(name) {
+		d.apart[name] = true
+	}
+}
 
 func (d *Desk) Names() []string { return slices.Sorted(maps.Keys(d.places)) }
 
 func (d *Desk) Places() map[string]geom.Rect { return maps.Clone(d.places) }
 
-func (d *Desk) Clone() *Desk { return &Desk{places: maps.Clone(d.places)} }
+func (d *Desk) Clone() *Desk {
+	return &Desk{places: maps.Clone(d.places), apart: maps.Clone(d.apart)}
+}
 
 func (d *Desk) Same(other *Desk) bool {
-	if len(d.places) != len(other.places) {
+	if len(d.places) != len(other.places) || !maps.Equal(d.apart, other.apart) {
 		return false
 	}
 	var shift geom.Point
@@ -75,13 +96,13 @@ func (d *Desk) Bounds() geom.Rect {
 
 func (d *Desk) Next(from string, side geom.Side, at geom.Point, open func(string) bool) (string, geom.Point, bool) {
 	here, ok := d.places[from]
-	if !ok {
+	if !ok || d.apart[from] {
 		return "", geom.Point{}, false
 	}
 	best, away := "", int64(0)
 	for _, name := range d.Names() {
 		r := d.places[name]
-		if name == from || !open(name) {
+		if name == from || d.apart[name] || !open(name) {
 			continue
 		}
 		gap, off, ok := ahead(here, r, side, at)
@@ -129,14 +150,16 @@ func over(a, b geom.Rect) bool {
 	return a.X < b.Right() && b.X < a.Right() && a.Y < b.Bottom() && b.Y < a.Bottom()
 }
 
-func (d *Desk) Dock(name string, want geom.Rect) geom.Rect {
-	others := make([]geom.Rect, 0, len(d.places))
-	for _, other := range d.Names() {
-		if other != name {
-			others = append(others, d.places[other])
+func (d *Desk) Dock(name string, want geom.Rect) geom.Rect { return dock(want, d.joined(name)) }
+
+func (d *Desk) joined(but string) []geom.Rect {
+	out := make([]geom.Rect, 0, len(d.places))
+	for _, name := range d.Names() {
+		if name != but && !d.apart[name] {
+			out = append(out, d.places[name])
 		}
 	}
-	return dock(want, others)
+	return out
 }
 
 type line struct {
@@ -197,25 +220,103 @@ func (d *Desk) Move(name string, want geom.Rect, start string) {
 	if !d.Has(name) {
 		return
 	}
+	delete(d.apart, name)
 	d.places[name] = d.Dock(name, want)
 	d.Gather(start)
+}
+
+func (d *Desk) Drag(name string, want geom.Rect, start string) {
+	near := d.joined(name)
+	if !d.Has(name) || name == start || len(near) == 0 || !far(want, near) {
+		d.Move(name, want, start)
+		return
+	}
+	d.places[name] = reel(want, near)
+	d.apart[name] = true
+	d.Gather(start)
+}
+
+func reel(r geom.Rect, others []geom.Rect) geom.Rect {
+	var all geom.Rect
+	for _, o := range others {
+		all = all.Union(o)
+	}
+	r.X = min(max(r.X, all.X-farthest-r.W), all.Right()+farthest)
+	r.Y = min(max(r.Y, all.Y-farthest-r.H), all.Bottom()+farthest)
+	return r
+}
+
+func (d *Desk) Aside(name, start string) {
+	r, near := d.places[name], d.joined(name)
+	if !d.Has(name) || name == start || len(near) == 0 {
+		return
+	}
+	var all geom.Rect
+	for _, o := range near {
+		all = all.Union(o)
+	}
+	r.X, r.Y = min(max(r.X, all.X), max(all.Right()-r.W, all.X)), all.Bottom()+Away
+	d.places[name] = r
+	d.apart[name] = true
+	d.Gather(start)
+}
+
+func far(r geom.Rect, others []geom.Rect) bool {
+	return !slices.ContainsFunc(others, func(o geom.Rect) bool { return distance(r, o) < Away*Away })
 }
 
 func (d *Desk) Gather(start string) {
 	if len(d.places) < 2 {
 		return
 	}
-	if !d.Has(start) {
-		start = d.Names()[0]
+	if !d.Has(start) || d.apart[start] {
+		if start = d.first(); start == "" {
+			return
+		}
 	}
+	d.join(start)
+	for _, name := range d.Names() {
+		if d.apart[name] {
+			d.places[name] = aside(d.places[name], d.only(d.settled(name)))
+		}
+	}
+}
+
+func (d *Desk) first() string {
+	for _, name := range d.Names() {
+		if !d.apart[name] {
+			return name
+		}
+	}
+	return ""
+}
+
+func (d *Desk) settled(name string) map[string]bool {
+	out := map[string]bool{}
+	for _, other := range d.Names() {
+		if !d.apart[other] || other < name {
+			out[other] = true
+		}
+	}
+	return out
+}
+
+func aside(want geom.Rect, others []geom.Rect) geom.Rect {
+	if !slices.ContainsFunc(others, func(o geom.Rect) bool { return over(want, o) }) {
+		return want
+	}
+	return dock(want, others)
+}
+
+func (d *Desk) join(start string) {
 	kept := map[string]bool{start: true}
-	for len(kept) < len(d.places) {
+	for len(kept) < len(d.places)-len(d.apart) {
 		if d.spread(kept) {
 			continue
 		}
 		name, near := "", int64(0)
 		for _, n := range d.Names() {
-			if kept[n] {
+			if kept[n] || d.apart[n] {
 				continue
 			}
 			for k := range kept {
@@ -232,7 +333,7 @@ func (d *Desk) Gather(start string) {
 func (d *Desk) spread(kept map[string]bool) bool {
 	grew := false
 	for _, n := range d.Names() {
-		if kept[n] {
+		if kept[n] || d.apart[n] {
 			continue
 		}
 		near := d.only(kept)
@@ -268,7 +369,7 @@ func (d *Desk) Add(beside string, group map[string]geom.Rect) {
 		all = all.Union(r)
 	}
 	at := all
-	if near, ok := d.places[beside]; ok {
+	if near, ok := d.places[beside]; ok && !d.apart[beside] {
 		at.X, at.Y = near.Right(), near.Y+(near.H-all.H)/2
 		at = d.Dock("", at)
 	} else if len(d.places) > 0 {
@@ -277,6 +378,63 @@ func (d *Desk) Add(beside string, group map[string]geom.Rect) {
 	for name, r := range group {
 		d.Put(name, geom.Rect{X: r.X - all.X + at.X, Y: r.Y - all.Y + at.Y, W: r.W, H: r.H})
 	}
+}
+
+func (d *Desk) Split(name string, parts []geom.Rect) {
+	r, ok := d.places[name]
+	if !ok || len(parts) < 2 {
+		return
+	}
+	var all geom.Rect
+	for _, p := range parts {
+		all = all.Union(p)
+	}
+	for i, p := range parts {
+		d.Put(PartOf(name, i), geom.Rect{X: r.X + p.X - all.X, Y: r.Y + p.Y - all.Y, W: p.W, H: p.H})
+	}
+}
+
+func PartOf(machine string, i int) string {
+	if i == 0 {
+		return machine
+	}
+	return fmt.Sprintf("%s-%d", machine, i+1)
+}
+
+func WholeOf(screen string) (machine string, part bool) {
+	i := strings.LastIndex(screen, "-")
+	if i <= 0 {
+		return screen, false
+	}
+	if n, err := strconv.Atoi(screen[i+1:]); err != nil || n < 2 || PartOf(screen[:i], n-1) != screen {
+		return screen, false
+	}
+	return screen[:i], true
+}
+
+func Clash(name string, machines []string) string {
+	whole, part := WholeOf(name)
+	for _, other := range machines {
+		if other == name {
+			continue
+		}
+		if part && other == whole {
+			return other
+		}
+		if theirs, part := WholeOf(other); part && theirs == name {
+			return other
+		}
+	}
+	return ""
+}
+
+func (d *Desk) Merge(machine string, screens []string) {
+	var all geom.Rect
+	for _, name := range screens {
+		all = all.Union(d.places[name])
+		d.Remove(name)
+	}
+	d.Put(machine, all)
 }
 
 func (d *Desk) Resize(start string, sizes map[string]Size) bool {
@@ -291,8 +449,11 @@ func (d *Desk) Resize(start string, sizes map[string]Size) bool {
 	if !changed {
 		return false
 	}
-	if !d.Has(start) {
-		start = d.Names()[0]
+	if !d.Has(start) || d.apart[start] {
+		if start = d.first(); start == "" {
+			d.places = next.places
+			return true
+		}
 	}
 	placed := map[string]bool{start: true}
 	queue := []string{start}
@@ -300,7 +461,7 @@ func (d *Desk) Resize(start string, sizes map[string]Size) bool {
 		from := queue[0]
 		queue = queue[1:]
 		for _, name := range d.Names() {
-			if placed[name] || !touching(d.places[from], d.places[name]) {
+			if placed[name] || d.apart[name] || !touching(d.places[from], d.places[name]) {
 				continue
 			}
 			want := follow(d.places[from], d.places[name], next.places[from], next.places[name])

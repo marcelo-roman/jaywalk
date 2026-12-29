@@ -70,6 +70,10 @@ type Counted interface {
 	Dropped() uint64
 }
 
+type Reader interface {
+	ReadAs(layout string)
+}
+
 type Announcer interface {
 	Explain(func(string, ...any))
 }

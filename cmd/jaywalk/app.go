@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -23,7 +24,9 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/layout"
 	"github.com/marcelo-roman/jaywalk/internal/mdns"
+	"github.com/marcelo-roman/jaywalk/internal/menu"
 	"github.com/marcelo-roman/jaywalk/internal/pair"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
 	"github.com/marcelo-roman/jaywalk/internal/server"
 	"github.com/marcelo-roman/jaywalk/internal/setup"
 	"github.com/marcelo-roman/jaywalk/internal/share"
@@ -34,6 +37,7 @@ import (
 
 const (
 	settleAfter = 30 * time.Second
+	closeWithin = 2 * time.Second
 	joinedFor   = 700 * time.Millisecond
 	knockAfter  = 10 * time.Second
 )
@@ -47,6 +51,8 @@ type running struct {
 	room *pair.Room
 	cfg  atomic.Pointer[config.Config]
 	ctx  context.Context
+
+	secret []byte
 }
 
 type app struct {
@@ -66,6 +72,7 @@ type app struct {
 	looking atomic.Bool
 	updates *update.Updater
 	stats   *stats.Recorder
+	handing handing
 }
 
 func (a *app) current() (*running, bool) {
@@ -113,7 +120,7 @@ func (a *app) watchForOtherServers(ctx context.Context, self string) {
 
 func (a *app) Status() gui.Status {
 	r, stopped := a.current()
-	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available()}
+	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Leading: a.handing.state()}
 	if all := a.found.Load(); all != nil {
 		s.Found = *all
 	}
@@ -124,7 +131,9 @@ func (a *app) Status() gui.Status {
 	case r.srv != nil:
 		s.Link, s.Paused, s.Arrangement = gui.Linked, r.srv.Paused(), r.srv.Arrangement()
 		for _, m := range r.srv.Members() {
-			s.Machines = append(s.Machines, gui.Machine{Name: m.Machine, Address: hostOf(m.Address), Version: m.Version, Delay: m.Delay})
+			s.Machines = append(s.Machines, gui.Machine{
+				Name: m.Machine, Address: hostOf(m.Address), Version: m.Version, Delay: m.Delay, Keyboard: platform.KeyboardName(m.Keyboard),
+			})
 		}
 		if others := a.others.Load(); others != nil {
 			s.Others = *others
@@ -201,7 +210,7 @@ func (a *app) adopt(cfg *config.Config) bool {
 	}
 	if sameWork(r.cfg.Load(), cfg) {
 		r.node.Rule(shareRules(cfg))
-		return true
+		return a.sameKeys(r, cfg)
 	}
 	if r.srv == nil || !cfg.IsServer() {
 		return false
@@ -222,19 +231,25 @@ func (a *app) adopt(cfg *config.Config) bool {
 	r.srv.Rule(rules)
 	r.srv.Guard(door)
 	r.node.Rule(shareRules(cfg))
-	if !l.Same(layoutOf(r.srv.Arrangement())) {
+	if now, _ := deskOf(r.srv.Arrangement()); !l.Same(now) {
 		r.srv.Arrange(l)
 	}
 	r.cfg.Store(cfg)
 	return true
 }
 
-func layoutOf(text string) *layout.Desk {
-	d := layout.New()
-	for _, t := range setup.OfText(text) {
-		d.Put(t.Name, t.Place)
+func (a *app) sameKeys(r *running, cfg *config.Config) bool {
+	if r.srv == nil {
+		secret, _ := cfg.ClientSecret()
+		return bytes.Equal(secret, r.secret)
 	}
-	return d
+	door, err := doorOf(cfg)
+	if err != nil {
+		a.log.Error("cannot read the keys again", "err", err)
+		return false
+	}
+	r.srv.Guard(door)
+	return true
 }
 
 func (a *app) pause(r *running, on bool) {
@@ -405,8 +420,13 @@ func (a *app) transferred(t share.Transfer) {
 	}
 	w := i18n.Current()
 	switch {
+	case t.Err == nil && t.Incoming && !t.Paste && len(t.Paths) == 0:
 	case t.Err == nil && t.Incoming && !t.Paste:
 		tray.Say(fmt.Sprintf(w.FilesFrom, t.From), strings.Join(t.Names, ", "), func() { openFolder(filepath.Dir(t.Paths[0])) })
+	case t.Err == nil && !t.Incoming && !t.Paste:
+		tray.Say("Jaywalk", fmt.Sprintf(w.Sent, t.To, strings.Join(t.Names, ", ")), nil)
+	case !t.Incoming && !t.Paste && !errors.Is(t.Err, share.ErrCancelled):
+		tray.Say("Jaywalk", fmt.Sprintf(w.TransferFailed, t.Err), a.open)
 	case t.Err != nil && t.Paste && !t.Incoming:
 		tray.Say("Jaywalk", w.TooBigToPaste, nil)
 	}
@@ -491,6 +511,7 @@ func (a *app) runServer(ctx context.Context, cfg *config.Config) error {
 	r.room = pair.New(roomOptions(cfg, a.path, a.log, pairing{
 		connected: func(machine string) bool { return r.srv.Connected(machine) },
 		saved:     a.Saved,
+		free:      func() bool { return alone(r.cfg.Load()) },
 		asked:     func() { a.asked(r) },
 		joined: func() {
 			a.Did(stats.MachineAdded, stats.Done)
@@ -500,6 +521,7 @@ func (a *app) runServer(ctx context.Context, cfg *config.Config) error {
 	r.cfg.Store(cfg)
 	opts := r.opts
 	opts.OnLayout, opts.Hub, opts.Lobby = a.storeArrangement, r.node, r.room
+	opts.Asked, opts.Ready, opts.Offered = func(machine string) { a.askedToLead(r, machine) }, a.handing.answered, a.offerFrom(r)
 	if r.srv, err = server.New(l, opts); err != nil {
 		r.node.Close()
 		return err
@@ -509,16 +531,12 @@ func (a *app) runServer(ctx context.Context, cfg *config.Config) error {
 	go a.watchForOtherServers(ctx, r.name)
 	go a.followHotkeys(ctx, r)
 	go a.followUse(ctx, r)
+	go a.learnAddresses(ctx, r)
 	return r.srv.Run(ctx)
 }
 
 func (a *app) runClient(ctx context.Context, cfg *config.Config) error {
 	r := &running{name: cfg.ScreenName(), node: newNode(cfg, false, a.transferred, a.log), ctx: ctx}
-	r.room = pair.New(roomOptions(cfg, a.path, a.log, pairing{
-		asked:  func() { a.asked(r) },
-		joined: func() { time.AfterFunc(joinedFor, a.Saved) },
-	}))
-	r.cfg.Store(cfg)
 	away := func() bool {
 		if r.cli == nil {
 			return false
@@ -526,7 +544,14 @@ func (a *app) runClient(ctx context.Context, cfg *config.Config) error {
 		phase, _ := r.cli.Status()
 		return phase == client.Connected
 	}
-	if _, err := cfg.ClientSecret(); err != nil {
+	r.room = pair.New(roomOptions(cfg, a.path, a.log, pairing{
+		asked:  func() { a.asked(r) },
+		joined: func() { time.AfterFunc(joinedFor, a.Saved) },
+		free:   func() bool { return !away() },
+	}))
+	r.cfg.Store(cfg)
+	var err error
+	if r.secret, err = cfg.ClientSecret(); err != nil {
 		a.log.Info("waiting to be added", "why", err)
 		a.begin(r)
 		defer a.end(r)
@@ -539,7 +564,8 @@ func (a *app) runClient(ctx context.Context, cfg *config.Config) error {
 		return err
 	}
 	opts.Share = r.node.Serve
-	if cfg.Client.Paired != "" {
+	opts.Lead, opts.Moved, opts.Refused, opts.Lock, opts.Offered = a.takeOver(r), a.follow, a.refused(r), platform.Lock, a.offerBeyond(r)
+	if opts.Paired = cfg.Client.Paired != ""; opts.Paired {
 		opts.Removed = a.leave
 	}
 	if r.cli, err = client.New(opts); err != nil {
@@ -570,6 +596,7 @@ func (a *app) leave() {
 var problems = map[client.Problem]stats.Problem{
 	client.Nobody: stats.NoServer, client.Several: stats.ManyServers, client.Unreachable: stats.ServerSilent,
 	client.WrongSecret: stats.WrongSecret, client.OtherVersion: stats.OtherVersion, client.Removed: stats.NotAccepted,
+	client.NameClash: stats.NotAccepted,
 }
 
 func (a *app) followUse(ctx context.Context, r *running) {
@@ -672,9 +699,25 @@ func runApp(args []string) error {
 		go a.open()
 	}
 	time.AfterFunc(settleAfter, a.settle)
-	err = tray.Run(ctx, "Jaywalk", a.menu()...)
+	tray.OnLock(a.lockedHere)
+	err = tray.Run(ctx, "Jaywalk", func() { a.open() }, a.menu)
+	a.finish()
 	log.Info("closed", "err", err)
 	return err
+}
+
+func (a *app) finish() {
+	a.mu.Lock()
+	stop, ended := a.stop, a.ended
+	a.mu.Unlock()
+	if stop == nil {
+		return
+	}
+	stop()
+	select {
+	case <-ended:
+	case <-time.After(closeWithin):
+	}
 }
 
 func installerArgs() []string {
@@ -683,24 +726,6 @@ func installerArgs() []string {
 		start = "!autostart"
 	}
 	return []string{"/MERGETASKS=!firewall," + start}
-}
-
-func (a *app) menu() []tray.Item {
-	return []tray.Item{
-		{Label: func() string { return i18n.Current().Open }, Do: a.open},
-		{Label: func() string {
-			if a.paused.Load() {
-				return i18n.Current().Resume
-			}
-			return i18n.Current().Pause
-		}, Do: func() { a.Pause(!a.paused.Load()) }},
-		{Label: func() string {
-			if s := a.updates.State(); !s.ByHand && (s.Phase == update.Found || s.Phase == update.Ready) {
-				return fmt.Sprintf(i18n.Current().InstallVersion, s.Version)
-			}
-			return ""
-		}, Do: a.InstallUpdate},
-	}
 }
 
 func withTray(ctx context.Context, tip, cfgPath string, work func(context.Context) error) error {
@@ -713,12 +738,13 @@ func withTray(ctx context.Context, tip, cfgPath string, work func(context.Contex
 		cancel()
 	}()
 
-	configure := tray.Item{Label: func() string { return i18n.Current().Open }, Do: func() {
+	configure := func() {
 		if err := gui.Open(ctx, cfgPath, nil); err != nil {
 			fmt.Fprintln(os.Stderr, "jaywalk:", err)
 		}
-	}}
-	if err := tray.Run(ctx, tip, configure); err != nil {
+	}
+	items := func() []menu.Item { return []menu.Item{{Label: i18n.Current().Open, Do: configure, Main: true}} }
+	if err := tray.Run(ctx, tip, configure, items); err != nil {
 		fmt.Fprintln(os.Stderr, "jaywalk:", err)
 		return <-errc
 	}

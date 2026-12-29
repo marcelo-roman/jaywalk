@@ -27,7 +27,6 @@ var (
 	procDefWindowProc           = user32.NewProc("DefWindowProcW")
 	procGetMessage              = user32.NewProc("GetMessageW")
 	procDispatchMessage         = user32.NewProc("DispatchMessageW")
-	procPostMessage             = user32.NewProc("PostMessageW")
 	procPostQuitMessage         = user32.NewProc("PostQuitMessage")
 	procAddClipboardListener    = user32.NewProc("AddClipboardFormatListener")
 	procRemoveClipboardListener = user32.NewProc("RemoveClipboardFormatListener")

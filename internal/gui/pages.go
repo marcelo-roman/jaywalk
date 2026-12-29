@@ -139,7 +139,7 @@ func (v *view) problem() string {
 	}
 	return map[client.Problem]string{
 		client.Nobody: w.ProblemNobody, client.Several: w.ProblemSeveral, client.Unreachable: w.ProblemUnreachable,
-		client.WrongSecret: w.ProblemSecret, client.OtherVersion: w.ProblemVersion,
+		client.WrongSecret: w.ProblemSecret, client.OtherVersion: w.ProblemVersion, client.NameClash: w.ProblemName,
 	}[v.status.Problem]
 }
 
@@ -345,20 +345,30 @@ func (v *view) drawSettings(c *canvas, b box) box {
 		card{Glyph: glyphFolder, Title: w.FilesFolder, Detail: folder, Width: width, Draw: draw},
 	)
 
-	b = v.drawSection(c, b, w.MouseAndKeyboard)
 	if s.Server {
 		waits := []string{w.NoDelay}
 		for _, d := range delays[1:] {
 			waits = append(waits, fmt.Sprintf("%d ms", d.Milliseconds()))
 		}
+		b = v.drawSection(c, b, w.Crossing)
 		b = v.drawCards(c, b,
 			v.choice(idDelay, glyphEdge, w.EdgeDelay, w.EdgeDelayDetail, waits, slices.Index(delays, s.EdgeDelay), c),
+			v.toggle(idDoubleTap, glyphEdge, w.DoubleTap, w.DoubleTapDetail, s.DoubleTap, c),
+			v.toggle(idWithCtrl, glyphKeyboard, w.WithCtrl, w.WithCtrlDetail, s.WithCtrl, c),
 			v.toggle(idCorners, glyphMouse, w.GuardCorners, w.GuardCornersDetail, s.GuardCorners, c),
+		)
+		b = v.drawSection(c, b, w.KeysSection)
+		name := shorten(v.letters, v.layoutName(), v.face(14, false), v.px(200))
+		width, draw := v.button(push{ID: idLayout, Name: w.KeyboardLayout + ": " + v.layoutName(), Glyph: glyphLetters, Label: name}, c)
+		b = v.drawCards(c, b,
+			card{Glyph: glyphLetters, Title: w.KeyboardLayout, Detail: w.KeyboardLayoutDetail, Width: width, Draw: draw},
 			v.hotkey("home", glyphHome, w.BringBack, w.BringBackDetail, s.Hotkeys.Home, c),
 			v.hotkey("pause", glyphPause, w.PauseKey, w.PauseKeyDetail, s.Hotkeys.Pause, c),
 			v.hotkey("lock", glyphLock, w.LockKey, w.LockKeyDetail, s.Hotkeys.Lock, c),
+			v.toggle(idLockTogether, glyphLock, w.LockTogether, w.LockTogetherDetail, s.LockTogether, c),
 		)
 	} else {
+		b = v.drawSection(c, b, w.MouseAndKeyboard)
 		b = v.drawCards(c, b, v.toggle(idCharacters, glyphLetters, w.SameCharacters, w.SameCharactersDetail, s.SameCharacters, c))
 	}
 	b.Y += v.px(8)

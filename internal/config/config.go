@@ -93,6 +93,8 @@ type Place struct {
 	Y int32 `yaml:"y"`
 	W int32 `yaml:"w,omitempty"`
 	H int32 `yaml:"h,omitempty"`
+
+	Off bool `yaml:"off,omitempty"`
 }
 
 func (p Place) MarshalYAML() (any, error) {
@@ -113,9 +115,14 @@ type Server struct {
 	HomeHotkey      string                       `yaml:"home_hotkey,omitempty"`
 	PauseHotkey     string                       `yaml:"pause_hotkey,omitempty"`
 	GuardCorners    bool                         `yaml:"guard_corners,omitempty"`
+	DoubleTap       bool                         `yaml:"double_tap,omitempty"`
+	CrossWithCtrl   bool                         `yaml:"cross_with_ctrl,omitempty"`
+	LockTogether    bool                         `yaml:"lock_together,omitempty"`
+	KeyboardLayout  string                       `yaml:"keyboard_layout,omitempty"`
 	Advertise       *bool                        `yaml:"advertise,omitempty"`
 	Removed         []string                     `yaml:"removed,omitempty"`
 	Desk            map[string]Place             `yaml:"desk,omitempty"`
+	Machines        map[string]Machine           `yaml:"machines,omitempty"`
 	Screens         map[string]map[string]string `yaml:"screens,omitempty"`
 }
 
@@ -139,7 +146,6 @@ type Client struct {
 	Last      string   `yaml:"last,omitempty"`
 	Reconnect Duration `yaml:"reconnect,omitempty"`
 
-	Monitor  int               `yaml:"monitor,omitempty"`
 	SwapKeys map[string]string `yaml:"swap_keys,omitempty"`
 	Keyboard string            `yaml:"keyboard,omitempty"`
 }
@@ -180,7 +186,7 @@ func searchPaths() []string {
 	if edition.Packaged() {
 		return []string{DefaultConfigFile()}
 	}
-	paths := []string{"jaywalk.yaml", "jaywalk.yml"}
+	var paths []string
 	if dir := folder(false); dir != "" {
 		paths = append(paths, filepath.Join(dir, "jaywalk.yaml"))
 	}
@@ -233,12 +239,21 @@ func Expand(path string) string {
 	return filepath.Join(home, strings.TrimPrefix(path, "~"))
 }
 
+var ErrWeakSecret = fmt.Errorf("the shared secret needs at least %d characters", LeastSecret)
+
+func strong(secret []byte, from string) ([]byte, error) {
+	if secret = bytes.TrimSpace(secret); len(secret) < LeastSecret {
+		return nil, fmt.Errorf("%s: %w", from, ErrWeakSecret)
+	}
+	return secret, nil
+}
+
 func (c *Config) ResolveSecret() ([]byte, error) {
 	if v := os.Getenv("JAYWALK_SECRET"); v != "" {
-		return []byte(strings.TrimSpace(v)), nil
+		return strong([]byte(v), "JAYWALK_SECRET")
 	}
 	if c.Secret != "" {
-		return []byte(strings.TrimSpace(c.Secret)), nil
+		return strong([]byte(c.Secret), "secret")
 	}
 	path := c.secretPath()
 	b, err := os.ReadFile(path)
@@ -248,11 +263,10 @@ func (c *Config) ResolveSecret() ([]byte, error) {
 		}
 		return nil, err
 	}
-	b = bytes.TrimSpace(b)
-	if len(b) == 0 {
+	if b = bytes.TrimSpace(b); len(b) == 0 {
 		return nil, fmt.Errorf("%s is empty", Expand(path))
 	}
-	return b, nil
+	return strong(b, Expand(path))
 }
 
 func (c *Config) Save(path string) error {
@@ -283,6 +297,11 @@ func replace(path string, body []byte) error {
 	return os.Rename(f.Name(), path)
 }
 
+const (
+	LeastKey    = 32
+	LeastSecret = 16
+)
+
 func NewSecret() string {
 	key := make([]byte, 32)
 	rand.Read(key)
@@ -290,6 +309,9 @@ func NewSecret() string {
 }
 
 func (c *Config) SaveSecret(secret string) error {
+	if len(strings.TrimSpace(secret)) < LeastSecret {
+		return ErrWeakSecret
+	}
 	if err := replace(c.secretPath(), []byte(strings.TrimSpace(secret)+"\n")); err != nil {
 		return err
 	}
@@ -344,6 +366,7 @@ func (c *Config) Layout(server string) (*layout.Desk, error) {
 	drawn := layout.New()
 	for name, p := range c.Server.Desk {
 		drawn.Put(name, geom.Rect{X: p.X, Y: p.Y, W: p.W, H: p.H})
+		drawn.Part(name, p.Off && name != server)
 	}
 	for _, name := range d.Names() {
 		if r, _ := d.Place(name); !drawn.Has(name) {
@@ -358,7 +381,7 @@ func (c *Config) Draw(d *layout.Desk) {
 	c.Server.Screens = nil
 	c.Server.Desk = map[string]Place{}
 	for name, r := range d.Places() {
-		c.Server.Desk[name] = Place{X: r.X, Y: r.Y, W: r.W, H: r.H}
+		c.Server.Desk[name] = Place{X: r.X, Y: r.Y, W: r.W, H: r.H, Off: d.Apart(name)}
 	}
 }
 

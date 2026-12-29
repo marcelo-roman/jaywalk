@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,7 +34,12 @@ type State struct {
 	Advertise    bool
 	GuardCorners bool
 	EdgeDelay    time.Duration
+	DoubleTap    bool
+	WithCtrl     bool
+	LockTogether bool
+	Layout       string
 	Hotkeys      config.Hotkeys
+	Machines     map[string]config.Machine
 
 	SameCharacters bool
 }
@@ -54,6 +58,8 @@ func Load(path string) (*State, error) {
 		Clipboard: cfg.Share.SharesClipboard(), Files: cfg.Share.TakesFiles(), Folder: cfg.Share.Folder,
 		Advertise: cfg.Server.Advertises(), GuardCorners: cfg.Server.GuardCorners,
 		EdgeDelay: cfg.Server.EdgeDelay.Or(0), Hotkeys: cfg.Server.Hotkeys(),
+		DoubleTap: cfg.Server.DoubleTap, WithCtrl: cfg.Server.CrossWithCtrl, LockTogether: cfg.Server.LockTogether,
+		Layout: cfg.Server.KeyboardLayout, Machines: cfg.Server.Machines,
 		SameCharacters: cfg.Client.SameCharacters(),
 	}
 	if _, err = cfg.ResolveSecret(); !s.Server {
@@ -174,30 +180,36 @@ func TakeAnswer(path string) error {
 }
 
 func MachineOf(screen string, exists func(string) bool) string {
-	if i := strings.LastIndex(screen, "-"); i > 0 {
-		if n, err := strconv.Atoi(screen[i+1:]); err == nil && n > 1 && exists(screen[:i]) {
-			return screen[:i]
-		}
+	if machine, part := layout.WholeOf(screen); part && exists(machine) {
+		return machine
 	}
 	return screen
 }
 
 type Tile struct {
 	Name     string
+	Label    string
 	Place    geom.Rect
 	Active   bool
 	Online   bool
 	Paused   bool
 	Server   bool
+	Apart    bool
 	Monitors []geom.Rect
 }
 
 func OfText(text string) []Tile {
 	var out []Tile
+	labels := map[string]string{}
 	for line := range strings.Lines(text) {
 		var marks string
 		var r geom.Rect
 		line = strings.TrimSpace(line)
+		if named, ok := strings.CutPrefix(line, "n "); ok {
+			label, name, _ := strings.Cut(named, "\t")
+			labels[name] = label
+			continue
+		}
 		if n, err := fmt.Sscanf(line, "%s %d %d %d %d", &marks, &r.X, &r.Y, &r.W, &r.H); n != 5 || err != nil || r.Empty() {
 			continue
 		}
@@ -212,7 +224,22 @@ func OfText(text string) []Tile {
 			continue
 		}
 		has := func(mark string) bool { return strings.Contains(marks, mark) }
-		out = append(out, Tile{Name: parts[5], Place: r, Active: has("a"), Online: has("o"), Paused: has("p"), Server: has("s")})
+		out = append(out, Tile{Name: parts[5], Place: r, Active: has("a"), Online: has("o"), Paused: has("p"), Server: has("s"), Apart: has("x")})
+	}
+	for i, t := range out {
+		out[i].Label = Called(t.Name, labels, func(name string) bool { return slices.ContainsFunc(out, func(o Tile) bool { return o.Name == name }) })
 	}
 	return out
+}
+
+func Called(screen string, labels map[string]string, exists func(string) bool) string {
+	machine := MachineOf(screen, exists)
+	label := labels[machine]
+	if label == "" {
+		return screen
+	}
+	if part := strings.TrimPrefix(screen, machine+"-"); part != screen {
+		return label + " " + part
+	}
+	return label
 }

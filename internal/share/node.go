@@ -30,6 +30,8 @@ const (
 var (
 	ErrNoFiles  = errors.New("it does not take files")
 	ErrNotThere = errors.New("it is not connected")
+	ErrNoRoom   = errors.New("there is no room for it on the disk")
+	errNotAsked = errors.New("only the machine with the mouse and keyboard asks for copied files")
 )
 
 type Rules struct {
@@ -146,8 +148,7 @@ func (n *Node) Rest(on bool) {
 }
 
 func (n *Node) Join(machine string, conn *wire.Conn) {
-	var l *Link
-	l = NewLink(conn, func(h Header) (Sink, error) { return n.take(machine, h) })
+	l := NewLink(conn, func(h Header) (Sink, error) { return n.take(machine, h) })
 	n.mu.Lock()
 	n.links[machine] = l
 	delete(n.given, machine)
@@ -403,6 +404,9 @@ func (n *Node) take(from string, h Header) (Sink, error) {
 		}
 		return ignored{done: func() error { return n.arrived(from, h, nil) }}, nil
 	case fetch:
+		if n.opts.Server {
+			return nil, errNotAsked
+		}
 		n.mu.Lock()
 		paths := slices.Clone(n.copied)
 		n.mu.Unlock()
@@ -448,7 +452,11 @@ func (n *Node) receive(h Header, folder string) (Sink, error) {
 		}
 	}
 	t := n.begin(Transfer{From: h.From, To: n.opts.Name, Names: h.Names, Count: h.Count, Size: h.Size, Paste: h.Kind == paste, Incoming: true}, nil)
-	return unpack(folder, n.counting(t), func(paths []string, failure error) {
+	bounds := bounds{size: h.Size, checked: true}
+	if h.Kind == paste {
+		bounds.most = PasteLimit
+	}
+	return unpack(folder, bounds, n.counting(t), func(paths []string, failure error) {
 		if failure == nil && h.Kind == paste {
 			failure = n.opts.Board.Write(clipboard.Content{Files: paths})
 		}

@@ -24,6 +24,9 @@ func (w *window) newField(b *button, h hot) {
 	if h.ID == idAddressField && !w.view.state.Discovers() {
 		w.setText(b, w.view.state.Connect)
 	}
+	if h.Text != "" {
+		w.setText(b, h.Text)
+	}
 }
 
 func (w *window) renewFields() {

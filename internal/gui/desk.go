@@ -44,6 +44,12 @@ func (v *view) tiles() []setup.Tile {
 	if v.drag != nil {
 		places = v.drag.Desk
 	}
+	labels := map[string]string{}
+	for machine, m := range v.state.Machines {
+		if m.Label != "" {
+			labels[machine] = m.Label
+		}
+	}
 	var out []setup.Tile
 	for _, name := range places.Names() {
 		t := setup.Tile{Name: name}
@@ -51,6 +57,7 @@ func (v *view) tiles() []setup.Tile {
 			t = said[i]
 		}
 		t.Place, _ = places.Place(name)
+		t.Apart, t.Label = places.Apart(name), setup.Called(name, labels, places.Has)
 		if name == v.state.Name {
 			t.Server, t.Online = true, true
 		}
@@ -72,10 +79,21 @@ func (v *view) tile(name string) *setup.Tile {
 	return nil
 }
 
+func (v *view) labelOf(name string) string {
+	if t := v.tile(name); t != nil {
+		return t.Label
+	}
+	return name
+}
+
 func (v *view) mine(t setup.Tile) bool { return v.machineOf(t.Name) == v.state.Name }
 
 func (v *view) takesFiles(t setup.Tile) bool {
-	return t.Online && !t.Paused && !v.mine(t) && !v.status.Paused && v.status.Link == Linked
+	return t.Online && !t.Paused && !t.Apart && !v.mine(t) && !v.status.Paused && v.status.Link == Linked
+}
+
+func (v *view) visits(t setup.Tile) bool {
+	return v.state.Server && t.Online && !t.Active && !t.Paused && !t.Apart && !v.status.Paused && v.status.Link == Linked
 }
 
 func (v *view) toneOf(t setup.Tile) colour {
@@ -294,8 +312,12 @@ func (v *view) drawDesk(c *canvas) {
 		x1, y1 := v.onScreen(float64(r.X+r.W), float64(r.Y+r.H))
 		gap := float64(v.px(tileGap))
 		ghost := box{int(x0 + gap), int(y0 + gap), int(x1 - x0 - 2*gap), int(y1 - y0 - 2*gap)}
-		c.fill(ghost, float64(v.px(7)), v.theme.Accent.faded(0.14))
-		c.outline(ghost, float64(v.px(7)), v.px(2), v.theme.Accent.faded(0.7))
+		tone := v.theme.Accent
+		if d.Desk.Apart(d.Name) {
+			tone = v.theme.Quiet
+		}
+		c.fill(ghost, float64(v.px(7)), tone.faded(0.14))
+		c.outline(ghost, float64(v.px(7)), v.px(2), tone.faded(0.7))
 	}
 	var lifted *setup.Tile
 	for i, t := range v.desk.tiles {
@@ -313,7 +335,7 @@ func (v *view) drawDesk(c *canvas) {
 func (v *view) drawDoors(c *canvas) {
 	for i, a := range v.desk.tiles {
 		for _, b := range v.desk.tiles[i+1:] {
-			open := a.Online && b.Online && !a.Paused && !b.Paused && (v.drag == nil || v.drag.Name != a.Name && v.drag.Name != b.Name)
+			open := a.Online && b.Online && !a.Paused && !b.Paused && !a.Apart && !b.Apart && (v.drag == nil || v.drag.Name != a.Name && v.drag.Name != b.Name)
 			x0, x1 := max(a.Place.X, b.Place.X), min(a.Place.X+a.Place.W, b.Place.X+b.Place.W)
 			y0, y1 := max(a.Place.Y, b.Place.Y), min(a.Place.Y+a.Place.H, b.Place.Y+b.Place.H)
 			touch := x1 == x0 && y1 > y0 || y1 == y0 && x1 > x0
@@ -338,6 +360,8 @@ func (v *view) drawDoors(c *canvas) {
 func (v *view) tileState(t setup.Tile) string {
 	w := v.words
 	switch {
+	case t.Apart:
+		return w.ScreenOff
 	case t.Paused || v.status.Paused && v.mine(t):
 		return w.Paused
 	case t.Active && v.status.Link == Linked:
@@ -353,12 +377,18 @@ func (v *view) tileState(t setup.Tile) string {
 }
 
 func (v *view) tileName(t setup.Tile) string {
-	name := t.Name
+	name := t.Label
+	if t.Label != t.Name {
+		name += " (" + t.Name + ")"
+	}
 	if t.Name == v.state.Name {
 		name += ", " + v.words.ThisMachine
 	}
 	if state := v.tileState(t); state != "" && state != v.words.ThisMachine {
 		name += ", " + state
+	}
+	if t.Server {
+		name += ", " + v.words.HasInput
 	}
 	return name
 }
@@ -376,12 +406,13 @@ func (v *view) drawTile(c *canvas, t setup.Tile, b box) {
 	if len(monitorsOf(t)) == 1 {
 		c.shadow(b, radius, v.px(6+18*lift), 0.12+0.2*lift)
 	}
-	awake := v.motion.fade("awake "+t.Name, t.Online && !t.Paused && !(v.status.Paused && !v.mine(t)), calm)
+	awake := v.motion.fade("awake "+t.Name, t.Online && !t.Paused && !t.Apart && !(v.status.Paused && !v.mine(t)), calm)
+	dim := 1 - 0.45*v.motion.fade("apart "+t.Name, t.Apart, calm)
 	tone := mix(gray.darker(0.8), v.toneOf(t), awake)
 	parts, gap := monitorsOf(t), v.px(3)
 	for _, m := range parts {
 		at := within(t, b, m, gap)
-		v.drawMonitor(c, at, tone, 0.5+0.5*max(awake, 0.3))
+		v.drawMonitor(c, at, tone, (0.5+0.5*max(awake, 0.3))*dim)
 		c.fill(at, radius, colour(0xFFFFFFFF).faded(0.08*hover))
 	}
 
@@ -400,7 +431,7 @@ func (v *view) drawTile(c *canvas, t setup.Tile, b box) {
 		}
 	}
 	for i, m := range parts {
-		v.drawTileText(c, t, m, i == 0, within(t, b, m, gap), 0.6+0.4*awake)
+		v.drawTileText(c, t, m, i == 0, within(t, b, m, gap), (0.6+0.4*awake)*dim)
 	}
 	v.drawTileProgress(c, t, b)
 	v.drawFocus(c, h, radius)
@@ -447,7 +478,7 @@ func (v *view) drawTileText(c *canvas, t setup.Tile, m geom.Rect, main bool, b b
 	size := caption{resolution(m), small, v.px(16)}
 	all := []caption{size}
 	if main {
-		name := caption{t.Name, v.face(14, true), v.px(20)}
+		name := caption{t.Label, v.face(14, true), v.px(20)}
 		if inside.H < name.tall {
 			name.face = v.face(11, true)
 		}
@@ -463,6 +494,17 @@ func (v *view) drawTileText(c *canvas, t setup.Tile, m geom.Rect, main bool, b b
 		}
 		fits, tall = i+1, tall+l.tall
 	}
+	mark := v.px(markHeight) + v.px(3)
+	for marked := main && t.Server; marked && fits > 1 && (inside.H-tall)/2 < mark; {
+		fits--
+		tall -= all[fits].tall
+	}
+	if main && t.Server && (inside.H-tall)/2 >= mark {
+		v.drawMark(c, inside, glyphKeyboard, v.words.HasInput, share)
+	}
+	if main && t.Apart && !t.Server && (inside.H-tall)/2 >= mark {
+		v.drawMark(c, inside, glyphPower, "", share)
+	}
 	y := inside.Y + (inside.H-tall)/2
 	for i, l := range all[:fits] {
 		col := white
@@ -472,9 +514,24 @@ func (v *view) drawTileText(c *canvas, t setup.Tile, m geom.Rect, main bool, b b
 		c.write(v.letters, l.text, l.face, box{inside.X, y, inside.W, l.tall}, col, center)
 		y += l.tall
 	}
-	if main && t.Server && inside.H >= tall+v.px(34) {
-		c.write(v.letters, glyphKeyboard, v.icon(14), box{inside.X + v.px(2), inside.bottom() - v.px(18), v.px(18), v.px(16)}, white.faded(0.75), left)
+}
+
+const markHeight = 18
+
+func (v *view) drawMark(c *canvas, inside box, glyph, text string, share float64) {
+	f, h := v.face(11, true), v.px(markHeight)
+	wide, _ := v.letters.size(text, f)
+	pill := box{inside.X, inside.Y, wide + v.px(30), h}
+	if text == "" || pill.W > inside.W {
+		pill.W, text = v.px(24), ""
 	}
+	if pill.W > inside.W {
+		return
+	}
+	ink := colour(0xFF1B1F24)
+	c.fill(pill, float64(h)/2, colour(0xFFFFFFFF).faded(0.94*share))
+	c.write(v.letters, glyph, v.icon(11), box{pill.X + v.px(6), pill.Y, v.px(14), h}, ink, center)
+	c.write(v.letters, text, f, box{pill.X + v.px(23), pill.Y, pill.W - v.px(28), h}, ink, left)
 }
 
 func (v *view) moving() (share.Transfer, bool) {
@@ -511,10 +568,14 @@ func (v *view) drawTileProgress(c *canvas, t setup.Tile, b box) {
 func (v *view) drawBar(c *canvas, b box) {
 	v.drawCard(c, b, v.theme.CardStroke)
 	w := v.words
+	if d := v.drag; d != nil && d.Desk.Apart(d.Name) {
+		v.drawBarText(c, b, glyphPower, gray, fmt.Sprintf(w.SwitchedOffHint, v.labelOf(d.Name)), "", nil)
+		return
+	}
 	if v.held {
 		text := w.PickHint
 		if t := v.tile(v.over); t != nil && v.takesFiles(*t) {
-			text = fmt.Sprintf(w.DropHere, v.machineOf(t.Name))
+			text = fmt.Sprintf(w.DropHere, v.labelOf(v.machineOf(t.Name)))
 		}
 		v.drawBarText(c, b, glyphSend, blue, text, "", nil)
 		return
@@ -597,23 +658,29 @@ func (v *view) drawDetails(c *canvas, b box, t setup.Tile) {
 		}
 		facts = append(facts, fmt.Sprintf(w.VersionOf, v.facts.Version))
 	}
+	if t.Server {
+		facts = append([]string{w.HasInput}, facts...)
+	}
 	facts = append([]string{v.tileState(t)}, facts...)
 
 	var buttons []push
 	if v.takesFiles(t) {
-		buttons = append(buttons, push{ID: idSend, Name: w.SendFiles + ": " + machine, Glyph: glyphSend, Label: w.SendFiles})
+		buttons = append(buttons, push{ID: idSend, Name: w.SendFiles + ": " + v.labelOf(machine), Glyph: glyphSend, Label: w.SendFiles})
 	}
-	if v.state.Server && t.Online && !t.Active && !t.Paused && !v.status.Paused && v.status.Link == Linked {
+	if v.visits(t) {
 		label := w.TakeMouse
 		if t.Name == v.state.Name {
 			label = w.BringMouse
 		}
-		buttons = append(buttons, push{ID: idVisit, Name: label + ": " + t.Name, Glyph: glyphMouse, Label: label})
+		buttons = append(buttons, push{ID: idVisit, Name: label + ": " + t.Label, Glyph: glyphMouse, Label: label})
+	}
+	if v.state.Server && t.Apart {
+		buttons = append(buttons, push{ID: idSwitch, Name: w.SwitchOn + ": " + t.Label, Glyph: glyphPower, Label: w.SwitchOn})
 	}
 	if v.state.Server && !v.mine(t) {
-		buttons = append(buttons, push{ID: idRemove, Name: fmt.Sprintf(w.RemoveName, machine), Glyph: glyphDelete, Label: w.Remove})
+		buttons = append(buttons, push{ID: idRemove, Name: fmt.Sprintf(w.RemoveName, v.labelOf(machine)), Glyph: glyphDelete, Label: w.Remove})
 	}
-	v.drawBarText(c, b, glyphScreen, v.toneOf(t), t.Name, strings.Join(facts, "  ·  "), buttons)
+	v.drawBarText(c, b, glyphScreen, v.toneOf(t), t.Label, strings.Join(facts, "  ·  "), buttons)
 }
 
 func (v *view) namesOf(t share.Transfer) string {
@@ -674,8 +741,26 @@ func (v *view) pull(x, y int) {
 	at, up := v.onDesk(x, y)
 	d.Want.X, d.Want.Y = int32(math.Round(at-d.OffX)), int32(math.Round(up-d.OffY))
 	next := v.state.Desk.Clone()
-	next.Move(d.Name, d.Want, v.state.Name)
+	next.Drag(d.Name, d.Want, v.state.Name)
 	d.Desk = next
+}
+
+func (v *view) switchOff(name string, off bool) bool {
+	t := v.tile(name)
+	if t == nil || !v.state.Server || v.mine(*t) || !v.state.Desk.Has(name) {
+		return false
+	}
+	next := v.state.Desk.Clone()
+	if off {
+		next.Aside(name, v.state.Name)
+	} else {
+		next.Move(name, t.Place, v.state.Name)
+	}
+	if next.Same(v.state.Desk) {
+		return false
+	}
+	v.state.Desk = next
+	return true
 }
 
 func (v *view) drop() bool {

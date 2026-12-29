@@ -37,6 +37,7 @@ type hot struct {
 	Shown  box
 	Rolls  bool
 	Secret bool
+	Text   string
 }
 
 const (
@@ -82,6 +83,24 @@ const (
 	idReport       = "report"
 	idLicense      = "license"
 	idThumb        = "thumb"
+	idDoubleTap    = "double tap"
+	idWithCtrl     = "with ctrl"
+	idLockTogether = "lock together"
+	idLayout       = "layout"
+	idSwitch       = "switch"
+	idNameField    = "name field"
+	idReachField   = "reach field"
+	idSaveProps    = "save properties"
+	idCloseProps   = "close properties"
+	idReverse      = "reverse wheel"
+	idTab          = "tab"
+	idPointer      = "pointer speed"
+	idWheel        = "wheel speed"
+	idTyping       = "typing"
+	idSwap         = "swap"
+	idJump         = "jump"
+	idLeadYes      = "lead yes"
+	idLeadNo       = "lead no"
 )
 
 type facts struct {
@@ -91,7 +110,10 @@ type facts struct {
 	Host      string
 	Version   string
 	Downloads string
+	Keyboards []keyboard
 }
+
+type keyboard struct{ ID, Name string }
 
 type view struct {
 	words   *i18n.Words
@@ -118,6 +140,7 @@ type view struct {
 
 	adding   bool
 	removing string
+	editing  *properties
 	listAt   int
 	tall     int
 
@@ -551,6 +574,11 @@ func (v *view) drawChoice(c *canvas, id, name string, options []string, chosen i
 	}
 }
 
+func (v *view) drawFilled(c *canvas, id, name, text string, b box) {
+	v.drawField(c, id, name, false, b)
+	v.hots[len(v.hots)-1].Text = text
+}
+
 func (v *view) drawField(c *canvas, id, name string, secret bool, b box) {
 	radius := float64(v.px(4))
 	on := v.motion.fade("field "+id, v.focus == id, quick)
@@ -608,8 +636,6 @@ func (v *view) drawNote(c *canvas, b box) {
 		c.write(v.letters, s, text, box{at.X + v.px(44), at.Y + v.px(11) + i*line, longest, line}, v.theme.Text.faded(share), left)
 	}
 }
-
-func (v *view) say(text string, bad bool) { v.note, v.noteBad = text, bad }
 
 func (v *view) hotAt(x, y int) *hot {
 	for i := len(v.hots) - 1; i >= 0; i-- {

@@ -28,7 +28,14 @@ type item struct {
 const (
 	mostItems       = 100_000
 	largestManifest = 32 << 20
+	spare           = 256 << 20
 )
+
+type bounds struct {
+	size    int64
+	most    int64
+	checked bool
+}
 
 var ErrTooBig = errors.New("too big for the clipboard")
 
@@ -143,13 +150,14 @@ type unpacker struct {
 	items []item
 	ready bool
 
-	file  *os.File
-	left  int64
-	moved func(int64)
-	done  func(paths []string, failure error)
+	file   *os.File
+	left   int64
+	bounds bounds
+	moved  func(int64)
+	done   func(paths []string, failure error)
 }
 
-func unpack(folder string, moved func(int64), done func([]string, error)) (*unpacker, error) {
+func unpack(folder string, within bounds, moved func(int64), done func([]string, error)) (*unpacker, error) {
 	if err := os.MkdirAll(folder, 0o700); err != nil {
 		return nil, err
 	}
@@ -163,7 +171,7 @@ func unpack(folder string, moved func(int64), done func([]string, error)) (*unpa
 		os.Remove(staging)
 		return nil, err
 	}
-	return &unpacker{folder: folder, staging: staging, root: root, moved: moved, done: done}, nil
+	return &unpacker{folder: folder, staging: staging, root: root, bounds: within, moved: moved, done: done}, nil
 }
 
 var errManifest = errors.New("the list of files makes no sense")
@@ -188,10 +196,8 @@ func (u *unpacker) Write(b []byte) (int, error) {
 		if err := json.Unmarshal(u.head[4:4+want], &u.items); err != nil {
 			return 0, errManifest
 		}
-		for _, it := range u.items {
-			if !safe(it.Path) || it.Size < 0 || it.Dir && it.Size != 0 {
-				return 0, fmt.Errorf("%w: %q", errManifest, it.Path)
-			}
+		if err := u.fits(); err != nil {
+			return 0, err
 		}
 		b, u.head, u.ready = u.head[4+want:], nil, true
 		if err := u.next(); err != nil {
@@ -214,6 +220,30 @@ func (u *unpacker) Write(b []byte) (int, error) {
 		}
 	}
 	return size, nil
+}
+
+func (u *unpacker) fits() error {
+	if len(u.items) > mostItems {
+		return fmt.Errorf("%w: more than %d files", errManifest, mostItems)
+	}
+	total := int64(0)
+	for _, it := range u.items {
+		if !safe(it.Path) || it.Size < 0 || it.Dir && it.Size != 0 {
+			return fmt.Errorf("%w: %q", errManifest, it.Path)
+		}
+		if total += it.Size; total < 0 {
+			return errManifest
+		}
+	}
+	switch free, known := room(u.staging); {
+	case u.bounds.checked && total != u.bounds.size:
+		return fmt.Errorf("%w: %d bytes were announced and %d are listed", errManifest, u.bounds.size, total)
+	case u.bounds.most > 0 && total > u.bounds.most:
+		return ErrTooBig
+	case known && total > free-spare:
+		return ErrNoRoom
+	}
+	return nil
 }
 
 func safe(name string) bool {

@@ -65,6 +65,7 @@ type Options struct {
 	Keep   func(server, key, address string) error
 	Asked  func()
 	Joined func()
+	Free   func() bool
 
 	Log *slog.Logger
 }
@@ -72,6 +73,7 @@ type Options struct {
 const (
 	patience   = 2 * time.Minute
 	mostLinks  = 32
+	mostOfOne  = 2
 	mostVisits = 8
 	visitEvery = 5 * time.Second
 	visitLater = 15 * time.Second
@@ -83,11 +85,12 @@ const (
 )
 
 var (
-	errCheat   = errors.New("the other machine changed its mind about the code")
-	errRefused = errors.New("refused")
-	errBusy    = errors.New("too many machines are waiting")
-	errSelf    = errors.New("that is this machine")
-	ErrTaken   = errors.New("another machine with this name is connected")
+	errCheat    = errors.New("the other machine changed its mind about the code")
+	errRefused  = errors.New("refused")
+	errDeclined = errors.New("refused here")
+	errBusy     = errors.New("too many machines are waiting")
+	errSelf     = errors.New("that is this machine")
+	ErrTaken    = errors.New("another machine with this name is connected")
 )
 
 type Room struct {
@@ -181,7 +184,7 @@ func (r *Room) open(ctx context.Context, conn *wire.Conn, address string) (*link
 	here, err := next[wire.Here](ctx, l, answerFor, nil)
 	switch {
 	case err != nil:
-	case !UsableName(here.Name):
+	case !wire.UsableName(here.Name):
 		err = errName
 	case here.Name == r.opts.Name:
 		err = errSelf
@@ -200,6 +203,18 @@ func (r *Room) enter(l *link) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.links) >= mostLinks {
+		return errBusy
+	}
+	fromThere := 0
+	for _, o := range r.links {
+		switch {
+		case o.peer.Address == l.peer.Address:
+			fromThere++
+		case o.peer.Name == l.peer.Name:
+			return ErrTaken
+		}
+	}
+	if fromThere >= mostOfOne {
 		return errBusy
 	}
 	r.links = append(r.links, l)
@@ -344,6 +359,8 @@ func (r *Room) end(l *link, err error, done Phase) {
 		r.finish(done, nil)
 	case errors.Is(err, errRefused):
 		r.finish(Refused, nil)
+	case errors.Is(err, errDeclined):
+		r.finish(Idle, nil)
 	case errors.Is(err, context.Canceled):
 		l.conn.Write(wire.Bye{})
 		r.finish(Idle, nil)
@@ -356,11 +373,15 @@ func (r *Room) end(l *link, err error, done Phase) {
 }
 
 func (r *Room) host(ctx context.Context, l *link) error {
+	l.forget()
 	mine := random()
 	l.conn.Write(wire.Invite{Commit: commitTo(mine)})
 	theirs, err := next[wire.Nonce](ctx, l, answerFor, r.answers)
 	if err != nil {
 		return err
+	}
+	if len(theirs.Value) != nonceSize {
+		return errCheat
 	}
 	l.conn.Write(wire.Nonce{Value: mine})
 	code := codeOf(l.conn.Transcript(), mine, theirs.Value)
@@ -416,6 +437,9 @@ func (r *Room) mayAsk(l *link) bool {
 	if r.state.Phase.Going() || now.Sub(r.askedAt) < askApart || now.Before(r.sulking[l.peer.Address]) {
 		return false
 	}
+	if r.opts.Free != nil && !r.opts.Free() {
+		return false
+	}
 	r.askedAt = now
 	return true
 }
@@ -428,7 +452,7 @@ func (r *Room) beAsked(ctx context.Context, l *link, invite wire.Invite) {
 	mine := random()
 	l.conn.Write(wire.Nonce{Value: mine})
 	theirs, err := next[wire.Nonce](ctx, l, answerFor, nil)
-	if err == nil && subtle.ConstantTimeCompare(commitTo(theirs.Value), invite.Commit) != 1 {
+	if err == nil && (len(theirs.Value) != nonceSize || subtle.ConstantTimeCompare(commitTo(theirs.Value), invite.Commit) != 1) {
 		err = errCheat
 	}
 	if err != nil {
@@ -461,7 +485,7 @@ func (r *Room) guest(ctx context.Context, l *link, code string) error {
 		r.mu.Lock()
 		r.sulking[l.peer.Address] = time.Now().Add(sulkFor)
 		r.mu.Unlock()
-		return context.Canceled
+		return errDeclined
 	}
 	r.step(Trusting, code)
 	grant, err := next[wire.Grant](ctx, l, patience, r.answers)
@@ -492,8 +516,10 @@ func commitTo(nonce []byte) []byte {
 	return sum[:]
 }
 
-func codeOf(transcript, host, guest []byte) string {
-	whole := sha256.Sum256(slices.Concat(transcript, commitTo(host), commitTo(guest)))
+func codeOf(transcript, host, guest []byte) string { return digits(transcript, host, guest) }
+
+func digits(parts ...[]byte) string {
+	whole := sha256.Sum256(slices.Concat(parts...))
 	b, err := hkdf.Expand(sha256.New, whole[:], "jaywalk pairing code", 8)
 	if err != nil {
 		panic(err)

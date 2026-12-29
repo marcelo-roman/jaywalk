@@ -80,6 +80,7 @@ type window struct {
 	lookedAt  time.Time
 	askedAt   time.Time
 	told      map[int]bool
+	wants     string
 
 	dirty bool
 	modal bool
@@ -288,6 +289,8 @@ func (w *window) handle(message uint32, wParam, lParam uintptr) (uintptr, bool) 
 		}
 	case wmCtlColorEdit:
 		return w.colorField(wParam), true
+	case wmContextMenu:
+		w.context(wParam, int32(loWord(lParam)), int32(hiWord(lParam)))
 	case wmSettingChange, wmSysColorChange, wmThemeChanged:
 		w.view.theme = currentTheme()
 		w.view.motion.still = !animates()
@@ -435,6 +438,11 @@ func (w *window) placeButtons() {
 			after = hwnd
 		}
 	}
+	if b := w.buttons[w.wants]; b != nil {
+		w.wants = ""
+		procSetFocus.Call(b.hwnd)
+		procSendMessage.Call(b.hwnd, emSetSel, 0, ^uintptr(0))
+	}
 }
 
 func (w *window) newButton(h hot) *button {
@@ -544,6 +552,10 @@ func (w *window) key(screen string, code uintptr) bool {
 		w.activate(idRemove)
 		return true
 	}
+	if code == vkF2 {
+		w.properties(screen, true)
+		return true
+	}
 	return false
 }
 
@@ -563,8 +575,14 @@ func (w *window) mouse(from uintptr, message uint32, x, y int) {
 		}
 		h := v.hotAt(x, y)
 		if h == nil {
-			v.chosen = ""
+			if !v.busy() {
+				v.chosen = ""
+			}
 			procSetFocus.Call(w.hwnd)
+			return
+		}
+		if screen, ok := strings.CutPrefix(h.ID, idScreen); ok && message == wmLButtonDouble && v.state.Server {
+			w.properties(screen, false)
 			return
 		}
 		v.pressed, v.hover = h.ID, h.ID
@@ -649,15 +667,20 @@ func (w *window) command(id, code int) {
 			w.activate(idConnect)
 		case idSecretField:
 			w.activate(idSaveSecret)
+		case idNameField, idReachField:
+			w.activate(idSaveProps)
 		default:
 			w.activate(w.view.focus)
 		}
 		return
 	case id == idCancel && w.view.busy():
-		if w.view.status.Pairing.Phase != pair.Idle {
+		switch {
+		case w.view.status.Pairing.Phase != pair.Idle:
 			w.app.Dismiss()
-		} else {
-			w.view.adding, w.view.removing = false, ""
+		case w.view.leads():
+			w.answerLead(false)
+		default:
+			w.view.adding, w.view.removing, w.view.editing = false, "", nil
 		}
 		w.dirty = true
 		return
@@ -685,7 +708,7 @@ func (w *window) command(id, code int) {
 }
 
 func (w *window) tell(text string, bad bool) {
-	w.view.say(text, bad)
+	w.view.note, w.view.noteBad = text, bad
 	w.noteEnds, w.dirty = time.Now().Add(noteFor), true
 }
 
@@ -701,11 +724,12 @@ func (w *window) watch() {
 	v := w.view
 	w.ticks++
 	if now := w.app.Status(); !reflect.DeepEqual(now, v.status) {
-		before := v.status.Pairing.Phase
+		before, led := v.status.Pairing.Phase, v.status.Leading.Phase
 		v.status = now
 		w.dirty = true
 		w.tellTransfers()
 		w.tellPairing(before)
+		w.tellLeading(led)
 	}
 	if v.note != "" && time.Now().After(w.noteEnds) {
 		v.note, w.dirty = "", true

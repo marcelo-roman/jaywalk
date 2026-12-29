@@ -4,22 +4,18 @@ import (
 	"context"
 	"errors"
 	"net"
-	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 const (
-	pingEvery   = 5 * time.Second
-	silentFor   = 15 * time.Second
-	answerFor   = 10 * time.Second
-	dialFor     = 3 * time.Second
-	dialApart   = 200 * time.Millisecond
-	longestName = 60
+	pingEvery = 5 * time.Second
+	silentFor = 15 * time.Second
+	answerFor = 10 * time.Second
+	dialFor   = 3 * time.Second
+	dialApart = 200 * time.Millisecond
 )
 
 var (
@@ -56,7 +52,7 @@ func (l *link) listen() {
 		}
 		switch v := m.(type) {
 		case wire.Ping:
-			l.conn.Write(wire.Pong{Stamp: v.Stamp})
+			l.conn.Write(wire.Pong(v))
 			continue
 		case wire.Pong:
 			continue
@@ -77,6 +73,16 @@ func (l *link) ping() {
 		case <-t.C:
 			l.conn.Write(wire.Ping{})
 		case <-l.gone:
+			return
+		}
+	}
+}
+
+func (l *link) forget() {
+	for {
+		select {
+		case <-l.in:
+		default:
 			return
 		}
 	}
@@ -125,11 +131,6 @@ func hostOf(conn *wire.Conn) string {
 		return conn.RemoteAddr().String()
 	}
 	return host
-}
-
-func UsableName(name string) bool {
-	return name != "" && len(name) <= longestName && utf8.ValidString(name) && strings.TrimSpace(name) == name &&
-		!strings.ContainsFunc(name, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
 func knock(ctx context.Context, addrs []string) (*wire.Conn, string, error) {

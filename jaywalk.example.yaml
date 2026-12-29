@@ -57,6 +57,22 @@ server:
   # start menu are.
   guard_corners: false
 
+  # The pointer only crosses on the second touch of the edge, or while Ctrl is held.
+  double_tap: false
+  cross_with_ctrl: false
+
+  # Locking this machine locks the others too.
+  lock_together: false
+
+  # What is particular to a machine. The window writes this, in the properties of
+  # each screen.
+  # machines:
+  #   studio:
+  #     label: Living room
+  #     hotkey: ctrl+alt+2
+  #     pointer_speed: 1.5
+  #     swap: ctrl-win
+
   # Who sits on which side. Each neighbourhood is stated once: the way back is
   # filled in for you. The window writes "desk" in its place, with the exact
   # position of each screen.

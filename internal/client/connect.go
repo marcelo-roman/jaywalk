@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"strings"
 	"time"
@@ -28,10 +29,14 @@ func (c *Client) Run(ctx context.Context) error {
 		"server", c.where(),
 		"desktop", fmt.Sprintf("%dx%d", c.in.Bounds().W, c.in.Bounds().H))
 
+	said := ""
 	for {
 		err := c.session(ctx)
 		if ctx.Err() != nil {
 			return nil
+		}
+		if c.guessing && (errors.Is(err, errSecret) || errors.Is(err, errRemoved)) {
+			err = finder.ErrNobody
 		}
 		c.state.Store(status{phase: Searching, problem: problemOf(err)})
 		wait := c.opts.Reconnect
@@ -41,7 +46,11 @@ func (c *Client) Run(ctx context.Context) error {
 				c.opts.Removed()
 			}
 		}
-		c.log.Info("reconnecting", "in", wait, "err", err)
+		level := slog.LevelDebug
+		if text := fmt.Sprint(err); text != said {
+			level, said = slog.LevelInfo, text
+		}
+		c.log.Log(ctx, level, "reconnecting", "in", wait, "err", err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -53,12 +62,15 @@ func (c *Client) Run(ctx context.Context) error {
 var (
 	errSecret  = errors.New("the server hung up before saying hello, the secrets are probably different")
 	errRemoved = errors.New("the server removed this machine")
+	errName    = errors.New("the server has a machine with a name too close to the name of this one")
 )
 
 func problemOf(err error) Problem {
 	switch {
 	case errors.Is(err, errRemoved):
 		return Removed
+	case errors.Is(err, errName):
+		return NameClash
 	case errors.Is(err, errSecret):
 		return WrongSecret
 	case errors.Is(err, wire.ErrVersion):
@@ -208,14 +220,50 @@ func (c *Client) receive(ctx context.Context, conn *wire.Conn, addr string) erro
 		switch v := m.(type) {
 		case wire.Removed:
 			return errRemoved
+		case wire.Refused:
+			if !welcome {
+				return fmt.Errorf("%w: %s", errName, v.With)
+			}
 		case wire.Welcome:
 			welcome = true
+			c.server, c.misses = v.Server, 0
 			go c.shareFiles(ctx, addr, v.Ticket)
+			if c.opts.Paired && c.opts.Moved != nil && !strings.EqualFold(v.Server, c.opts.Server) {
+				c.opts.Moved(v.Server, addr)
+			}
+		case wire.Moved:
+			c.log.Info("another machine has the mouse and keyboard now", "server", v.Server, "at", v.Address)
+			if c.opts.Moved != nil {
+				c.opts.Moved(v.Server, v.Address)
+			}
+		case wire.Consent:
+			if !v.Yes && c.opts.Refused != nil {
+				c.opts.Refused()
+			}
+		case wire.Lock:
+			if c.opts.Lock != nil {
+				c.opts.Lock()
+			}
+		case wire.Lead:
+			conn.Write(c.lead(v.Plan))
 		}
 		if c.apply(conn, m) {
 			return nil
 		}
 	}
+}
+
+func (c *Client) lead(plan []byte) wire.Ready {
+	if c.opts.Lead == nil {
+		return wire.Ready{Error: "this machine cannot be the server"}
+	}
+	port, err := c.opts.Lead(c.server, plan)
+	if err != nil {
+		c.log.Error("cannot take over the mouse and keyboard", "err", err)
+		return wire.Ready{Error: err.Error()}
+	}
+	c.log.Info("this machine has the mouse and keyboard now", "was", c.server)
+	return wire.Ready{Port: port}
 }
 
 func gather(conn *wire.Conn, move wire.MouseRel) (all, ahead wire.Message, err error) {
@@ -249,20 +297,46 @@ func (c *Client) where() string {
 }
 
 func (c *Client) addresses(ctx context.Context) ([]string, error) {
+	c.guessing = false
 	if !c.discovers() {
 		if addrs := finder.Written(c.opts.Connect); len(addrs) > 0 {
 			return addrs, nil
 		}
 	}
-	f, err := finder.One(finder.Find(ctx, 2*time.Second, c.log), c.opts.Server)
-	if err != nil && c.opts.Last != "" {
-		return []string{c.opts.Last}, nil
+	all := finder.Find(ctx, 2*time.Second, c.log)
+	f, err := finder.One(all, c.opts.Server)
+	if err == nil {
+		c.log.Info("found a server", "screen", f.Name, "at", f.Addrs, "dns", f.ByDNS)
+		return f.Addrs, nil
 	}
-	if err != nil {
+	try, ok := c.guess(all)
+	if !ok {
 		return nil, err
 	}
-	c.log.Info("found a server", "screen", f.Name, "at", f.Addrs, "dns", f.ByDNS)
-	return f.Addrs, nil
+	c.guessing = try.stranger
+	return try.addrs, nil
+}
+
+type attempt struct {
+	addrs    []string
+	stranger bool
+}
+
+func (c *Client) guess(all []finder.Found) (attempt, bool) {
+	var tries []attempt
+	if c.opts.Last != "" {
+		tries = append(tries, attempt{addrs: []string{c.opts.Last}})
+	}
+	if c.opts.Paired {
+		for _, f := range all {
+			tries = append(tries, attempt{addrs: f.Addrs, stranger: true})
+		}
+	}
+	if len(tries) == 0 {
+		return attempt{}, false
+	}
+	c.misses++
+	return tries[(c.misses-1)%len(tries)], true
 }
 
 func (c *Client) hello(b geom.Rect) wire.Hello {

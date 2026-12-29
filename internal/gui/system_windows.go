@@ -11,6 +11,7 @@ import (
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/edition"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -27,6 +28,9 @@ func readFacts() facts {
 		f.Host = strings.ToLower(host)
 	}
 	f.Downloads, _ = windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+	for _, id := range platform.Keyboards() {
+		f.Keyboards = append(f.Keyboards, keyboard{ID: id, Name: platform.KeyboardName(id)})
+	}
 	return f
 }
 
@@ -59,7 +63,7 @@ func StartsWithSystem() bool {
 	return err == nil
 }
 
-var errRefused = errors.New("Windows keeps it off")
+var errRefused = errors.New("it is kept off by Windows")
 
 func startWithWindows(on bool) error {
 	if edition.Packaged() {
@@ -187,3 +191,5 @@ func contrastTheme() (theme, bool) {
 		Slot: text.faded(0.08), SwitchStroke: text, Accent: accent, OnAccent: onAccent, Float: window, Field: window, Dot: text.faded(0.2),
 	}, true
 }
+
+func opaque(rgb uint32) colour { return colour(0xFF000000 | rgb) }

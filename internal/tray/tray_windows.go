@@ -8,11 +8,13 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unsafe"
 
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
+	"github.com/marcelo-roman/jaywalk/internal/menu"
 	"golang.org/x/sys/windows"
 )
 
@@ -33,26 +35,25 @@ var (
 	procLoadIcon              = user32.NewProc("LoadIconW")
 	procLoadImage             = user32.NewProc("LoadImageW")
 	procGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
-	procCreatePopupMenu       = user32.NewProc("CreatePopupMenu")
-	procAppendMenu            = user32.NewProc("AppendMenuW")
-	procTrackPopupMenu        = user32.NewProc("TrackPopupMenu")
-	procDestroyMenu           = user32.NewProc("DestroyMenu")
-	procSetForegroundWindow   = user32.NewProc("SetForegroundWindow")
 	procGetCursorPos          = user32.NewProc("GetCursorPos")
 	procShellNotifyIcon       = shell32.NewProc("Shell_NotifyIconW")
 	procRegisterWindowMessage = user32.NewProc("RegisterWindowMessageW")
 	procFindWindow            = user32.NewProc("FindWindowW")
 	procGetModuleHandle       = kernel32.NewProc("GetModuleHandleW")
+	procWatchSession          = windows.NewLazySystemDLL("wtsapi32.dll").NewProc("WTSRegisterSessionNotification")
+	procForgetSession         = windows.NewLazySystemDLL("wtsapi32.dll").NewProc("WTSUnRegisterSessionNotification")
 )
 
 const (
 	wmDestroy   = 0x0002
-	wmCommand   = 0x0111
 	wmRButtonUp = 0x0205
 	wmLButtonUp = 0x0202
+	wmSession   = 0x02B1
 	wmTrayIcon  = 0x8004
 	wmAppClose  = 0x8005
 	wmShow      = 0x8006
+
+	sessionLocked = 0x7
 
 	nimAdd    = 0x0
 	nimModify = 0x1
@@ -72,13 +73,6 @@ const (
 	idiApplication = 32512
 	imageIcon      = 1
 	smCxSmIcon     = 49
-	mfString       = 0x0000
-	tpmRightButton = 0x0002
-
-	mfSeparator = 0x0800
-
-	idFirstItem = 1
-	idQuit      = 100
 )
 
 type point struct{ X, Y int32 }
@@ -128,7 +122,9 @@ type notifyIconData struct {
 
 var current struct {
 	hwnd  windows.Handle
-	items []Item
+	first func()
+	lock  atomic.Pointer[func()]
+	items func() []menu.Item
 
 	mu   sync.Mutex
 	icon notifyIconData
@@ -147,6 +143,8 @@ func notify(message uintptr, icon notifyIconData) error {
 	}
 	return nil
 }
+
+func onLock(locked func()) { current.lock.Store(&locked) }
 
 func retitle(text string) {
 	current.mu.Lock()
@@ -191,11 +189,11 @@ func hide() {
 	notify(nimDelete, current.icon)
 }
 
-func run(ctx context.Context, tip string, items []Item) error {
+func run(ctx context.Context, tip string, open func(), items func() []menu.Item) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	current.items = items
+	current.first, current.items = open, items
 
 	inst, _, _ := procGetModuleHandle.Call(0)
 	class := windows.StringToUTF16Ptr("jaywalkTray")
@@ -218,6 +216,9 @@ func run(ctx context.Context, tip string, items []Item) error {
 	}
 	current.hwnd = windows.Handle(hwnd)
 	defer procDestroyWindow.Call(hwnd)
+	if watched, _, _ := procWatchSession.Call(hwnd, 0); watched != 0 {
+		defer procForgetSession.Call(hwnd)
+	}
 
 	icon := notifyIconData{
 		cbSize:           uint32(unsafe.Sizeof(notifyIconData{})),
@@ -266,13 +267,18 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 			current.mu.Unlock()
 		}
 		return 0
+	case wmSession:
+		if locked := current.lock.Load(); wParam == sessionLocked && locked != nil {
+			go (*locked)()
+		}
+		return 0
 	case wmTrayIcon:
 		switch lParam {
 		case wmRButtonUp:
 			showMenu(hwnd)
 		case wmLButtonUp:
-			if len(current.items) > 0 {
-				go current.items[0].Do()
+			if current.first != nil {
+				go current.first()
 			}
 		case ninBalloonClick:
 			current.mu.Lock()
@@ -283,20 +289,9 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 			}
 		}
 		return 0
-	case wmCommand:
-		id := int(wParam & 0xFFFF)
-		if id == idQuit {
-			procPostQuitMessage.Call(0)
-			return 0
-		}
-		if i := id - idFirstItem; i >= 0 && i < len(current.items) {
-			go current.items[i].Do()
-		}
-		return 0
 	case wmShow:
-
-		if len(current.items) > 0 {
-			go current.items[0].Do()
+		if current.first != nil {
+			go current.first()
 		}
 		return 0
 	case wmAppClose, wmDestroy:
@@ -317,27 +312,16 @@ func smallIcon(inst uintptr) uintptr {
 }
 
 func showMenu(hwnd windows.Handle) {
-	menu, _, _ := procCreatePopupMenu.Call()
-	if menu == 0 {
-		return
+	var items []menu.Item
+	if current.items != nil {
+		items = current.items()
 	}
-	defer procDestroyMenu.Call(menu)
-	for i, item := range current.items {
-		if label := item.Label(); label != "" {
-			procAppendMenu.Call(menu, mfString, uintptr(idFirstItem+i),
-				uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(label))))
-		}
-	}
-	if len(current.items) > 0 {
-		procAppendMenu.Call(menu, mfSeparator, 0, 0)
-	}
-	procAppendMenu.Call(menu, mfString, idQuit,
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(i18n.Current().Quit))))
-
+	items = append(items, menu.Line, menu.Item{Label: i18n.Current().Quit, Do: func() { procPostMessage.Call(uintptr(hwnd), wmAppClose, 0, 0) }})
 	var p point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
-	procSetForegroundWindow.Call(uintptr(hwnd))
-	procTrackPopupMenu.Call(menu, tpmRightButton, uintptr(p.X), uintptr(p.Y), 0, uintptr(hwnd), 0)
+	if do := menu.Show(uintptr(hwnd), p.X, p.Y, items); do != nil {
+		go do()
+	}
 }
 
 func Running() bool { return theOther() != 0 }

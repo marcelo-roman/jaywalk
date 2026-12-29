@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/pair"
 	"github.com/marcelo-roman/jaywalk/internal/setup"
 	"github.com/marcelo-roman/jaywalk/internal/share"
+	"github.com/marcelo-roman/jaywalk/internal/stats"
 	"github.com/marcelo-roman/jaywalk/internal/update"
 )
 
@@ -117,7 +119,23 @@ func views(lang string, scale float64) map[string]*view {
 	asking.status.CanCount, counting.status.CanCount, counting.state.Counts = true, true, &yes
 	store := serverView(lang, scale)
 	store.facts.Packaged = true
+	named := serverView(lang, scale)
+	named.state.Machines = map[string]config.Machine{"notebook": {Label: "Notebook da sala de reunião", Hotkey: "ctrl+alt+2", Swap: config.SwapCtrlWin, Last: "192.168.100.101"}}
+	named.state.Layout, named.facts.Keyboards = "00010416", []keyboard{{"00000409", "US"}, {"00010416", "Português (Brasil ABNT2)"}}
+	named.state.Desk.Aside("oficina", "mesa")
+	named.status.Machines[0].Keyboard = "Português (Brasil ABNT2)"
+	general, mouse, keys, own := *named, *named, *named, *named
+	general.editing = &properties{Machine: "notebook", Draft: named.state.Machines["notebook"]}
+	mouse.editing = &properties{Machine: "notebook", Tab: mouseTab, Draft: config.Machine{Pointer: 1.5, Reverse: true}}
+	keys.editing = &properties{Machine: "notebook", Tab: keyboardTab, Draft: config.Machine{Keyboard: config.KeyboardPhysical, Swap: config.SwapAltWin}}
+	own.editing = &properties{Machine: "mesa"}
+	wanted, waiting, passing := serverView(lang, scale), clientView(lang, scale), serverView(lang, scale)
+	wanted.status.Leading = Leading{Machine: "notebook", Phase: LeadAsked}
+	waiting.status.Leading = Leading{Machine: "mesa", Phase: LeadWaiting}
+	passing.status.Leading = Leading{Machine: "notebook", Phase: LeadMoving}
 	return map[string]*view{
+		"named": named, "general": &general, "mouse": &mouse, "keys": &keys, "own": &own,
+		"wanted": wanted, "waiting": waiting, "passing": passing,
 		"asking": asking, "counting": counting, "store": store,
 		"adding": adding, "code": code, "agreed": agreed, "asked": asked, "trusting": trusting, "failed": failed,
 		"removing": removing, "unpaired": unpaired, "monitors": monitors,
@@ -219,21 +237,21 @@ func TestAScreenGoesWhereItIsDropped(t *testing.T) {
 
 func TestNoPlaceIsRefused(t *testing.T) {
 	t.Parallel()
-	for _, to := range [][2]int{{-900, 900}, {900, -900}, {0, 2000}, {-3000, 0}} {
+	everybody := func(string) bool { return true }
+	for _, to := range [][2]int{{-60, 60}, {60, -60}, {0, 50}, {-80, 0}, {-900, 900}, {900, -900}, {0, 2000}, {-3000, 0}} {
 		v := drawn(serverView("en", 1))
 		dragBy(v, "notebook", to[0], to[1])
 		v.drop()
 		if v.note != "" {
 			t.Errorf("%v: it complained: %q", to, v.note)
 		}
-		if name, _, ok := v.state.Desk.Next("notebook", geom.Left, place(t, v, "notebook").Center(), func(string) bool { return true }); !ok {
-			if name, _, ok = v.state.Desk.Next("notebook", geom.Down, place(t, v, "notebook").Center(), func(string) bool { return true }); !ok {
-				if name, _, ok = v.state.Desk.Next("notebook", geom.Up, place(t, v, "notebook").Center(), func(string) bool { return true }); !ok {
-					if name, _, ok = v.state.Desk.Next("notebook", geom.Right, place(t, v, "notebook").Center(), func(string) bool { return true }); !ok {
-						t.Errorf("%v: the mouse has no way out of notebook, it is at %v, %s", to, place(t, v, "notebook"), name)
-					}
-				}
-			}
+		at := place(t, v, "notebook")
+		out := slices.ContainsFunc(geom.Sides, func(side geom.Side) bool {
+			_, _, ok := v.state.Desk.Next("notebook", side, at.Center(), everybody)
+			return ok
+		})
+		if off := v.state.Desk.Apart("notebook"); off == out {
+			t.Errorf("%v: notebook at %v is off: %v, and the mouse gets out of it: %v", to, at, off, out)
 		}
 	}
 }
@@ -587,5 +605,294 @@ func TestTheStoreTakesCareOfTheUpdates(t *testing.T) {
 		if h.ID == idCheck || h.ID == idInstall || strings.HasPrefix(h.ID, idChoose+idUpdates) {
 			t.Errorf("%s is still there", h.ID)
 		}
+	}
+}
+
+func TestTheMachineWithTheMouseAndKeyboardSaysSo(t *testing.T) {
+	t.Parallel()
+	for role, v := range map[string]*view{"server": drawn(serverView("en", 1)), "client": drawn(clientView("en", 1))} {
+		if name := v.find(idScreen + "mesa").Name; !strings.Contains(name, v.words.HasInput) {
+			t.Errorf("%s: the server is not told apart: %q", role, name)
+		}
+		if name := v.find(idScreen + "notebook").Name; strings.Contains(name, v.words.HasInput) {
+			t.Errorf("%s: notebook has no mouse and keyboard: %q", role, name)
+		}
+	}
+}
+
+func TestAScreenDraggedFarAwayIsSwitchedOff(t *testing.T) {
+	t.Parallel()
+	v := drawn(serverView("en", 1))
+	dragBy(v, "notebook", 0, 400)
+	if !v.drag.Desk.Apart("notebook") {
+		t.Fatalf("notebook is still joined at %v", v.drag.Want)
+	}
+	if !v.drop() || !v.state.Desk.Apart("notebook") {
+		t.Fatal("letting go far away switches the screen off")
+	}
+	drawn(v)
+	off := v.tile("notebook")
+	if !off.Apart || v.tileState(*off) != v.words.ScreenOff || v.takesFiles(*off) || v.visits(*off) {
+		t.Errorf("a screen that is off takes nothing: %+v", off)
+	}
+	v.chosen = "notebook"
+	if drawn(v).find(idSwitch) == nil {
+		t.Fatal("a screen that is off can be switched on")
+	}
+	if !v.switchOff("notebook", false) || v.state.Desk.Apart("notebook") {
+		t.Error("it did not come back")
+	}
+	if _, _, ok := v.state.Desk.Next("mesa", geom.Down, geom.Point{X: 960, Y: 1079}, func(string) bool { return true }); !ok {
+		t.Errorf("notebook came back to %v, away from mesa", place(t, v, "notebook"))
+	}
+}
+
+func TestOnlyTheOtherMachinesAreSwitchedOff(t *testing.T) {
+	t.Parallel()
+	v := drawn(serverView("en", 1))
+	if v.switchOff("mesa", true) {
+		t.Error("the machine with the mouse and keyboard stays on")
+	}
+	if !v.switchOff("oficina", true) || !v.state.Desk.Apart("oficina") || v.state.Desk.Apart("notebook") {
+		t.Error("oficina should be the only one off")
+	}
+	if v.switchOff("oficina", true) {
+		t.Error("it was already off")
+	}
+	client := drawn(clientView("en", 1))
+	if client.switchOff("oficina", true) || client.edit("oficina") {
+		t.Error("only the server arranges the desk")
+	}
+}
+
+func TestTheNameOnTheDeskIsShown(t *testing.T) {
+	t.Parallel()
+	v := drawn(views("en", 1)["named"])
+	tile := v.tile("notebook")
+	if tile.Label != "Notebook da sala de reunião" || !strings.Contains(v.tileName(*tile), "(notebook)") {
+		t.Errorf("label %q, name %q", tile.Label, v.tileName(*tile))
+	}
+	if !v.tile("oficina").Apart {
+		t.Error("oficina was put aside")
+	}
+}
+
+func TestThePropertiesOfAMachine(t *testing.T) {
+	t.Parallel()
+	v := drawn(views("en", 1)["named"])
+	if !v.edit("notebook") || v.editing.Draft.Hotkey != "ctrl+alt+2" {
+		t.Fatalf("the sheet starts from what is saved: %+v", v.editing)
+	}
+	drawn(v)
+	if field := v.find(idNameField); field == nil || field.Text != "Notebook da sala de reunião" || field.Kind != textField {
+		t.Errorf("the name is not there to be changed: %+v", field)
+	}
+	if v.find(idReachField) == nil || v.find(idRecord+jumpKey) == nil || v.find(idSaveProps) == nil {
+		t.Error("the first tab has the address, the shortcut and the button to save")
+	}
+	if v.find(idScreen+"notebook") != nil {
+		t.Error("the desk is out of reach while the sheet is open")
+	}
+	save := v.find(idSaveProps).Box
+	v.editing.Tab = mouseTab
+	drawn(v)
+	if moved := v.find(idSaveProps).Box; moved != save {
+		t.Errorf("the sheet jumps from one tab to the other: %v, then %v", save, moved)
+	}
+	if v.find(idNameField) != nil || v.find(fmt.Sprint(idChoose, idPointer, ":", nearest(0))) == nil || v.find(idReverse) == nil {
+		t.Error("the second tab is about the mouse")
+	}
+	v.editing.Tab = keyboardTab
+	if on := drawn(v).find(fmt.Sprint(idChoose, idSwap, ":1")); on == nil || !strings.HasSuffix(on.Name, v.words.On) {
+		t.Errorf("the saved swap is the chosen one: %+v", on)
+	}
+	v.editing = nil
+	if !v.edit("mesa") || drawn(v).find(fmt.Sprint(idChoose, idTab, ":1")) != nil || v.find(idNameField) == nil {
+		t.Error("this machine only has a name to change")
+	}
+}
+
+func TestSpeedsAreKeptAsChosen(t *testing.T) {
+	t.Parallel()
+	for i, s := range speeds {
+		if got := nearest(chosenSpeed(i)); got != i {
+			t.Errorf("%v came back as %v", s, speeds[got])
+		}
+	}
+	if chosenSpeed(nearest(0)) != 0 || nearest(0.9) != nearest(1) || nearest(40) != len(speeds)-1 {
+		t.Error("the usual speed is not written, and any other goes to the closest")
+	}
+	if names := serverView("pt-BR", 1).speedNames(); names[0] != "0,5×" || names[2] != "1×" {
+		t.Errorf("got %v", names)
+	}
+}
+
+func TestAskingForTheMouseAndKeyboard(t *testing.T) {
+	t.Parallel()
+	all := views("en", 1)
+	asked := drawn(all["wanted"])
+	if asked.find(idLeadYes) == nil || asked.find(idLeadNo) == nil || !asked.busy() {
+		t.Error("the server is asked to allow or refuse")
+	}
+	if waiting := drawn(all["waiting"]); waiting.find(idLeadYes) != nil || waiting.find(idLeadNo) == nil {
+		t.Error("who asked can only close and wait")
+	}
+	if passing := drawn(all["passing"]); passing.find(idLeadNo) != nil || !passing.busy() {
+		t.Error("nothing to click while it is passing")
+	}
+	done := clientView("en", 1)
+	done.status.Leading = Leading{Machine: "notebook", Phase: LeadDone}
+	if text, bad := done.leadNote(); text != done.words.NowLeadsHere || bad || done.busy() {
+		t.Errorf("got %q", text)
+	}
+	done.status.Leading = Leading{Machine: "mesa", Phase: LeadRefused}
+	if text, bad := done.leadNote(); !strings.Contains(text, "mesa") || !bad {
+		t.Errorf("got %q", text)
+	}
+}
+
+func TestTheKeyboardLayoutIsNamed(t *testing.T) {
+	t.Parallel()
+	v := views("en", 1)["named"]
+	if v.layoutName() != "Português (Brasil ABNT2)" {
+		t.Errorf("got %q", v.layoutName())
+	}
+	v.state.Layout = "0000040C"
+	if v.layoutName() != "0000040C" {
+		t.Errorf("a layout that is not installed keeps its number, got %q", v.layoutName())
+	}
+	if v.state.Layout = ""; v.layoutName() != v.words.Automatic {
+		t.Errorf("got %q", v.layoutName())
+	}
+	v.page = settingsPage
+	if drawn(v).find(idLayout) == nil || v.find(idDoubleTap) == nil || v.find(idWithCtrl) == nil || v.find(idLockTogether) == nil {
+		t.Error("the server chooses its layout and how the mouse crosses")
+	}
+	client := clientView("en", 1)
+	client.page = settingsPage
+	if drawn(client).find(idLayout) != nil || client.find(idDoubleTap) != nil {
+		t.Error("a client has none of that")
+	}
+}
+
+func mixed(top, under colour) colour {
+	a, r, g, b := top.channels()
+	_, ur, ug, ub := under.channels()
+	mix := func(t, u uint32) uint32 { return (t*a + u*(255-a) + 127) / 255 }
+	return colour(0xFF000000 | mix(r, ur)<<16 | mix(g, ug)<<8 | mix(b, ub))
+}
+
+func light(c colour) float64 {
+	_, r, g, b := c.channels()
+	part := func(v uint32) float64 {
+		f := float64(v) / 255
+		if f <= 0.03928 {
+			return f / 12.92
+		}
+		return math.Pow((f+0.055)/1.055, 2.4)
+	}
+	return 0.2126*part(r) + 0.7152*part(g) + 0.0722*part(b)
+}
+
+func contrast(a, b colour) float64 {
+	la, lb := light(a), light(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+}
+
+func TestTextIsReadableInBothThemes(t *testing.T) {
+	for name, tone := range map[string]theme{"light": lightTheme(defaultLightAccent), "dark": darkTheme(defaultDarkAccent)} {
+		card := mixed(tone.Card, tone.Window)
+		for what, pair := range map[string][2]colour{
+			"text on the window":       {tone.Text, tone.Window},
+			"text on a card":           {tone.Text, card},
+			"quiet text on the window": {mixed(tone.Quiet, tone.Window), tone.Window},
+			"quiet text on a card":     {mixed(tone.Quiet, card), card},
+		} {
+			if c := contrast(pair[0], pair[1]); c < 4.5 {
+				t.Errorf("%s theme: %s has a contrast of %.1f, and reading needs 4.5", name, what, c)
+			}
+		}
+		v := serverView("en", 1)
+		v.theme = tone
+		for p := range aboutPage + 1 {
+			v.page = p
+			drawn(v)
+			if len(v.hots) == 0 {
+				t.Errorf("%s theme: page %d has nothing to click", name, p)
+			}
+		}
+	}
+}
+
+func TestAClickFindsWhatIsUnderIt(t *testing.T) {
+	for name, v := range views("pt-BR", 1) {
+		drawn(v)
+		for _, h := range v.hots {
+			if h.Shown.empty() {
+				continue
+			}
+			x, y := middle(h.Shown)
+			if got := v.hotAt(x, y); got == nil || got.ID != h.ID {
+				t.Errorf("%s: a click in the middle of %s finds %v", name, h.ID, got)
+			}
+		}
+		if got := v.hotAt(-5, -5); got != nil {
+			t.Errorf("%s: a click outside the window finds %s", name, got.ID)
+		}
+	}
+}
+
+func TestAScreenIsFoundUnderThePointer(t *testing.T) {
+	v := drawn(serverView("en", 1))
+	x, y := middle(v.find(idScreen + "notebook").Box)
+	if got := v.tileAt(x, y); got != "notebook" {
+		t.Errorf("over the notebook: %q", got)
+	}
+	if got := v.tileAt(v.desk.area.X+3, v.desk.area.Y+3); got != "" {
+		t.Errorf("over the empty desk: %q", got)
+	}
+}
+
+func TestALongPageHasAThumbToDrag(t *testing.T) {
+	v := serverView("en", 1)
+	v.page = settingsPage
+	v.draw(newCanvas(leastWidth, leastHeight), 1)
+	_, thumb := v.thumb()
+	if thumb.empty() {
+		t.Fatal("the settings do not fit in the smallest window, and nothing says so")
+	}
+	x, y := middle(thumb)
+	if !v.overThumb(x, y) {
+		t.Error("the pointer over the thumb does not find it")
+	}
+	v.page = screensPage
+	if v.overThumb(x, y) {
+		t.Error("the page of the screens does not roll, and has a thumb")
+	}
+}
+
+func TestLeavingAPageStopsWaitingForAHotkey(t *testing.T) {
+	v := serverView("en", 1)
+	v.page, v.recording = settingsPage, "home"
+	v.open(settingsPage)
+	if v.recording != "home" {
+		t.Error("opening the page that is already open forgot the hotkey being chosen")
+	}
+	v.open(aboutPage)
+	if v.page != aboutPage || v.recording != "" {
+		t.Errorf("on page %d, still waiting for %q", v.page, v.recording)
+	}
+}
+
+func TestEveryPageHasANameInTheStatistics(t *testing.T) {
+	if len(pageNames) != int(aboutPage)+1 {
+		t.Fatalf("%d pages, %d names", aboutPage+1, len(pageNames))
+	}
+	seen := map[stats.Page]bool{}
+	for _, name := range pageNames {
+		if name == "" || seen[name] {
+			t.Errorf("the name %q is empty or used twice", name)
+		}
+		seen[name] = true
 	}
 }

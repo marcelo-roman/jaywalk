@@ -12,9 +12,11 @@ import (
 )
 
 const (
-	sendQueue   = 512
-	pingEvery   = 2 * time.Second
-	pingTimeout = 8 * time.Second
+	sendQueue    = 512
+	pingEvery    = 2 * time.Second
+	pingTimeout  = 8 * time.Second
+	mostArriving = 64
+	acceptAgain  = 100 * time.Millisecond
 )
 
 type session struct {
@@ -71,6 +73,10 @@ func (s *session) send(m wire.Message) {
 	case <-s.done:
 	default:
 		s.dropped.Add(1)
+		if !isMove(m) {
+			s.log.Warn("the client is not keeping up, its connection starts over", "lost", m.Type().String())
+			s.close()
+		}
 	}
 }
 
@@ -166,6 +172,14 @@ func (s *session) readLoop(srv *Server) {
 			}
 		case wire.State:
 			srv.order(func() { srv.rest(s, v.Paused) })
+		case wire.Ask:
+			if srv.opts.Asked != nil {
+				srv.opts.Asked(s.name)
+			}
+		case wire.Ready:
+			if srv.opts.Ready != nil {
+				srv.opts.Ready(s.name, v)
+			}
 		case wire.Bye:
 			s.log.Info("client said goodbye")
 			return

@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   workflow_call:
+  schedule:
+    - cron: '23 7 * * 1' # a weakness found in what the program uses shows up without a push
 
 permissions:
   contents: read
@@ -33,7 +35,46 @@ jobs:
       # Reading a hook argument the system owns is what unsafeptr complains about on Windows.
       - run: go vet -unsafeptr=${{ runner.os != 'Windows' }} ./...
       - run: go build ./...
-      - run: go test ./...
+      - run: go test ${{ runner.os == 'Linux' && '-race' || '' }} ./...
+
+  check:
+    name: Check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      STATICCHECK: v0.8.2 # 2026.2.2
+      GOVULNCHECK: v1.11.0
+      CYCLONEDX: v1.12.0
+      CGO_ENABLED: 0 # the same files are read for every system
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Format
+        run: |
+          left=$(gofmt -l cmd internal)
+          [ -z "$left" ] || { echo "$left"; exit 1; }
+      - name: Lint
+        run: |
+          go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK"
+          for os in linux windows darwin; do GOOS=$os staticcheck ./...; done
+      - name: Known weaknesses
+        run: |
+          go install "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK"
+          for os in linux windows darwin; do GOOS=$os govulncheck ./...; done
+      - name: List what the program is made of
+        run: |
+          go install "github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@$CYCLONEDX"
+          GOOS=windows GOARCH=amd64 cyclonedx-gomod app -json -licenses -assert-licenses -std -main cmd/jaywalk -output sbom.cdx.json .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 7
+          if-no-files-found: error
 
   installer:
     name: Installer

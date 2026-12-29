@@ -17,8 +17,7 @@ usage:
   jaywalk server [-c file] [-name screen] [-listen addr] [-log file] [-tray]
   jaywalk client [-c file] [-name screen] [-connect addr|auto] [-log file] [-tray]
   jaywalk config [-c file]
-  jaywalk service install   (so it keeps working on the lock screen)
-  jaywalk service remove
+  jaywalk service remove    (takes away the service of an earlier build)
   jaywalk pair [-c file] [-connect addr]
   jaywalk discover
   jaywalk trust

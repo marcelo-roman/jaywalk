@@ -7,11 +7,14 @@ except the name — and the name defaults to the hostname.
 ## Where it is looked for
 
 1. `-c <path>`, if given
-2. `./jaywalk.yaml`, then `./jaywalk.yml`
-3. the user config dir — `%AppData%\jaywalk\jaywalk.yaml` on Windows (`%UserProfile%\.jaywalk`
+2. the user config dir — `%AppData%\jaywalk\jaywalk.yaml` on Windows (`%UserProfile%\.jaywalk`
    in the package of the Microsoft Store, which looks nowhere else),
    `~/Library/Application Support/jaywalk/jaywalk.yaml` on macOS
-4. `~/.config/jaywalk/jaywalk.yaml`
+3. `~/.config/jaywalk/jaywalk.yaml`
+
+The folder the program is started from is not looked at: a `jaywalk.yaml` that somebody
+left in a folder of downloads would otherwise choose the server and the secret. To use a
+file that is somewhere else, name it with `-c`.
 
 Unknown keys are an error, not a shrug: a typo in a key name fails the load
 naming the file, instead of silently doing nothing.
@@ -40,7 +43,9 @@ There are two ways to let a machine in:
   on both sides. This is the one to use.
 - **The secret**, one for all, for machines that are set up by hand or by a script.
   `jaywalk keygen` makes it, and each machine needs a copy of the file. On Windows
-  the installer takes it with `/SECRETFILE=`.
+  the installer takes it with `/SECRETFILE=`. One that a person types needs at least
+  16 characters: a shorter one is refused, because whoever pretends to be the server
+  could try guesses against it.
 
 Deleting a machine throws its key away and writes its name in `server.removed`. From
 then on the secret does not let that name in either. Whoever has a copy of the secret
@@ -69,11 +74,16 @@ machine. What a program marks as private, as password managers do, is not sent.
 | `edge_delay` | `0ms` | How long the pointer must rest against an edge before it crosses |
 | `switch_while_held` | `false` | Whether the pointer may cross with a button down. Off, so dragging a window to the edge does not throw it onto another machine |
 | `guard_corners` | `false` | The pointer does not cross at the corners, where the close button and the start menu are |
+| `double_tap` | `false` | The pointer only crosses when it touches the edge twice in a row |
+| `cross_with_ctrl` | `false` | The pointer only crosses while Ctrl is held |
+| `lock_together` | `false` | When this machine is locked, the others are locked too |
+| `keyboard_layout` | — | The layout that turns the keys of this machine into characters for the others, as Windows names it: `00000416` is Portuguese (Brazil ABNT). Without it, the layout of the window in use |
 | `lock_hotkey` | — | Pins the pointer to the screen it is on. Empty disables it |
 | `pause_hotkey` | `ctrl+alt+f11` | Stops sharing, and starts again. `off` disables it |
 | `home_hotkey` | `ctrl+alt+f12` | Calls the pointer back to the server. This is the way out when a client freezes. `off` disables it |
 | `removed` | — | Machines that were deleted. The secret does not let them in |
 | `desk` | — | The position of each screen, written by the window |
+| `machines` | — | What is particular to each machine: see [below](#machines) |
 | `screens` | — | The layout, easier to write by hand |
 
 ### `desk:`
@@ -89,6 +99,10 @@ Every screen is a rectangle in real pixels, whatever the scale of the system is.
 The pointer goes to the nearest screen on the side
 where it leaves, even where the two edges do not meet. A screen that touches no
 other is brought back beside its neighbour.
+
+A screen with `off: true` is switched off: it keeps its place and its key, and the
+pointer does not go there. That is what dragging a screen far from the others does
+in the window.
 
 `desk` and `screens` can live together: a machine that is only in `screens` gets
 a place on the desk. When the window saves, everything goes to `desk`.
@@ -117,6 +131,30 @@ A machine that connects with a name nobody declared is given a free side next to
 the server, and the layout is written back to the file. A machine that goes away
 keeps its place, until you delete it in the window.
 
+### `machines:`
+
+```yaml
+server:
+  machines:
+    notebook:
+      label: Living room
+      hotkey: ctrl+alt+2
+      pointer_speed: 1.5
+      keyboard: physical
+```
+
+| Key | Default | Meaning |
+|---|---|---|
+| `label` | the name of the machine | The name shown on the desk, up to 40 characters. The machine keeps its own name, which is the one that the keys and the other settings use |
+| `hotkey` | — | Takes the pointer straight to this machine, to the middle of its screen |
+| `pointer_speed` | `1` | How fast the pointer moves there, from `0.1` to `10` |
+| `wheel_speed` | `1` | How much the wheel scrolls there, from `0.1` to `10` |
+| `reverse_wheel` | `false` | The wheel scrolls the other way there |
+| `keyboard` | — | `physical` sends the same key instead of the same character, as [in the client](#keyboard) |
+| `swap` | — | `ctrl-win`, `alt-win` or `ctrl-alt`: the two keys trade places there. For a Mac, whose shortcuts use another key |
+| `address` | — | The address for Remote Desktop, shared folders and SSH. Without it, the one that the machine connected from |
+| `last_address`, `hardware_address` | — | Written by the program: where the machine was the last time, and the address of its network card, for waking it up |
+
 ## `client:`
 
 | Key | Default | Meaning |
@@ -128,8 +166,6 @@ keeps its place, until you delete it in the window.
 | `reconnect` | `2s` | How long to wait before dialling again |
 | `keyboard` | — | `physical` replays the same key instead of the same character |
 | `swap_keys` | — | Swap keys as they are replayed |
-
-`monitor:` is accepted by the parser but nothing reads it yet.
 
 ### `swap_keys:`
 

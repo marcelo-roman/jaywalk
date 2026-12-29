@@ -37,6 +37,8 @@ func TestEveryFixedSizeMessageRejectsATruncatedBody(t *testing.T) {
 		{"Pos", Pos{X: 1, Y: 2}},
 		{"State", State{Paused: true}},
 		{"Answer", Answer{ID: 9, Final: true}},
+		{"Ready", Ready{Port: 24801}},
+		{"Moved", Moved{Server: "note", Address: "a:1"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			full := Encode(c.m)

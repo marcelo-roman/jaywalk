@@ -38,6 +38,12 @@ const (
 	TypeConsent
 	TypeGrant
 	TypeKept
+	TypeLead
+	TypeReady
+	TypeMoved
+	TypeAsk
+	TypeLock
+	TypeRefused
 )
 
 type Message interface {
@@ -148,6 +154,28 @@ type Grant struct {
 
 type Kept struct{}
 
+type Lead struct{ Plan []byte }
+
+type Ready struct {
+	Port  uint16
+	Error string
+}
+
+type Moved struct{ Server, Address string }
+
+type Ask struct{}
+
+type Lock struct{}
+
+type Why uint8
+
+const NameClash Why = 1
+
+type Refused struct {
+	Why  Why
+	With string
+}
+
 type Unknown struct{ Kind Type }
 
 func (Hello) Type() Type    { return TypeHello }
@@ -178,6 +206,12 @@ func (Nonce) Type() Type    { return TypeNonce }
 func (Consent) Type() Type  { return TypeConsent }
 func (Grant) Type() Type    { return TypeGrant }
 func (Kept) Type() Type     { return TypeKept }
+func (Lead) Type() Type     { return TypeLead }
+func (Ready) Type() Type    { return TypeReady }
+func (Moved) Type() Type    { return TypeMoved }
+func (Ask) Type() Type      { return TypeAsk }
+func (Lock) Type() Type     { return TypeLock }
+func (Refused) Type() Type  { return TypeRefused }
 
 func (m Unknown) Type() Type { return m.Kind }
 
@@ -246,6 +280,20 @@ func (m Grant) encode() []byte { return append(binary.BigEndian.AppendUint16(nil
 
 func (Kept) encode() []byte { return nil }
 
+func (m Lead) encode() []byte { return m.Plan }
+
+func (m Ready) encode() []byte {
+	return append(binary.BigEndian.AppendUint16(nil, m.Port), m.Error...)
+}
+
+func (m Moved) encode() []byte { return prefixed(m.Server, m.Address) }
+
+func (Ask) encode() []byte { return nil }
+
+func (Lock) encode() []byte { return nil }
+
+func (m Refused) encode() []byte { return append([]byte{byte(m.Why)}, m.With...) }
+
 func (Unknown) encode() []byte { return nil }
 
 func (m Enter) encode() []byte {
@@ -300,7 +348,7 @@ var typeNames = [...]string{
 	TypeBye: "bye", TypeLayout: "layout", TypeMouseRel: "mouserel", TypePos: "pos", TypeState: "state",
 	TypeShare: "share", TypeOffer: "offer", TypeAnswer: "answer", TypeChunk: "chunk", TypeDone: "done",
 	TypeRemoved: "removed", TypeHere: "here", TypeInvite: "invite", TypeNonce: "nonce", TypeConsent: "consent",
-	TypeGrant: "grant", TypeKept: "kept",
+	TypeGrant: "grant", TypeKept: "kept", TypeLead: "lead", TypeReady: "ready", TypeMoved: "moved", TypeAsk: "ask", TypeLock: "lock", TypeRefused: "refused",
 }
 
 func (t Type) String() string {

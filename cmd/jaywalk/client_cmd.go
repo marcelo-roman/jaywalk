@@ -21,7 +21,7 @@ type clientFlags struct {
 func parseClientFlags(args []string) clientFlags {
 	var f clientFlags
 	fs := flag.NewFlagSet("client", flag.ExitOnError)
-	fs.StringVar(&f.cfgPath, "c", "", "config file (default: ./jaywalk.yaml, then the user config dir)")
+	fs.StringVar(&f.cfgPath, "c", "", "config file (default: jaywalk.yaml in the user config dir)")
 	fs.StringVar(&f.name, "name", "", "name of this screen in the layout (default: the hostname)")
 	fs.StringVar(&f.connect, "connect", "", "address of the server, host or host:port, or auto to look on the network")
 	fs.StringVar(&f.from, "server", "", "name of the server to look for, when several answer")

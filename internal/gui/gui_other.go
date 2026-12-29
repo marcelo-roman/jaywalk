@@ -15,3 +15,4 @@ func open(ctx context.Context, configPath string, app App) error {
 func showing() bool { return false }
 
 func StartsWithSystem() bool { return false }
+func offerEdge(Edge)         {}

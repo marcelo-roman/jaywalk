@@ -16,6 +16,7 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
 	"github.com/marcelo-roman/jaywalk/internal/server"
 	"github.com/marcelo-roman/jaywalk/internal/share"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -27,7 +28,7 @@ func write(t *testing.T, body string) string {
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "secret"), []byte("shared\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "secret"), []byte("shared by every machine\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -71,7 +72,7 @@ func TestServerOptionsComeFromTheFile(t *testing.T) {
 	if !opts.Rules.SwitchWhileHeld {
 		t.Error("switch_while_held should have been carried over")
 	}
-	if string(opts.Door.Secret) != "shared" {
+	if string(opts.Door.Secret) != "shared by every machine" {
 		t.Errorf("secret is %q", opts.Door.Secret)
 	}
 }
@@ -278,7 +279,8 @@ func TestTheServerThatRunsTakesWhatItCan(t *testing.T) {
 		t.Fatal("a new arrangement does not need a restart")
 	}
 	for end := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if r, _ := layoutOf(srv.Arrangement()).Place("cli"); r.X < 0 {
+		d, _ := deskOf(srv.Arrangement())
+		if r, _ := d.Place("cli"); r.X < 0 {
 			break
 		}
 		if time.Now().After(end) {
@@ -307,5 +309,83 @@ func TestAnAnswerDoesNotDropTheConnection(t *testing.T) {
 	}
 	if sameWork(before, &louder) || sameWork(nil, before) {
 		t.Error("another address needs a new connection")
+	}
+}
+
+func TestAKeyGivenLaterOpensTheDoor(t *testing.T) {
+	log := quiet()
+	cfg := load(t, serverYAML)
+	opts, err := serverOptions(cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := cfg.Layout("srv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := opts
+	live.Listen, live.Capture = "127.0.0.1:0", fake.NewCapture(geom.Rect{W: 1920, H: 1080})
+	srv, err := server.New(l, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(t.Context())
+	node := share.NewNode(share.Options{Name: "srv", Server: true, Temp: t.TempDir(), Log: log})
+	defer node.Close()
+	r := &running{name: "srv", opts: opts, srv: srv, node: node}
+	r.cfg.Store(cfg)
+	a := &app{log: log, now: r}
+
+	greeted := func(key string) error {
+		conn, err := wire.Dial(srv.Addr(), []byte(key), time.Second)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		if err := conn.Write(wire.Hello{Name: "cli", W: 1280, H: 800}); err != nil {
+			return err
+		}
+		_, err = conn.Read()
+		return err
+	}
+	later := *cfg
+	key, err := later.Welcome("cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if greeted(key) == nil {
+		t.Fatal("the server that runs has not heard of the key yet")
+	}
+	if !a.adopt(&later) {
+		t.Fatal("a new key needs no restart of the server")
+	}
+	if err := greeted(key); err != nil {
+		t.Errorf("the machine that was just added is turned away: %v", err)
+	}
+}
+
+func TestAClientStartsAgainWithANewKey(t *testing.T) {
+	cfg := load(t, "name: cli\nsecret_file: secret\nrole: client\nclient:\n  connect: auto\n  server: srv\n  paired: srv\n")
+	if err := cfg.Follow("srv", config.NewSecret(), "10.0.0.1:24801"); err != nil {
+		t.Fatal(err)
+	}
+	node := share.NewNode(share.Options{Name: "cli", Temp: t.TempDir(), Log: quiet()})
+	defer node.Close()
+	r := &running{name: "cli", node: node}
+	r.secret, _ = cfg.ClientSecret()
+	r.cfg.Store(cfg)
+	a := &app{log: quiet(), now: r}
+	same := *cfg
+	if !a.adopt(&same) {
+		t.Error("nothing changed, the connection stays")
+	}
+	if err := same.Follow("srv", config.NewSecret(), "10.0.0.1:24801"); err != nil {
+		t.Fatal(err)
+	}
+	if a.adopt(&same) {
+		t.Error("with another key the client has to connect again")
 	}
 }

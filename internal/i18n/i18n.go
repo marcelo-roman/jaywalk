@@ -29,6 +29,7 @@ type Words struct {
 	AddMachine, Add, AddHint, NotListed                   string
 	ControlsOthers, CallingIt, CompareCode, WaitingAccept string
 	ItAccepted, SameCode, WantsThis, AcceptHint           string
+	AskedFrom                                             string
 	StopsControlling, Accept, Refuse, NowConfirm          string
 	WasAdded, JoinedIt, ItRefused, ItCancelled            string
 	PairGone, PairLate, PairTaken, PairFailed             string
@@ -42,6 +43,7 @@ type Words struct {
 	Secret, SecretDetail              string
 	SecretField, SecretFieldDetail    string
 	SecretSaved, Save                 string
+	SecretShort                       string
 	AutoFind, AutoFindDetail          string
 	LookingNow, ByNetwork, ByDNS      string
 	Use, InUse                        string
@@ -50,6 +52,7 @@ type Words struct {
 
 	ProblemNobody, ProblemSeveral, ProblemUnreachable string
 	ProblemSecret, ProblemVersion                     string
+	ProblemName                                       string
 
 	General, Sharing, MouseAndKeyboard, Files      string
 	StartWithSystem, StartDetail                   string
@@ -79,6 +82,26 @@ type Words struct {
 	Statistics, StatisticsDetail, StatisticsQuestion string
 	StatisticsYes, StatisticsNo, StatisticsMore      string
 	Privacy, PrivacyDetail, PrivacyPage              string
+
+	HasInput, ScreenOff, UseItsInput, SwitchedOffHint    string
+	Move, ToLeft, ToRight, ToTop, ToBottom               string
+	SwitchOff, SwitchOn, Rename, Properties              string
+	Shortcuts, RemoteDesktop, SharedFolders, Terminal    string
+	WakeUp, LockIt, LockAll, GoTo                        string
+	CannotOpen, NoAddressOf, WakeSent, NoHardwareOf      string
+	WantsToLead, LeadDetail, Allow                       string
+	PassingTo, PassingDetail, AskingFor, AllowThere      string
+	NowLeads, NowLeadsHere, LeadRefused, LeadFailed      string
+	NameOnDesk, NameOnDeskDetail                         string
+	PointerSpeed, WheelSpeed, ReverseWheel               string
+	Typing, TypingDetail, SameKeys, KeyboardThere        string
+	SwapKeys, SwapKeysDetail, JumpKey, JumpKeyDetail     string
+	AddressOf, AddressOfDetail, Saved                    string
+	Crossing, KeysSection                                string
+	KeyboardLayout, KeyboardLayoutDetail                 string
+	DoubleTap, DoubleTapDetail, WithCtrl, WithCtrlDetail string
+	LockTogether, LockTogetherDetail                     string
+	Mouse, Keyboard, NoSwap, Decimal                     string
 }
 
 var english = Words{
@@ -92,11 +115,11 @@ var english = Words{
 	LinkedTo: "Connected to %s", LinkedToSome: "Connected",
 	OneMachine: "1 machine connected", ManyMachines: "%d machines connected",
 
-	DeskHint:    "Drag the screens to where they are on your desk. They snap where the mouse goes from one to the other.",
+	DeskHint:    "Drag the screens to where they are on your desk. Right-click one for more, or double-click for its properties.",
 	ClientHint:  "The positions are chosen on the machine that has the mouse and keyboard.",
 	AloneHint:   "Open Jaywalk on the other machine, then add it here.",
 	NoServerYet: "The screens show up here when this machine finds the server.",
-	PickHint:    "Click a screen for its details. Drop files on it to send them.",
+	PickHint:    "Click a screen for its details. Drop files on it, or at the edge of your screen, to send them.",
 	PausedHint:  "Paused: the mouse, the keyboard and the clipboard stay on each machine.",
 	ThisMachine: "This machine", Online: "Connected", Offline: "Disconnected", PointerHere: "Mouse here",
 	Remove: "Delete", RemoveName: "Delete %s", SetUp: "Set up the connection",
@@ -118,6 +141,7 @@ var english = Words{
 	SameCode:         "Is the code there the same as this one? Only add it if it is.",
 	WantsThis:        "%s wants to control this machine",
 	AcceptHint:       "Accept only if it was you who asked, and if %s shows this same code.",
+	AskedFrom:        "The request comes from %s",
 	StopsControlling: "This machine will stop controlling the others.",
 	Accept:           "Accept",
 	Refuse:           "Refuse",
@@ -146,7 +170,8 @@ var english = Words{
 	Secret: "Secret of your machines", SecretDetail: "Only for a machine that is set up by hand. Treat it like a password.",
 	SecretField: "Secret of the server", SecretFieldDetail: "Not needed when this machine is added there. Copy it from this same page on the machine that has the mouse and keyboard.",
 	SecretSaved: "Secret saved", Save: "Save",
-	AutoFind: "Find the server on its own", AutoFindDetail: "It looks on the local network and in the DNS of your network.",
+	SecretShort: "The secret needs at least %d characters",
+	AutoFind:    "Find the server on its own", AutoFindDetail: "It looks on the local network and in the DNS of your network.",
 	LookingNow: "Looking on the network", ByNetwork: "Local network", ByDNS: "DNS",
 	Use: "Use", InUse: "In use",
 	Manual: "Address of the server", ManualDetail: "An IP or a name, such as 192.168.0.10 or desk.company.com.", Connect: "Connect",
@@ -157,6 +182,7 @@ var english = Words{
 	ProblemUnreachable: "The server did not answer at this address. Check the address and the firewall of that machine.",
 	ProblemSecret:      "The secret of this machine is not the one of the server. Copy it again.",
 	ProblemVersion:     "The server has another version of Jaywalk. Update both machines.",
+	ProblemName:        "The server has a machine with a name too close to the name of this one. Give this machine another name.",
 
 	General: "General", Sharing: "Copy, paste and files", MouseAndKeyboard: "Mouse and keyboard", Files: "Files",
 	StartWithSystem: "Start with Windows", StartDetail: "It opens in the notification area, with no window.",
@@ -187,6 +213,32 @@ var english = Words{
 	Statistics: "Anonymous usage statistics", StatisticsDetail: "Pages and actions used, kinds of problems, versions, language, country and region. Never names, addresses, files or what you type.",
 	StatisticsQuestion: "Share anonymous usage statistics?", StatisticsYes: "Share", StatisticsNo: "No, thanks", StatisticsMore: "See what is sent",
 	Privacy: "Privacy", PrivacyDetail: "What Jaywalk sends, and what never leaves your machines.", PrivacyPage: "privacy.md",
+	HasInput: "Mouse and keyboard", ScreenOff: "Switched off", UseItsInput: "Use the mouse and keyboard of this machine",
+	SwitchedOffHint: "%s is switched off: the mouse does not go there. Drag it back beside another screen to switch it on.",
+	Move:            "Move", ToLeft: "To the left", ToRight: "To the right", ToTop: "Up", ToBottom: "Down",
+	SwitchOff: "Switch off", SwitchOn: "Switch on", Rename: "Rename", Properties: "Properties",
+	Shortcuts: "Shortcuts", RemoteDesktop: "Remote Desktop", SharedFolders: "Shared folders", Terminal: "Terminal (SSH)",
+	WakeUp: "Wake up over the network", LockIt: "Lock", LockAll: "Lock all the machines", GoTo: "Go to %s",
+	CannotOpen: "It could not be opened: %s", NoAddressOf: "The address of %s is not known yet. Write it in its properties.",
+	WakeSent: "The call to wake %s up was sent.", NoHardwareOf: "%s has to connect once before it can be woken up.",
+	WantsToLead: "%s wants to have the mouse and keyboard", LeadDetail: "This machine and the others will be controlled by %s.", Allow: "Allow",
+	PassingTo: "Passing the mouse and keyboard to %s", PassingDetail: "The other machines follow on their own.",
+	AskingFor: "Asking %s", AllowThere: "Click Allow on %s.",
+	NowLeads: "%s has the mouse and keyboard now.", NowLeadsHere: "This machine has the mouse and keyboard now.",
+	LeadRefused: "%s did not allow it.", LeadFailed: "The mouse and keyboard stayed where they were: %s did not answer.",
+	NameOnDesk: "Name on the desk", NameOnDeskDetail: "Only what is shown. The machine keeps its own name: %s.",
+	PointerSpeed: "Mouse speed there", WheelSpeed: "Scroll speed there", ReverseWheel: "Reverse the scroll",
+	Typing: "Typing", TypingDetail: "Same characters types what is printed on your keys. Same keys presses the same key there, which is better for games.",
+	SameKeys: "Same keys", KeyboardThere: "Keyboard there: %s",
+	SwapKeys: "Swap keys", SwapKeysDetail: "For a Mac, where the shortcuts use another key.",
+	JumpKey: "Shortcut to go there", JumpKeyDetail: "The mouse goes straight to this machine.",
+	AddressOf: "Address for the shortcuts", AddressOfDetail: "For Remote Desktop, folders and SSH. Empty uses the address it connected from.", Saved: "Saved",
+	Crossing: "Going from one screen to another", KeysSection: "Keyboard and shortcuts",
+	KeyboardLayout: "Keyboard layout of this machine", KeyboardLayoutDetail: "How your keys become characters on the other machines. Automatic follows the window in use.",
+	DoubleTap: "Cross with two touches", DoubleTapDetail: "The mouse only crosses when it touches the edge twice in a row.",
+	WithCtrl: "Cross only with Ctrl", WithCtrlDetail: "Hold Ctrl to take the mouse to another screen.",
+	LockTogether: "Lock all together", LockTogetherDetail: "When this machine is locked, the others are locked too.",
+	Mouse: "Mouse", Keyboard: "Keyboard", NoSwap: "None", Decimal: ".",
 }
 
 var portuguese = Words{
@@ -200,11 +252,11 @@ var portuguese = Words{
 	LinkedTo: "Conectada a %s", LinkedToSome: "Conectada",
 	OneMachine: "1 máquina conectada", ManyMachines: "%d máquinas conectadas",
 
-	DeskHint:    "Arraste as telas para onde elas estão na sua mesa. Elas se encaixam onde o mouse passa de uma para a outra.",
+	DeskHint:    "Arraste as telas para onde elas estão na sua mesa. O botão direito mostra mais opções, e dois cliques abrem as propriedades.",
 	ClientHint:  "As posições são escolhidas na máquina que tem o mouse e o teclado.",
 	AloneHint:   "Abra o Jaywalk na outra máquina e adicione ela aqui.",
 	NoServerYet: "As telas aparecem aqui quando esta máquina encontrar o servidor.",
-	PickHint:    "Clique em uma tela para ver os detalhes. Solte arquivos nela para enviar.",
+	PickHint:    "Clique em uma tela para ver os detalhes. Solte arquivos nela, ou na borda da sua tela, para enviar.",
 	PausedHint:  "Pausado: o mouse, o teclado e a área de transferência ficam em cada máquina.",
 	ThisMachine: "Esta máquina", Online: "Conectada", Offline: "Desconectada", PointerHere: "Mouse aqui",
 	Remove: "Excluir", RemoveName: "Excluir %s", SetUp: "Configurar a conexão",
@@ -226,6 +278,7 @@ var portuguese = Words{
 	SameCode:         "O código de lá é igual a este? Só adicione se for.",
 	WantsThis:        "%s quer controlar esta máquina",
 	AcceptHint:       "Só aceite se foi você que pediu e se em %s aparecer este mesmo código.",
+	AskedFrom:        "O pedido vem de %s",
 	StopsControlling: "Esta máquina vai deixar de controlar as outras.",
 	Accept:           "Aceitar",
 	Refuse:           "Recusar",
@@ -254,7 +307,8 @@ var portuguese = Words{
 	Secret: "Segredo das suas máquinas", SecretDetail: "Só para uma máquina configurada à mão. Trate como uma senha.",
 	SecretField: "Segredo do servidor", SecretFieldDetail: "Não precisa se esta máquina for adicionada lá. Copie nesta mesma página, na máquina que tem o mouse e o teclado.",
 	SecretSaved: "Segredo salvo", Save: "Salvar",
-	AutoFind: "Encontrar o servidor sozinha", AutoFindDetail: "Procura na rede local e no DNS da sua rede.",
+	SecretShort: "O segredo precisa de pelo menos %d caracteres",
+	AutoFind:    "Encontrar o servidor sozinha", AutoFindDetail: "Procura na rede local e no DNS da sua rede.",
 	LookingNow: "Procurando na rede", ByNetwork: "Rede local", ByDNS: "DNS",
 	Use: "Usar", InUse: "Em uso",
 	Manual: "Endereço do servidor", ManualDetail: "Um IP ou um nome, como 192.168.0.10 ou mesa.empresa.com.", Connect: "Conectar",
@@ -265,6 +319,7 @@ var portuguese = Words{
 	ProblemUnreachable: "O servidor não respondeu neste endereço. Confira o endereço e o firewall daquela máquina.",
 	ProblemSecret:      "O segredo desta máquina não é o do servidor. Copie de novo.",
 	ProblemVersion:     "O servidor tem outra versão do Jaywalk. Atualize as duas máquinas.",
+	ProblemName:        "O servidor tem uma máquina com um nome parecido demais com o desta. Dê outro nome a esta máquina.",
 
 	General: "Geral", Sharing: "Copiar, colar e arquivos", MouseAndKeyboard: "Mouse e teclado", Files: "Arquivos",
 	StartWithSystem: "Iniciar com o Windows", StartDetail: "Abre na área de notificação, sem janela.",
@@ -295,6 +350,32 @@ var portuguese = Words{
 	Statistics: "Estatísticas anônimas de uso", StatisticsDetail: "Páginas e ações usadas, tipos de problema, versões, idioma, país e região. Nunca nomes, endereços, arquivos ou o que você digita.",
 	StatisticsQuestion: "Compartilhar estatísticas anônimas de uso?", StatisticsYes: "Compartilhar", StatisticsNo: "Não, obrigado", StatisticsMore: "Ver o que é enviado",
 	Privacy: "Privacidade", PrivacyDetail: "O que o Jaywalk envia e o que nunca sai das suas máquinas.", PrivacyPage: "privacy.pt-BR.md",
+	HasInput: "Mouse e teclado", ScreenOff: "Desativada", UseItsInput: "Usar o mouse e o teclado desta máquina",
+	SwitchedOffHint: "%s está desativada: o mouse não vai até ela. Arraste de volta para o lado de outra tela para ativar.",
+	Move:            "Mover", ToLeft: "Para a esquerda", ToRight: "Para a direita", ToTop: "Para cima", ToBottom: "Para baixo",
+	SwitchOff: "Desativar", SwitchOn: "Ativar", Rename: "Renomear", Properties: "Propriedades",
+	Shortcuts: "Atalhos", RemoteDesktop: "Área de Trabalho Remota", SharedFolders: "Pastas compartilhadas", Terminal: "Terminal (SSH)",
+	WakeUp: "Ligar pela rede", LockIt: "Bloquear", LockAll: "Bloquear todas as máquinas", GoTo: "Ir para %s",
+	CannotOpen: "Não foi possível abrir: %s", NoAddressOf: "O endereço de %s ainda não é conhecido. Escreva nas propriedades dela.",
+	WakeSent: "O sinal para ligar %s foi enviado.", NoHardwareOf: "%s precisa conectar uma vez antes de poder ser ligada pela rede.",
+	WantsToLead: "%s quer ficar com o mouse e o teclado", LeadDetail: "Esta máquina e as outras passam a ser controladas por %s.", Allow: "Permitir",
+	PassingTo: "Passando o mouse e o teclado para %s", PassingDetail: "As outras máquinas acompanham sozinhas.",
+	AskingFor: "Pedindo a %s", AllowThere: "Clique em Permitir em %s.",
+	NowLeads: "Agora %s tem o mouse e o teclado.", NowLeadsHere: "Agora esta máquina tem o mouse e o teclado.",
+	LeadRefused: "%s não permitiu.", LeadFailed: "O mouse e o teclado ficaram onde estavam: %s não respondeu.",
+	NameOnDesk: "Nome na mesa", NameOnDeskDetail: "Só o que aparece. A máquina continua com o nome dela: %s.",
+	PointerSpeed: "Velocidade do mouse nela", WheelSpeed: "Velocidade da rolagem nela", ReverseWheel: "Inverter a rolagem",
+	Typing: "Digitação", TypingDetail: "Mesmos caracteres digita o que está impresso nas suas teclas. Mesmas teclas aperta a mesma tecla lá, o que é melhor para jogos.",
+	SameKeys: "Mesmas teclas", KeyboardThere: "Teclado dela: %s",
+	SwapKeys: "Trocar teclas", SwapKeysDetail: "Para um Mac, onde os atalhos usam outra tecla.",
+	JumpKey: "Atalho para ir até ela", JumpKeyDetail: "O mouse vai direto para esta máquina.",
+	AddressOf: "Endereço para os atalhos", AddressOfDetail: "Para Área de Trabalho Remota, pastas e SSH. Vazio usa o endereço de onde ela conectou.", Saved: "Salvo",
+	Crossing: "Passagem de uma tela para outra", KeysSection: "Teclado e atalhos",
+	KeyboardLayout: "Layout do teclado desta máquina", KeyboardLayoutDetail: "Como as suas teclas viram caracteres nas outras máquinas. Automático segue a janela em uso.",
+	DoubleTap: "Passar com dois toques", DoubleTapDetail: "O mouse só passa quando toca a borda duas vezes seguidas.",
+	WithCtrl: "Passar só com Ctrl", WithCtrlDetail: "Segure Ctrl para levar o mouse a outra tela.",
+	LockTogether: "Bloquear todas juntas", LockTogetherDetail: "Quando esta máquina é bloqueada, as outras também são.",
+	Mouse: "Mouse", Keyboard: "Teclado", NoSwap: "Nenhuma", Decimal: ",",
 }
 
 var spanish = Words{
@@ -308,11 +389,11 @@ var spanish = Words{
 	LinkedTo: "Conectado a %s", LinkedToSome: "Conectado",
 	OneMachine: "1 equipo conectado", ManyMachines: "%d equipos conectados",
 
-	DeskHint:    "Arrastra las pantallas a donde están en tu mesa. Encajan donde el ratón pasa de una a otra.",
+	DeskHint:    "Arrastra las pantallas a donde están en tu mesa. El botón derecho muestra más opciones y el doble clic abre las propiedades.",
 	ClientHint:  "Las posiciones se eligen en el equipo que tiene el ratón y el teclado.",
 	AloneHint:   "Abre Jaywalk en el otro equipo y añádelo aquí.",
 	NoServerYet: "Las pantallas aparecen aquí cuando este equipo encuentre el servidor.",
-	PickHint:    "Haz clic en una pantalla para ver los detalles. Suelta archivos en ella para enviarlos.",
+	PickHint:    "Haz clic en una pantalla para ver los detalles. Suelta archivos en ella, o en el borde de tu pantalla, para enviarlos.",
 	PausedHint:  "En pausa: el ratón, el teclado y el portapapeles se quedan en cada equipo.",
 	ThisMachine: "Este equipo", Online: "Conectado", Offline: "Desconectado", PointerHere: "Ratón aquí",
 	Remove: "Eliminar", RemoveName: "Eliminar %s", SetUp: "Configurar la conexión",
@@ -334,6 +415,7 @@ var spanish = Words{
 	SameCode:         "¿El código de allí es igual a este? Añádelo solo si lo es.",
 	WantsThis:        "%s quiere controlar este equipo",
 	AcceptHint:       "Acepta solo si lo pediste tú y si en %s aparece este mismo código.",
+	AskedFrom:        "La petición viene de %s",
 	StopsControlling: "Este equipo dejará de controlar a los otros.",
 	Accept:           "Aceptar",
 	Refuse:           "Rechazar",
@@ -362,7 +444,8 @@ var spanish = Words{
 	Secret: "Secreto de tus equipos", SecretDetail: "Solo para un equipo configurado a mano. Trátalo como una contraseña.",
 	SecretField: "Secreto del servidor", SecretFieldDetail: "No hace falta si este equipo se añade allí. Cópialo en esta misma página, en el equipo que tiene el ratón y el teclado.",
 	SecretSaved: "Secreto guardado", Save: "Guardar",
-	AutoFind: "Encontrar el servidor por sí solo", AutoFindDetail: "Busca en la red local y en el DNS de tu red.",
+	SecretShort: "El secreto necesita al menos %d caracteres",
+	AutoFind:    "Encontrar el servidor por sí solo", AutoFindDetail: "Busca en la red local y en el DNS de tu red.",
 	LookingNow: "Buscando en la red", ByNetwork: "Red local", ByDNS: "DNS",
 	Use: "Usar", InUse: "En uso",
 	Manual: "Dirección del servidor", ManualDetail: "Una IP o un nombre, como 192.168.0.10 o mesa.empresa.com.", Connect: "Conectar",
@@ -373,6 +456,7 @@ var spanish = Words{
 	ProblemUnreachable: "El servidor no respondió en esta dirección. Revisa la dirección y el firewall de ese equipo.",
 	ProblemSecret:      "El secreto de este equipo no es el del servidor. Cópialo de nuevo.",
 	ProblemVersion:     "El servidor tiene otra versión de Jaywalk. Actualiza los dos equipos.",
+	ProblemName:        "El servidor tiene un equipo con un nombre demasiado parecido al de este. Ponle otro nombre a este equipo.",
 
 	General: "General", Sharing: "Copiar, pegar y archivos", MouseAndKeyboard: "Ratón y teclado", Files: "Archivos",
 	StartWithSystem: "Iniciar con Windows", StartDetail: "Se abre en el área de notificación, sin ventana.",
@@ -403,6 +487,32 @@ var spanish = Words{
 	Statistics: "Estadísticas anónimas de uso", StatisticsDetail: "Páginas y acciones usadas, tipos de problema, versiones, idioma, país y región. Nunca nombres, direcciones, archivos ni lo que escribes.",
 	StatisticsQuestion: "¿Compartir estadísticas anónimas de uso?", StatisticsYes: "Compartir", StatisticsNo: "No, gracias", StatisticsMore: "Ver qué se envía",
 	Privacy: "Privacidad", PrivacyDetail: "Lo que Jaywalk envía y lo que nunca sale de tus equipos.", PrivacyPage: "privacy.es.md",
+	HasInput: "Ratón y teclado", ScreenOff: "Desactivada", UseItsInput: "Usar el ratón y el teclado de esta máquina",
+	SwitchedOffHint: "%s está desactivada: el ratón no va hasta ella. Arrástrala de vuelta al lado de otra pantalla para activarla.",
+	Move:            "Mover", ToLeft: "A la izquierda", ToRight: "A la derecha", ToTop: "Arriba", ToBottom: "Abajo",
+	SwitchOff: "Desactivar", SwitchOn: "Activar", Rename: "Cambiar el nombre", Properties: "Propiedades",
+	Shortcuts: "Accesos directos", RemoteDesktop: "Escritorio remoto", SharedFolders: "Carpetas compartidas", Terminal: "Terminal (SSH)",
+	WakeUp: "Encender por la red", LockIt: "Bloquear", LockAll: "Bloquear todas las máquinas", GoTo: "Ir a %s",
+	CannotOpen: "No se pudo abrir: %s", NoAddressOf: "Todavía no se conoce la dirección de %s. Escríbela en sus propiedades.",
+	WakeSent: "Se envió la señal para encender %s.", NoHardwareOf: "%s tiene que conectarse una vez antes de poder encenderla por la red.",
+	WantsToLead: "%s quiere quedarse con el ratón y el teclado", LeadDetail: "Esta máquina y las demás pasan a ser controladas por %s.", Allow: "Permitir",
+	PassingTo: "Pasando el ratón y el teclado a %s", PassingDetail: "Las demás máquinas la siguen solas.",
+	AskingFor: "Pidiendo a %s", AllowThere: "Haz clic en Permitir en %s.",
+	NowLeads: "Ahora %s tiene el ratón y el teclado.", NowLeadsHere: "Ahora esta máquina tiene el ratón y el teclado.",
+	LeadRefused: "%s no lo permitió.", LeadFailed: "El ratón y el teclado se quedaron donde estaban: %s no respondió.",
+	NameOnDesk: "Nombre en la mesa", NameOnDeskDetail: "Solo lo que se muestra. La máquina conserva su nombre: %s.",
+	PointerSpeed: "Velocidad del ratón en ella", WheelSpeed: "Velocidad del desplazamiento en ella", ReverseWheel: "Invertir el desplazamiento",
+	Typing: "Escritura", TypingDetail: "Mismos caracteres escribe lo que está impreso en tus teclas. Mismas teclas pulsa la misma tecla allí, lo que es mejor para juegos.",
+	SameKeys: "Mismas teclas", KeyboardThere: "Su teclado: %s",
+	SwapKeys: "Intercambiar teclas", SwapKeysDetail: "Para un Mac, donde los atajos usan otra tecla.",
+	JumpKey: "Atajo para ir a ella", JumpKeyDetail: "El ratón va directo a esta máquina.",
+	AddressOf: "Dirección para los accesos directos", AddressOfDetail: "Para Escritorio remoto, carpetas y SSH. Vacío usa la dirección desde la que se conectó.", Saved: "Guardado",
+	Crossing: "Paso de una pantalla a otra", KeysSection: "Teclado y atajos",
+	KeyboardLayout: "Distribución del teclado de esta máquina", KeyboardLayoutDetail: "Cómo tus teclas se vuelven caracteres en las demás máquinas. Automático sigue la ventana en uso.",
+	DoubleTap: "Pasar con dos toques", DoubleTapDetail: "El ratón solo pasa cuando toca el borde dos veces seguidas.",
+	WithCtrl: "Pasar solo con Ctrl", WithCtrlDetail: "Mantén Ctrl para llevar el ratón a otra pantalla.",
+	LockTogether: "Bloquear todas juntas", LockTogetherDetail: "Cuando se bloquea esta máquina, las demás también.",
+	Mouse: "Ratón", Keyboard: "Teclado", NoSwap: "Ninguna", Decimal: ",",
 }
 
 type Tongue struct{ Tag, Name string }

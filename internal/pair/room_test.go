@@ -3,6 +3,7 @@ package pair
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -247,6 +248,76 @@ func stranger(t *testing.T, addr, name string) *wire.Conn {
 	return c
 }
 
+func TestTheGuestCannotTellTheCodeBeforeItSendsItsNumber(t *testing.T) {
+	t.Parallel()
+	host := newSide(t, "desk", true)
+	c := stranger(t, host.addr, "note")
+	eventually(t, "note shows up", func() bool { return len(host.Present()) == 1 })
+	host.Invite(t.Context(), "note", nil)
+	m, err := c.Read()
+	invite, ok := m.(wire.Invite)
+	if err != nil || !ok {
+		t.Fatalf("got %v %v", m, err)
+	}
+	mine := random()
+	guessed := map[string]bool{}
+	for _, known := range [][]byte{invite.Commit, commitTo(invite.Commit), nil} {
+		for _, sent := range [][]byte{mine, commitTo(mine)} {
+			guessed[digits(c.Transcript(), known, sent)] = true
+		}
+	}
+	c.Write(wire.Nonce{Value: mine})
+	if shown := host.reaches(t, Comparing).Code; guessed[shown] {
+		t.Errorf("the code %s could be worked out from the invitation alone, so a number could be chosen to make it", shown)
+	}
+}
+
+func TestANumberOfAnotherSizeIsRefused(t *testing.T) {
+	t.Parallel()
+	host := newSide(t, "desk", true)
+	c := stranger(t, host.addr, "note")
+	eventually(t, "note shows up", func() bool { return len(host.Present()) == 1 })
+	host.Invite(t.Context(), "note", nil)
+	if m, _ := c.Read(); m.Type() != wire.TypeInvite {
+		t.Fatalf("got %v", m)
+	}
+	c.Write(wire.Nonce{Value: []byte("short")})
+	host.reaches(t, Failed)
+}
+
+func TestANameThatIsWaitingCannotBeTakenFromElsewhere(t *testing.T) {
+	t.Parallel()
+	host := newSide(t, "desk", true)
+	first := &link{peer: Peer{Name: "note", Address: "192.168.1.20"}}
+	if err := host.enter(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := host.enter(&link{peer: Peer{Name: "note", Address: "192.168.1.66"}}); !errors.Is(err, ErrTaken) {
+		t.Errorf("another machine took the place of the one that was waiting: %v", err)
+	}
+	if err := host.enter(&link{peer: Peer{Name: "note", Address: "192.168.1.20"}}); err != nil {
+		t.Errorf("the same machine cannot come back: %v", err)
+	}
+	if err := host.enter(&link{peer: Peer{Name: "other", Address: "192.168.1.20"}}); !errors.Is(err, errBusy) {
+		t.Errorf("one address filled the room: %v", err)
+	}
+}
+
+func TestABusyMachineIsNotAsked(t *testing.T) {
+	t.Parallel()
+	guest := newSide(t, "note", true)
+	guest.opts.Free = func() bool { return false }
+	c := stranger(t, guest.addr, "desk")
+	c.Write(wire.Invite{Commit: commitTo(random())})
+	m, err := c.Read()
+	if consent, ok := m.(wire.Consent); err != nil || !ok || consent.Yes {
+		t.Fatalf("got %v %v", m, err)
+	}
+	if guest.State().Phase != Idle || guest.count(&guest.asked) != 0 {
+		t.Error("a machine that already works with others showed the question")
+	}
+}
+
 func TestACodeCannotBeChosenAfterSeeingTheOther(t *testing.T) {
 	t.Parallel()
 	guest := newSide(t, "note", true)
@@ -303,7 +374,7 @@ func TestNamesThatCannotBeShown(t *testing.T) {
 		"note": true, "Sala 2": true, "escritório": true, "": false, " note": false, "a\nb": false, "a\u202eb": false,
 		strings.Repeat("a", 61): false, "\xff": false,
 	} {
-		if UsableName(name) != want {
+		if wire.UsableName(name) != want {
 			t.Errorf("%q: want %v", name, want)
 		}
 	}
@@ -319,10 +390,18 @@ func TestNamesThatCannotBeShown(t *testing.T) {
 func TestTheListHasALimit(t *testing.T) {
 	t.Parallel()
 	host := newSide(t, "desk", true)
-	for range mostLinks + 5 {
+	for range mostOfOne + 5 {
 		stranger(t, host.addr, "note")
 	}
 	time.Sleep(50 * time.Millisecond)
+	host.Room.mu.Lock()
+	if len(host.links) != mostOfOne {
+		t.Errorf("%d links from one address", len(host.links))
+	}
+	host.Room.mu.Unlock()
+	for n := range mostLinks + 5 {
+		host.enter(&link{peer: Peer{Name: fmt.Sprint("machine", n), Address: fmt.Sprint("192.168.1.", n)}})
+	}
 	host.Room.mu.Lock()
 	defer host.Room.mu.Unlock()
 	if len(host.links) != mostLinks {

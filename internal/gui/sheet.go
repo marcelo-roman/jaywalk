@@ -30,7 +30,7 @@ type sheet struct {
 }
 
 func (v *view) busy() bool {
-	return v.status.Pairing.Phase != pair.Idle || v.adding || v.removing != ""
+	return v.status.Pairing.Phase != pair.Idle || v.adding || v.removing != "" || v.editing != nil || v.leads()
 }
 
 func (v *view) sheet() *sheet {
@@ -39,10 +39,14 @@ func (v *view) sheet() *sheet {
 		return v.guestSheet(p)
 	case p.Phase != pair.Idle:
 		return v.hostSheet(p)
+	case v.leads():
+		return v.leadSheet()
 	case v.adding:
 		return v.addSheet()
 	case v.removing != "":
 		return v.removeSheet()
+	case v.editing != nil:
+		return v.propertiesSheet()
 	}
 	return nil
 }
@@ -218,6 +222,9 @@ func (v *view) guestSheet(p pair.State) *sheet {
 			buttons: []push{{ID: idNo, Name: w.Refuse, Label: w.Refuse}, {ID: idYes, Name: w.Accept + ": " + name, Label: w.Accept, Primary: true}},
 			draw: func(c *canvas, b box) box {
 				b = v.drawCode(c, v.paragraph(c, b, fmt.Sprintf(w.AcceptHint, name), v.theme.Text), p.Code)
+				if p.With.Address != "" {
+					b = v.paragraph(c, b, fmt.Sprintf(w.AskedFrom, p.With.Address), v.theme.Quiet)
+				}
 				if v.state.Server {
 					b = v.paragraph(c, b, w.StopsControlling, warningMark)
 				}
