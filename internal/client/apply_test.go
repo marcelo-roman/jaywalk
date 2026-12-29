@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform/fake"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 var desktop = geom.Rect{X: 0, Y: 0, W: 1280, H: 800}
@@ -33,6 +33,17 @@ func newClient(t *testing.T, swaps map[hid.Usage]hid.Usage) (*Client, *fake.Inje
 
 func pipe(t *testing.T) *wire.Conn {
 	t.Helper()
+	return pipeTo(t, func(wire.Message) {})
+}
+
+func pipeTo(t *testing.T, heard func(wire.Message)) *wire.Conn {
+	t.Helper()
+	conn, _ := connected(t, heard)
+	return conn
+}
+
+func connected(t *testing.T, heard func(wire.Message)) (conn, peer *wire.Conn) {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -53,22 +64,24 @@ func pipe(t *testing.T) *wire.Conn {
 		}
 		go func() {
 			for {
-				if _, err := peer.Read(); err != nil {
+				m, err := peer.Read()
+				if err != nil {
 					return
 				}
+				heard(m)
 			}
 		}()
 		peers <- peer
 	}()
 
-	conn, err := wire.Dial(ln.Addr().String(), []byte("s"), 2*time.Second)
+	conn, err = wire.Dial(ln.Addr().String(), []byte("s"), 2*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
 
 	select {
-	case peer := <-peers:
+	case peer = <-peers:
 		if peer == nil {
 			t.Fatal("the peer never finished the handshake")
 		}
@@ -76,7 +89,7 @@ func pipe(t *testing.T) *wire.Conn {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the peer never answered")
 	}
-	return conn
+	return conn, peer
 }
 
 func calls(t *testing.T, in *fake.Injector) []fake.Call {
@@ -302,8 +315,8 @@ func TestTheArrangementIsRemembered(t *testing.T) {
 
 func TestStatusStartsBeforeAnythingHappens(t *testing.T) {
 	c, _ := newClient(t, nil)
-	if got := c.Status(); got != "starting" {
-		t.Errorf("status is %q, wanted starting", got)
+	if got, server := c.Status(); got != Starting || server != "" {
+		t.Errorf("status is %v %q, wanted starting", got, server)
 	}
 }
 
@@ -311,7 +324,50 @@ func TestWelcomeNamesTheServerInTheStatus(t *testing.T) {
 	c, _ := newClient(t, nil)
 	c.apply(nil, wire.Welcome{Server: "roman-desk"})
 
-	if got := c.Status(); got != "connected to roman-desk" {
-		t.Errorf("status is %q", got)
+	if got, server := c.Status(); got != Connected || server != "roman-desk" {
+		t.Errorf("status is %v %q", got, server)
+	}
+}
+
+func TestThePositionIsToldOnTheEdgeAndSparselyElsewhere(t *testing.T) {
+	c, _ := newClient(t, nil)
+	told := make(chan wire.Pos, 1024)
+	conn := pipeTo(t, func(m wire.Message) {
+		if p, ok := m.(wire.Pos); ok {
+			told <- p
+		}
+	})
+	next := func() wire.Pos {
+		t.Helper()
+		select {
+		case p := <-told:
+			return p
+		case <-time.After(2 * time.Second):
+			t.Fatal("the position was never told")
+			return wire.Pos{}
+		}
+	}
+	c.apply(conn, wire.Enter{X: 600, Y: 400, AreaW: desktop.W, AreaH: desktop.H})
+	if got := next(); got != (wire.Pos{X: 600, Y: 400}) {
+		t.Fatalf("arrived at %v", got)
+	}
+
+	c.toldAt = time.Now().Add(time.Hour)
+	for range 100 {
+		c.apply(conn, wire.MouseRel{DX: 1})
+	}
+	c.apply(conn, wire.MouseRel{DX: 5000})
+	if got := next(); got.X != desktop.Right()-1 {
+		t.Errorf("the moves far from the edge should be quiet, heard %v", got)
+	}
+	c.apply(conn, wire.MouseRel{DX: 1})
+	if got := next(); got.X != desktop.Right()-1 {
+		t.Errorf("every push on the edge should be told, heard %v", got)
+	}
+
+	c.toldAt = time.Now().Add(-tellEvery)
+	c.apply(conn, wire.MouseRel{DX: -500})
+	if got := next(); got.X != desktop.Right()-501 {
+		t.Errorf("heard %v", got)
 	}
 }

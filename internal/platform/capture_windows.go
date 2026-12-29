@@ -11,14 +11,19 @@ import (
 	"syscall"
 	"unsafe"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"golang.org/x/sys/windows"
 )
 
 const wmAppQuit = 0x8003
 
 const recentreMargin = 200
+
+const (
+	parkTimer    = 1
+	parkAtLatest = 50
+)
 
 var active atomic.Pointer[winCapture]
 
@@ -32,6 +37,7 @@ type winCapture struct {
 	anchor  point
 	last    point
 	overlay bool
+	parked  bool
 
 	raw bool
 
@@ -142,7 +148,7 @@ func (c *winCapture) Run(ctx context.Context, events chan<- Event) error {
 
 func (c *winCapture) createOverlay() error {
 	inst, _, _ := procGetModuleHandle.Call(0)
-	class := windows.StringToUTF16Ptr("flitOverlay")
+	class := windows.StringToUTF16Ptr("jaywalkOverlay")
 	wc := wndClassEx{
 		cbSize:        uint32(unsafe.Sizeof(wndClassEx{})),
 		lpfnWndProc:   wndProcCallback,
@@ -157,7 +163,7 @@ func (c *winCapture) createOverlay() error {
 	hwnd, _, err := procCreateWindowEx.Call(
 		wsExLayered|wsExToolWindow|wsExTopMost|wsExNoActivate,
 		uintptr(unsafe.Pointer(class)),
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("flit"))),
+		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr("Jaywalk"))),
 		wsPopup,
 		uintptr(b.X), uintptr(b.Y), uintptr(b.W), uintptr(b.H),
 		0, 0, inst, 0,
@@ -175,14 +181,26 @@ func (c *winCapture) createOverlay() error {
 func (c *winCapture) setGrab(on bool) {
 	if on {
 		c.anchor = point{X: c.bounds.X + c.bounds.W/2, Y: c.bounds.Y + c.bounds.H/2}
-		procShowWindow.Call(uintptr(c.hwnd), swShowNoActivate)
-		c.overlay = true
-		setCursorPos(c.anchor.X, c.anchor.Y)
+		c.parked = false
 		c.last = getCursorPos()
+		c.overlay = true
+		procSetTimer.Call(uintptr(c.hwnd), parkTimer, parkAtLatest, 0)
+		procShowWindow.Call(uintptr(c.hwnd), swShowNoActivate)
 		return
 	}
+	procKillTimer.Call(uintptr(c.hwnd), parkTimer)
 	procShowWindow.Call(uintptr(c.hwnd), swHide)
 	c.overlay = false
+	c.last = getCursorPos()
+}
+
+func (c *winCapture) park() {
+	if !c.overlay || c.parked {
+		return
+	}
+	c.parked = true
+	procKillTimer.Call(uintptr(c.hwnd), parkTimer)
+	setCursorPos(c.anchor.X, c.anchor.Y)
 	c.last = getCursorPos()
 }
 
@@ -209,7 +227,15 @@ var wndProcCallback = windows.NewCallback(func(hwnd windows.Handle, message uint
 	switch message {
 	case wmSetCursor:
 		procSetCursor.Call(0)
+		if c := active.Load(); c != nil {
+			c.park()
+		}
 		return 1
+	case wmTimer:
+		if c := active.Load(); c != nil {
+			c.park()
+		}
+		return 0
 	case wmAppSetGrab:
 		if c := active.Load(); c != nil {
 			c.setGrab(wParam != 0)
@@ -239,7 +265,7 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 	}
 
 	h := (*msLLHook)(unsafe.Pointer(lParam))
-	if h.DwExtraInfo == flitTag {
+	if h.DwExtraInfo == injectedTag {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 		return r
 	}
@@ -258,6 +284,9 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 			c.emit(Event{Kind: MouseMove, DX: dx, DY: dy})
 		}
 
+		if !c.parked {
+			break
+		}
 		if abs32(h.Pt.X-c.anchor.X) > recentreMargin || abs32(h.Pt.Y-c.anchor.Y) > recentreMargin {
 			setCursorPos(c.anchor.X, c.anchor.Y)
 			c.last = getCursorPos()
@@ -295,7 +324,7 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 	}
 
 	h := (*kbdLLHook)(unsafe.Pointer(lParam))
-	if h.DwExtraInfo == flitTag {
+	if h.DwExtraInfo == injectedTag {
 		r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 		return r
 	}

@@ -4,7 +4,7 @@
 
 ```bash
 make build      # this machine
-make windows    # flit.exe + installer, cross-compiled from anywhere
+make windows    # jaywalk.exe, cross-compiled from anywhere
 make mac        # on the Mac itself: needs cgo
 make check      # vet on linux and windows, then the tests
 ```
@@ -40,8 +40,35 @@ against it, both wired to fakes. They cross the pointer by moving into an edge
 and assert what lands on the other side: crossings, typing, drags, the home and
 lock hotkeys, a client that dies, a client with the wrong secret, discovery.
 
+**The window.** `internal/gui/view_test.go` draws every page in both languages, in
+several sizes and scales, and checks that nothing leaves the window or covers
+something else. To see it with the fonts of Windows, without opening a window:
+
+```powershell
+$env:JAYWALK_LOOK = "$env:TEMP"
+go test ./internal/gui -run TestLook
+```
+
 What has no test is what cannot have one here: `internal/platform` proper, the
-Windows GUI and tray, and the installer. Those are the OS.
+host of the window and the tray. Those are the OS.
+
+**The installer.** `scripts/build-installer.ps1` builds it on Windows, with Go and
+[Inno Setup 6](https://jrsoftware.org/isdl.php). `scripts/test-installer.ps1`
+installs it in each role, updates it while it is open and uninstalls it. CI runs
+both. The test refuses a machine that already has Jaywalk, so on your own
+computer run it in Windows Sandbox:
+
+```powershell
+# Once, as administrator. It may ask to restart.
+Enable-WindowsOptionalFeature -Online -All -FeatureName Containers-DisposableClientVM
+
+./scripts/build-installer.ps1 -Version 0.0.0
+./scripts/sandbox.ps1 -Version 0.0.0 -Test   # the automatic test
+./scripts/sandbox.ps1 -Version 0.0.0         # the wizard, by hand
+```
+
+The sandbox is also a second machine: install it there as a client, run the
+server on the computer, and cross the pointer into its window.
 
 ## Debugging in VS Code
 
@@ -54,18 +81,18 @@ The macOS profile therefore uses `mode: exec` over a binary built beforehand at
 a fixed path:
 
 ```bash
-make dev FLIT_SIGN=flit-dev
+make dev JAYWALK_SIGN=jaywalk-dev
 ```
 
 That builds with `-gcflags "all=-N -l"` — no inlining, no optimisation, so
 variables survive to the breakpoint — and signs with a stable identity. See
 [Permissions](permissions.md) for why the identity matters.
 
-## Two traps specific to input hooks
+## Traps specific to input hooks
 
 **Do not breakpoint inside the Windows capture.** The `WH_MOUSE_LL` and
 `WH_KEYBOARD_LL` callbacks have 300 ms (`LowLevelHooksTimeout`). Stop longer
-than that and Windows removes the hook **without saying anything**: flit stays
+than that and Windows removes the hook **without saying anything**: Jaywalk stays
 alive, capturing nothing. It looks exactly like a bug in the capture logic and
 it is the debugger.
 
@@ -77,6 +104,15 @@ On macOS the same shape of problem exists for the event tap: pausing inside the
 tap callback with input grabbed means the keyboard is yours and the debugger's
 at the same time. `home_hotkey` cannot save you there, because the process that
 would handle it is the stopped one.
+
+## The address of a variable given to the system
+
+Go moves the stack of a goroutine when it grows, and a callback from Windows can
+make it grow in the middle of a call. Write `uintptr(unsafe.Pointer(&m))` inside
+the arguments of `Call` or `Syscall`: there the compiler keeps the variable where
+it is. Stored in a variable first, the address goes stale, the system writes over
+the memory of another goroutine, and the program ends minutes later somewhere
+unrelated. `TestAddressesAreTakenInsideTheSystemCall` refuses the second form.
 
 ## Layout of the code
 

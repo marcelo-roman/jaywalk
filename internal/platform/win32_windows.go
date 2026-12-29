@@ -26,6 +26,8 @@ var (
 	procShowWindow            = user32.NewProc("ShowWindow")
 	procSetLayeredWindowAttrs = user32.NewProc("SetLayeredWindowAttributes")
 	procSetCursor             = user32.NewProc("SetCursor")
+	procSetTimer              = user32.NewProc("SetTimer")
+	procKillTimer             = user32.NewProc("KillTimer")
 	procGetCursorPos          = user32.NewProc("GetCursorPos")
 	procSetCursorPos          = user32.NewProc("SetCursorPos")
 	procGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
@@ -41,6 +43,7 @@ const (
 
 	wmQuit         = 0x0012
 	wmSetCursor    = 0x0020
+	wmTimer        = 0x0113
 	wmMouseMove    = 0x0200
 	wmLButtonDown  = 0x0201
 	wmLButtonUp    = 0x0202
@@ -105,7 +108,7 @@ const (
 
 	vkPause = 0x13
 
-	flitTag = 0x464C4954
+	injectedTag = 0x5044434B
 
 	dpiAwarePerMonitorV2 = ^uintptr(3)
 )
@@ -180,7 +183,7 @@ func mouseEvent(flags uint32, dx, dy int32, data uint32) input {
 	var in input
 	in.typ = inputMouse
 	*(*mouseInput)(unsafe.Pointer(&in.data[0])) = mouseInput{
-		dx: dx, dy: dy, mouseData: data, dwFlags: flags, dwExtraInfo: flitTag,
+		dx: dx, dy: dy, mouseData: data, dwFlags: flags, dwExtraInfo: injectedTag,
 	}
 	return in
 }
@@ -189,7 +192,7 @@ func keyEvent(vk, scan uint16, flags uint32) input {
 	var in input
 	in.typ = inputKeyboard
 	*(*keybdInput)(unsafe.Pointer(&in.data[0])) = keybdInput{
-		wVk: vk, wScan: scan, dwFlags: flags, dwExtraInfo: flitTag,
+		wVk: vk, wScan: scan, dwFlags: flags, dwExtraInfo: injectedTag,
 	}
 	return in
 }

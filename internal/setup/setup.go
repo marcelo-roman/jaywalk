@@ -4,11 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
+	"slices"
+	"sort"
 	"strings"
 
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
 )
 
 const (
@@ -89,6 +92,83 @@ func (s *State) Remove(name string) {
 		}
 	}
 	s.Screens = out
+}
+
+func (s State) Joined() bool {
+	if len(s.Screens) < 2 {
+		return true
+	}
+	seen := map[string]bool{s.Screens[0].Name: true}
+	queue := []Screen{s.Screens[0]}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, d := range [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+			if next := s.At(cur.X+d[0], cur.Y+d[1]); next != nil && !seen[next.Name] {
+				seen[next.Name] = true
+				queue = append(queue, *next)
+			}
+		}
+	}
+	return len(seen) == len(s.Screens)
+}
+
+func (s *State) Gather() {
+	loose := s.Screens
+	sort.SliceStable(loose, func(i, j int) bool {
+		if loose[i].Y != loose[j].Y {
+			return loose[i].Y < loose[j].Y
+		}
+		return loose[i].X < loose[j].X
+	})
+	s.Screens = nil
+	for _, e := range loose {
+		s.Screens = append(s.Screens, e)
+		if s.Joined() {
+			continue
+		}
+		s.Screens = s.Screens[:len(s.Screens)-1]
+		s.Screens = append(s.Screens, s.beside(e))
+	}
+}
+
+func (s *State) beside(e Screen) Screen {
+	best, distance := e, Cols*Cols+Rows*Rows
+	for y := range Rows {
+		for x := range Cols {
+			if s.At(x, y) != nil {
+				continue
+			}
+			d := (x-e.X)*(x-e.X) + (y-e.Y)*(y-e.Y)
+			next := State{Screens: append(slices.Clone(s.Screens), Screen{e.Name, x, y})}
+			if d < distance && next.Joined() {
+				best, distance = Screen{e.Name, x, y}, d
+			}
+		}
+	}
+	return best
+}
+
+func Center(screens []Screen) []Screen {
+	if len(screens) == 0 {
+		return screens
+	}
+	minX, minY, maxX, maxY := screens[0].X, screens[0].Y, screens[0].X, screens[0].Y
+	for _, e := range screens {
+		minX, maxX = min(minX, e.X), max(maxX, e.X)
+		minY, maxY = min(minY, e.Y), max(maxY, e.Y)
+	}
+	dx := max(0, (Cols-(maxX-minX+1))/2) - minX
+	dy := max(0, (Rows-(maxY-minY+1))/2) - minY
+	out := make([]Screen, len(screens))
+	for i, e := range screens {
+		out[i] = Screen{Name: e.Name, X: e.X + dx, Y: e.Y + dy}
+	}
+	return out
+}
+
+func SameArrangement(a, b []Screen) bool {
+	return reflect.DeepEqual(links(a), links(b))
 }
 
 func OfText(text, start string) []Screen {
@@ -173,17 +253,11 @@ func arrange(l *layout.Layout, start string) []Screen {
 		at[n], taken[spot] = spot, true
 	}
 
-	minX, minY := 0, 0
-	for _, p := range at {
-		minX = min(minX, p[0])
-		minY = min(minY, p[1])
-	}
 	out := make([]Screen, 0, len(at))
 	for _, n := range l.Names() {
-		p := at[n]
-		out = append(out, Screen{Name: n, X: p[0] - minX, Y: p[1] - minY})
+		out = append(out, Screen{Name: n, X: at[n][0], Y: at[n][1]})
 	}
-	return out
+	return Center(out)
 }
 
 func loadOrEmpty(path string) (*config.Config, error) {

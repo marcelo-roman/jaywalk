@@ -3,9 +3,9 @@ package server
 import (
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func (s *Server) justEntered(side geom.Side) bool {
@@ -35,6 +35,21 @@ func (s *Server) reachable(name string) bool {
 		return true
 	}
 	return s.sessionOf(name) != nil
+}
+
+func (s *Server) nearest(from string, side geom.Side) (string, bool) {
+	passed := map[string]bool{from: true}
+	for {
+		next, ok := s.layout.Neighbor(from, side)
+		if !ok || passed[next] {
+			return "", false
+		}
+		if s.reachable(next) {
+			return next, true
+		}
+		passed[next] = true
+		from = next
+	}
 }
 
 func (s *Server) boundsOf(name string) geom.Rect {
@@ -75,6 +90,7 @@ func (s *Server) crossTo(name string, at geom.Point, inputFrom geom.Side) {
 
 	if name == s.opts.Name {
 		s.active = name
+		s.where.Store(name)
 		s.cap.Grab(false)
 		s.cap.Warp(at)
 		s.pos = at
@@ -90,6 +106,7 @@ func (s *Server) crossTo(name string, at geom.Point, inputFrom geom.Side) {
 		s.cap.Grab(true)
 	}
 	s.active = name
+	s.where.Store(name)
 	s.pos = at
 	area := s.boundsOf(name)
 	ses.send(wire.Enter{

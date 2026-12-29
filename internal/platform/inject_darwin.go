@@ -10,8 +10,8 @@ import "C"
 import (
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
 )
 
 const doubleClickWindow = 400 * time.Millisecond
@@ -51,12 +51,13 @@ func (i *macInjector) Move(p geom.Point) {
 			break
 		}
 	}
-	C.flit_post_move(C.double(p.X), C.double(p.Y), C.int(drag), C.uint64_t(i.flags))
+	C.jaywalk_post_move(C.double(p.X), C.double(p.Y), C.int(drag), C.uint64_t(i.flags))
 }
 
-func (i *macInjector) MoveBy(dx, dy int32) {
+func (i *macInjector) MoveBy(dx, dy int32) geom.Point {
 	p := cursorPos()
 	i.Move(geom.Point{X: p.X + dx, Y: p.Y + dy})
+	return cursorPos()
 }
 
 func (i *macInjector) Cursor() geom.Point { return cursorPos() }
@@ -74,7 +75,7 @@ func (i *macInjector) Button(b uint8, down bool) {
 	} else {
 		delete(i.buttons, b)
 	}
-	C.flit_post_button(C.int(b), cbool(down), C.double(i.pos.X), C.double(i.pos.Y),
+	C.jaywalk_post_button(C.int(b), cbool(down), C.double(i.pos.X), C.double(i.pos.Y),
 		C.int(i.clicks), C.uint64_t(i.flags))
 }
 
@@ -85,7 +86,7 @@ func (i *macInjector) Wheel(dx, dy int32) {
 	i.accX -= nx * WheelNotch
 	i.accY -= ny * WheelNotch
 	if nx != 0 || ny != 0 {
-		C.flit_post_scroll(C.int32_t(ny), C.int32_t(nx))
+		C.jaywalk_post_scroll(C.int32_t(ny), C.int32_t(nx))
 	}
 }
 
@@ -107,7 +108,7 @@ func (i *macInjector) Key(u hid.Usage, down bool) {
 	} else {
 		delete(i.keys, u)
 	}
-	C.flit_post_key(C.uint16_t(code), cbool(down), C.uint64_t(i.flags))
+	C.jaywalk_post_key(C.uint16_t(code), cbool(down), C.uint64_t(i.flags))
 }
 
 func withGroupFlags(f uint64) uint64 {

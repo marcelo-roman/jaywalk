@@ -9,13 +9,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
-	"flit/internal/mdns"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/mdns"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 type Options struct {
@@ -48,6 +48,8 @@ type Server struct {
 	parts     chan *session
 	sized     chan boundsChange
 	positions chan positionOf
+	arranged  chan *layout.Layout
+	over      chan struct{}
 
 	clients map[string]*session
 	screens map[string]screen
@@ -69,6 +71,7 @@ type Server struct {
 
 	connected atomic.Int32
 	present   atomic.Value
+	where     atomic.Value
 }
 
 func New(l *layout.Layout, opts Options) (*Server, error) {
@@ -96,12 +99,15 @@ func New(l *layout.Layout, opts Options) (*Server, error) {
 		parts:     make(chan *session, 8),
 		sized:     make(chan boundsChange, 8),
 		positions: make(chan positionOf, 256),
+		arranged:  make(chan *layout.Layout, 1),
+		over:      make(chan struct{}),
 		clients:   map[string]*session{},
 		screens:   map[string]screen{},
 		active:    opts.Name,
 		held:      map[uint8]bool{},
 		keys:      map[hid.Usage]bool{},
 	}
+	s.where.Store(opts.Name)
 	return s, nil
 }
 
@@ -138,7 +144,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	s.log.Info("flit server up",
+	s.log.Info("server up",
 		"screen", s.opts.Name,
 		"listen", ln.Addr().String(),
 		"desktop", fmt.Sprintf("%dx%d", s.cap.Bounds().W, s.cap.Bounds().H),
@@ -228,6 +234,7 @@ func (s *Server) handshake(ctx context.Context, nc net.Conn) {
 }
 
 func (s *Server) loop(ctx context.Context) {
+	defer s.end()
 	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
 	for {
@@ -242,12 +249,21 @@ func (s *Server) loop(ctx context.Context) {
 			s.part(ses)
 		case c := <-s.sized:
 			s.resize(c)
+		case l := <-s.arranged:
+			s.arrange(l)
 		case p := <-s.positions:
 			s.wherePointerIs(p)
 		case <-ping.C:
 			s.sweep()
 			s.measure()
 		}
+	}
+}
+
+func (s *Server) end() {
+	close(s.over)
+	for _, ses := range s.clients {
+		ses.close()
 	}
 }
 

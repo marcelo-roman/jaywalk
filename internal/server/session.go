@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 const (
@@ -110,21 +110,41 @@ func (s *session) writeLoop() {
 }
 
 func (s *session) freshest(m wire.Message) (send, carry wire.Message) {
-	if _, ok := m.(wire.Mouse); !ok {
-		return m, nil
-	}
 	for {
+		if !isMove(m) {
+			return m, nil
+		}
 		select {
 		case next := <-s.out:
-			if _, ok := next.(wire.Mouse); ok {
-				m = next
-				continue
+			joined, ok := join(m, next)
+			if !ok {
+				return m, next
 			}
-			return m, next
+			m = joined
 		default:
 			return m, nil
 		}
 	}
+}
+
+func isMove(m wire.Message) bool {
+	switch m.(type) {
+	case wire.Mouse, wire.MouseRel:
+		return true
+	}
+	return false
+}
+
+func join(m, next wire.Message) (wire.Message, bool) {
+	switch v := next.(type) {
+	case wire.Mouse:
+		_, ok := m.(wire.Mouse)
+		return v, ok
+	case wire.MouseRel:
+		before, ok := m.(wire.MouseRel)
+		return wire.MouseRel{DX: before.DX + v.DX, DY: before.DY + v.DY}, ok
+	}
+	return nil, false
 }
 
 func (s *session) readLoop(bounds chan<- boundsChange, positions chan<- positionOf) {

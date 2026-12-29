@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
 	"gopkg.in/yaml.v3"
 )
 
@@ -107,12 +107,12 @@ func Load(path string) (*Config, error) {
 }
 
 func searchPaths() []string {
-	paths := []string{"flit.yaml", "flit.yml"}
+	paths := []string{"jaywalk.yaml", "jaywalk.yml"}
 	if dir, err := os.UserConfigDir(); err == nil {
-		paths = append(paths, filepath.Join(dir, "flit", "flit.yaml"))
+		paths = append(paths, filepath.Join(dir, "jaywalk", "jaywalk.yaml"))
 	}
 	if home, err := os.UserHomeDir(); err == nil {
-		paths = append(paths, filepath.Join(home, ".config", "flit", "flit.yaml"))
+		paths = append(paths, filepath.Join(home, ".config", "jaywalk", "jaywalk.yaml"))
 	}
 	return paths
 }
@@ -128,16 +128,16 @@ func Find() string {
 
 func DefaultConfigFile() string {
 	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "flit", "flit.yaml")
+		return filepath.Join(dir, "jaywalk", "jaywalk.yaml")
 	}
-	return "flit.yaml"
+	return "jaywalk.yaml"
 }
 
 func DefaultSecretFile() string {
 	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "flit", "secret")
+		return filepath.Join(dir, "jaywalk", "secret")
 	}
-	return filepath.Join(".", "flit.secret")
+	return filepath.Join(".", "jaywalk.secret")
 }
 
 func Expand(path string) string {
@@ -152,7 +152,7 @@ func Expand(path string) string {
 }
 
 func (c *Config) ResolveSecret() ([]byte, error) {
-	if v := os.Getenv("FLIT_SECRET"); v != "" {
+	if v := os.Getenv("JAYWALK_SECRET"); v != "" {
 		return []byte(strings.TrimSpace(v)), nil
 	}
 	if c.Secret != "" {
@@ -182,7 +182,7 @@ func (c *Config) Save(path string) error {
 	if err != nil {
 		return err
 	}
-	header := "# Written by flit. Editing it by hand still works.\n\n"
+	header := "# Written by Jaywalk. Editing it by hand still works.\n\n"
 	path = Expand(path)
 	if dir := filepath.Dir(path); dir != "" {
 		os.MkdirAll(dir, 0o700)
@@ -202,7 +202,7 @@ func (c *Config) LogPath() string {
 	if c.LogFile != "" {
 		return c.beside(c.LogFile)
 	}
-	name := "flit-" + c.ScreenName() + ".log"
+	name := "jaywalk-" + c.ScreenName() + ".log"
 	if c.dir != "" {
 		return filepath.Join(c.dir, name)
 	}

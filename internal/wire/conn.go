@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"bufio"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
@@ -22,9 +23,10 @@ const (
 	maxFrame         = 1 << 16
 	handshakeSz      = 4 + 1 + nonceLen
 	handshakeTimeout = 10 * time.Second
+	readAhead        = 4096
 )
 
-var magic = [4]byte{'F', 'L', 'I', 'T'}
+var magic = [4]byte{'P', 'D', 'C', 'K'}
 
 var ErrVersion = errors.New("wire: protocol version mismatch")
 
@@ -37,6 +39,7 @@ type Conn struct {
 	sendCtr uint64
 	recvCtr uint64
 
+	in  *bufio.Reader
 	hdr []byte
 	buf []byte
 }
@@ -78,6 +81,7 @@ func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
 	}
 	return &Conn{
 		net:  nc,
+		in:   bufio.NewReaderSize(nc, readAhead),
 		hdr:  make([]byte, 4),
 		buf:  make([]byte, maxFrame),
 		send: send,
@@ -107,7 +111,7 @@ func greet(nc net.Conn) (mine, theirs []byte, err error) {
 
 func checkGreeting(theirs []byte) error {
 	if string(theirs[:4]) != string(magic[:]) {
-		return errors.New("wire: not a flit peer")
+		return errors.New("wire: not a Jaywalk peer")
 	}
 	if theirs[4] != Version {
 		return fmt.Errorf("%w: peer speaks v%d, this build speaks v%d", ErrVersion, theirs[4], Version)
@@ -127,11 +131,11 @@ func saltFor(isClient bool, mine, theirs []byte) []byte {
 }
 
 func keys(secret, salt []byte, isClient bool) (send, recv cipher.AEAD, err error) {
-	c2s, err := aead(secret, salt, "flit v1 client to server")
+	c2s, err := aead(secret, salt, "jaywalk v1 client to server")
 	if err != nil {
 		return nil, nil, err
 	}
-	s2c, err := aead(secret, salt, "flit v1 server to client")
+	s2c, err := aead(secret, salt, "jaywalk v1 server to client")
 	if err != nil {
 		return nil, nil, err
 	}
@@ -177,14 +181,14 @@ func (c *Conn) Write(m Message) error {
 }
 
 func (c *Conn) Read() (Message, error) {
-	if _, err := io.ReadFull(c.net, c.hdr); err != nil {
+	if _, err := io.ReadFull(c.in, c.hdr); err != nil {
 		return nil, err
 	}
 	n := int(binary.BigEndian.Uint32(c.hdr))
 	if n < c.recv.Overhead() || n > maxFrame {
 		return nil, fmt.Errorf("wire: bad frame size %d", n)
 	}
-	if _, err := io.ReadFull(c.net, c.buf[:n]); err != nil {
+	if _, err := io.ReadFull(c.in, c.buf[:n]); err != nil {
 		return nil, err
 	}
 	nonce := nonceFor(c.recvCtr)
@@ -194,6 +198,15 @@ func (c *Conn) Read() (Message, error) {
 		return nil, errors.New("wire: decrypt failed, secrets do not match")
 	}
 	return Decode(plain)
+}
+
+func (c *Conn) Waiting() bool {
+	n := c.in.Buffered()
+	if n < len(c.hdr) {
+		return false
+	}
+	size, _ := c.in.Peek(len(c.hdr))
+	return n-len(c.hdr) >= int(binary.BigEndian.Uint32(size))
 }
 
 func (c *Conn) SetReadDeadline(t time.Time) error { return c.net.SetReadDeadline(t) }

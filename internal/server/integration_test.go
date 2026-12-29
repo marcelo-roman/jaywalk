@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"flit/internal/client"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
-	"flit/internal/platform/fake"
-	"flit/internal/server"
+	"github.com/marcelo-roman/jaywalk/internal/client"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
+	"github.com/marcelo-roman/jaywalk/internal/server"
 )
 
 type pair struct {
@@ -206,9 +206,12 @@ func TestTheServerCountsTheClientAsConnected(t *testing.T) {
 	}
 }
 
-func TestTheStatusNamesHowManyAreConnected(t *testing.T) {
+func TestTheServerCountsMachinesAndKnowsWhereThePointerIs(t *testing.T) {
 	p := newPair(t, client.Options{})
-	waitUntil(t, "the status never mentioned a screen", func() bool {
-		return p.srv.Status() == "1 screen connected"
-	})
+	if got := p.srv.Active(); got != "srv" {
+		t.Errorf("the pointer starts on srv, got %q", got)
+	}
+	waitUntil(t, "the machine was never counted", func() bool { return p.srv.Machines() == 1 })
+	p.cross(t)
+	waitUntil(t, "the pointer never showed up on cli", func() bool { return p.srv.Active() == "cli" })
 }

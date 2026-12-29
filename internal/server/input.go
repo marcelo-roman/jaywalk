@@ -1,11 +1,11 @@
 package server
 
 import (
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func (s *Server) handle(e platform.Event) {
@@ -107,8 +107,8 @@ func (s *Server) wherePointerIs(p positionOf) {
 	if side == geom.NoSide || !s.mayCross() || s.justEntered(side) {
 		return
 	}
-	next, ok := s.layout.Neighbor(s.active, side)
-	if !ok || !s.reachable(next) {
+	next, ok := s.nearest(s.active, side)
+	if !ok {
 		return
 	}
 	s.crossTo(next, geom.Entry(b, p.at, side, s.boundsOf(next)), side.Opposite())
@@ -122,8 +122,8 @@ func (s *Server) moveAtHome(e platform.Event) {
 		s.edgeSide = geom.NoSide
 		return
 	}
-	next, ok := s.layout.Neighbor(s.opts.Name, side)
-	if !ok || !s.reachable(next) {
+	next, ok := s.nearest(s.opts.Name, side)
+	if !ok {
 		s.edgeSide = geom.NoSide
 		return
 	}

@@ -1,6 +1,11 @@
 package server
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
+)
 
 func TestArrangementTextIsSorted(t *testing.T) {
 	got := arrangementText(map[string]map[string]string{
@@ -24,5 +29,23 @@ func TestArrangementTextMarksALoneScreen(t *testing.T) {
 func TestArrangementTextOfNothingIsEmpty(t *testing.T) {
 	if got := arrangementText(nil); got != "" {
 		t.Errorf("want empty, got %q", got)
+	}
+}
+
+func TestNewScreenFindsAPlaceWhenTheSidesOfTheServerAreTaken(t *testing.T) {
+	l := layout.New()
+	for i, side := range geom.Sides {
+		l.Link("srv", side, string(rune('a'+i)))
+	}
+	l.Mirror()
+	s := &Server{opts: Options{Name: "srv"}, layout: l}
+	beside, side, ok := s.freePlace()
+	if !ok || beside == "srv" {
+		t.Fatalf("got %q %v %v", beside, side, ok)
+	}
+	l.Link(beside, side, "new")
+	l.Mirror()
+	if err := l.Validate("srv"); err != nil {
+		t.Error(err)
 	}
 }

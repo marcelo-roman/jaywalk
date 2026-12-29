@@ -6,8 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func (s *Server) join(ses *session) {
@@ -19,38 +20,79 @@ func (s *Server) join(ses *session) {
 		old.close()
 	}
 	s.clients[ses.name] = ses
-	s.connected.Store(int32(len(s.clients)))
-	s.notePresent()
 
-	changed := false
 	for name, area := range screensOf(ses) {
 		s.screens[name] = screen{machine: ses.name, area: area}
-		if s.layout.Has(name) {
-			continue
-		}
-		side, ok := s.layout.Free(s.opts.Name)
-		if !ok {
-			s.log.Warn("no place left for a new screen", "screen", name)
-			continue
-		}
-		s.layout.Link(s.opts.Name, side, name)
-		s.layout.Mirror()
-		s.log.Info("new screen took a place", "screen", name, "side", side)
-		changed = true
 	}
+	s.placeEverybody()
+	s.notePresent()
 	s.log.Info("client joined", "screen", ses.name,
 		"desktop", fmt.Sprintf("%dx%d", ses.bounds.W, ses.bounds.H),
 		"monitors", len(ses.monitors),
 		"from", ses.conn.RemoteAddr().String())
-	if changed && s.opts.OnLayout != nil {
-		go s.opts.OnLayout(s.layout.Config())
-	}
 	s.countArrangement()
 
 	go func() {
 		<-ses.done
-		s.parts <- ses
+		select {
+		case s.parts <- ses:
+		case <-s.over:
+		}
 	}()
+}
+
+func (s *Server) placeEverybody() {
+	changed := false
+	for _, name := range s.connectedScreens() {
+		if s.layout.Has(name) {
+			continue
+		}
+		beside, side, ok := s.freePlace()
+		if !ok {
+			s.log.Warn("no place left for a new screen", "screen", name)
+			continue
+		}
+		s.layout.Link(beside, side, name)
+		s.layout.Mirror()
+		s.log.Info("new screen took a place", "screen", name, "side", side)
+		changed = true
+	}
+	if changed && s.opts.OnLayout != nil {
+		go s.opts.OnLayout(s.layout.Config())
+	}
+}
+
+func (s *Server) connectedScreens() []string {
+	names := make([]string, 0, len(s.screens))
+	for n := range s.screens {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (s *Server) Arrange(l *layout.Layout) {
+	select {
+	case s.arranged <- l:
+	case <-s.over:
+	}
+}
+
+func (s *Server) arrange(l *layout.Layout) {
+	s.layout = l
+	s.edgeSide = geom.NoSide
+	s.placeEverybody()
+	s.countArrangement()
+	s.log.Info("the screens were rearranged", "screens", l.Names())
+}
+
+func (s *Server) freePlace() (string, geom.Side, bool) {
+	for _, name := range append([]string{s.opts.Name}, s.layout.Names()...) {
+		if side, ok := s.layout.Free(name); ok {
+			return name, side, true
+		}
+	}
+	return "", geom.NoSide, false
 }
 
 func (s *Server) part(ses *session) {
@@ -58,8 +100,6 @@ func (s *Server) part(ses *session) {
 		return
 	}
 	delete(s.clients, ses.name)
-	s.connected.Store(int32(len(s.clients)))
-	s.notePresent()
 	s.log.Info("client left", "screen", ses.name, "dropped", ses.dropped.Load())
 
 	leftActive := false
@@ -71,15 +111,11 @@ func (s *Server) part(ses *session) {
 			leftActive = true
 		}
 		delete(s.screens, name)
-		s.layout.Remove(name)
 	}
+	s.notePresent()
 	if leftActive {
 		s.goHome()
 	}
-	if s.opts.OnLayout != nil {
-		go s.opts.OnLayout(s.layout.Config())
-	}
-	s.countArrangement()
 }
 
 func (s *Server) sweep() {
@@ -109,13 +145,10 @@ func (s *Server) Connected() []string {
 }
 
 func (s *Server) notePresent() {
-	names := make([]string, 0, len(s.clients)+1)
-	names = append(names, s.opts.Name)
-	for n := range s.clients {
-		names = append(names, n)
-	}
+	names := append(s.connectedScreens(), s.opts.Name)
 	sort.Strings(names)
 	s.present.Store(names)
+	s.connected.Store(int32(len(s.clients)))
 }
 
 func screensOf(ses *session) map[string]geom.Rect {

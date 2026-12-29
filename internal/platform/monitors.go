@@ -1,5 +1,5 @@
 package platform
 
-import "flit/internal/geom"
+import "github.com/marcelo-roman/jaywalk/internal/geom"
 
 func Monitors() []geom.Rect { return monitors() }

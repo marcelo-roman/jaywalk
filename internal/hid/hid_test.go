@@ -87,3 +87,25 @@ func TestByName(t *testing.T) {
 		t.Error("banana is not a key")
 	}
 }
+
+func TestEveryKeyReachesLinux(t *testing.T) {
+	for _, table := range []map[Usage]uint16{toVK, toKeyCode} {
+		for u := range table {
+			if _, ok := ToKeyCode(u); !ok {
+				t.Errorf("usage %#x has no key code", u)
+			}
+		}
+	}
+	for u := range toScan {
+		if _, ok := ToKeyCode(u); !ok {
+			t.Errorf("usage %#x reaches Windows but not Linux", u)
+		}
+	}
+	seen := map[uint16]Usage{}
+	for u, c := range toKeyCode {
+		if other, twice := seen[c]; twice && u != NonUSHash && other != NonUSHash {
+			t.Errorf("usages %#x and %#x share the key code %d", u, other, c)
+		}
+		seen[c] = u
+	}
+}

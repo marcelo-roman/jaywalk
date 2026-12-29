@@ -17,7 +17,7 @@ func newInjector() (Injector, error) {
 
 func unsupported() error {
 	if runtime.GOOS == "darwin" {
-		return fmt.Errorf("flit needs cgo on macOS: build with CGO_ENABLED=1")
+		return fmt.Errorf("Jaywalk needs cgo on macOS: build with CGO_ENABLED=1")
 	}
-	return fmt.Errorf("flit has no input backend for %s yet", runtime.GOOS)
+	return fmt.Errorf("Jaywalk has no input backend for %s yet", runtime.GOOS)
 }

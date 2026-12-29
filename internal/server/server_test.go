@@ -4,17 +4,18 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
-	"flit/internal/client"
-	"flit/internal/config"
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/layout"
-	"flit/internal/mdns"
-	"flit/internal/platform/fake"
-	"flit/internal/server"
+	"github.com/marcelo-roman/jaywalk/internal/client"
+	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/mdns"
+	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
+	"github.com/marcelo-roman/jaywalk/internal/server"
 )
 
 const discovered = "discovered"
@@ -27,8 +28,11 @@ var (
 type rig struct {
 	cap        *fake.Capture
 	in         *fake.Injector
+	srv        *server.Server
+	cli        *client.Client
 	stop       context.CancelFunc
 	stopClient context.CancelFunc
+	stopServer context.CancelFunc
 }
 
 func newRig(t *testing.T, opts server.Options) *rig {
@@ -65,7 +69,8 @@ func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	go srv.Serve(ctx)
+	serverCtx, cancelServer := context.WithCancel(ctx)
+	go srv.Serve(serverCtx)
 
 	switch connect {
 	case "":
@@ -100,7 +105,7 @@ func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 	go c.Run(clientCtx)
 	cap.Started()
 
-	r := &rig{cap: cap, in: in, stop: cancel, stopClient: cancelClient}
+	r := &rig{cap: cap, in: in, srv: srv, cli: c, stop: cancel, stopClient: cancelClient, stopServer: cancelServer}
 	t.Cleanup(cancel)
 	r.waitForClient(t)
 	return r
@@ -413,7 +418,7 @@ func TestUnknownScreenJoinsOnItsOwn(t *testing.T) {
 	}
 }
 
-func TestScreenThatLeavesLosesItsPlace(t *testing.T) {
+func TestScreenThatLeavesKeepsItsPlace(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	l := layout.New()
@@ -464,15 +469,128 @@ func TestScreenThatLeavesLosesItsPlace(t *testing.T) {
 	}
 
 	stopClient()
-	deadline := time.After(5 * time.Second)
-	for {
-		select {
-		case screens := <-arrangements:
-			if _, still := screens["passer-by"]; !still && len(screens["srv"]) == 0 {
-				return
-			}
-		case <-deadline:
-			t.Fatal("the screen that left kept its place in the arrangement")
+	deadline := time.Now().Add(5 * time.Second)
+	for srv.Machines() > 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("the server never noticed that the machine left")
 		}
+		time.Sleep(5 * time.Millisecond)
 	}
+	if got := srv.Connected(); len(got) != 1 || got[0] != "srv" {
+		t.Errorf("only the server is within reach, got %v", got)
+	}
+	select {
+	case screens := <-arrangements:
+		t.Errorf("the arrangement should stay as it was, got %v", screens)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+
+func TestRearrangingTheScreensKeepsEverybodyConnected(t *testing.T) {
+	r := newRig(t, server.Options{})
+	r.back()
+	r.waitFor(t, "reset")
+	r.drain()
+
+	l := layout.New()
+	l.Link("srv", geom.Left, "cli")
+	l.Mirror()
+	r.srv.Arrange(l)
+	deadline := time.Now().Add(2 * time.Second)
+	for r.cli.Arrangement() != "cli>right>srv\nsrv>left>cli\n" {
+		if phase, _ := r.cli.Status(); phase != client.Connected {
+			t.Fatal("the client lost the connection when the screens were rearranged")
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the client was not told, it still has %q", r.cli.Arrangement())
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+	r.cap.Move(5, 0)
+	time.Sleep(50 * time.Millisecond)
+	if got := r.srv.Active(); got != "srv" {
+		t.Fatalf("nobody is on the right anymore, but the pointer went to %s", got)
+	}
+	r.cap.MoveTo(geom.Point{X: 0, Y: 540})
+	r.cap.Move(-5, 0)
+	if c := r.waitFor(t, "move"); c.Pos.X < clientDesktop.W-40 {
+		t.Fatalf("entered at %v, want the right edge of the client", c.Pos)
+	}
+}
+
+func TestAConnectedScreenLeftOutOfTheArrangementGetsAPlace(t *testing.T) {
+	stored := make(chan map[string]map[string]string, 4)
+	r := newRig(t, server.Options{OnLayout: func(m map[string]map[string]string) { stored <- m }})
+	r.back()
+
+	alone := layout.New()
+	alone.Declare("srv")
+	r.srv.Arrange(alone)
+	select {
+	case screens := <-stored:
+		if len(screens["cli"]) == 0 {
+			t.Fatalf("the client is connected and got no place: %v", screens)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the new arrangement was not stored")
+	}
+}
+
+func TestAServerThatEndsLetsTheClientsGoAtOnce(t *testing.T) {
+	r := newRig(t, server.Options{})
+	start := time.Now()
+	r.stopServer()
+	for {
+		if phase, _ := r.cli.Status(); phase != client.Connected {
+			break
+		}
+		if time.Since(start) > time.Second {
+			t.Fatal("the client still believes in a server that ended")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	r.srv.Arrange(layout.New())
+}
+
+func TestThePointerPassesOverADisconnectedScreen(t *testing.T) {
+	r := newRig(t, server.Options{})
+	r.back()
+	r.waitFor(t, "reset")
+	r.drain()
+
+	l := layout.New()
+	l.Link("srv", geom.Right, "asleep")
+	l.Link("asleep", geom.Right, "cli")
+	l.Mirror()
+	r.srv.Arrange(l)
+	waitUntil(t, "the new arrangement", func() bool { return strings.Contains(r.cli.Arrangement(), "asleep") })
+
+	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+	r.cap.Move(5, 0)
+	r.waitFor(t, "move")
+	if got := r.srv.Active(); got != "cli" {
+		t.Fatalf("the pointer is on %s, want the screen after the one that is asleep", got)
+	}
+	r.back()
+	waitUntil(t, "the pointer to come back over the screen that is asleep", func() bool { return r.srv.Active() == "srv" })
+}
+
+func TestAnArrangementInACircleHasAnEnd(t *testing.T) {
+	r := newRig(t, server.Options{})
+	r.back()
+	r.waitFor(t, "reset")
+
+	l := layout.New()
+	l.Link("srv", geom.Up, "asleep")
+	l.Link("asleep", geom.Up, "srv")
+	l.Link("srv", geom.Right, "cli")
+	r.srv.Arrange(l)
+	waitUntil(t, "the new arrangement", func() bool { return strings.Contains(r.cli.Arrangement(), "asleep") })
+	r.cap.MoveTo(geom.Point{X: 900, Y: 0})
+	r.cap.Move(0, -5)
+	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+	r.cap.Move(5, 0)
+	r.waitFor(t, "move")
 }

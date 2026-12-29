@@ -3,7 +3,7 @@ package layout
 import (
 	"testing"
 
-	"flit/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
 )
 
 func TestMirrorFillsTheWayBack(t *testing.T) {

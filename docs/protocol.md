@@ -10,12 +10,12 @@ Both sides send the same 21 bytes at once, then read the other's:
 ```
  0      3  4        5                     20
 ┌────────┬──┬─────────────────────────────┐
-│ "FLIT" │ 1│  16 random bytes (nonce)    │
+│ "PDCK" │ 1│  16 random bytes (nonce)    │
 └────────┴──┴─────────────────────────────┘
   magic   version        salt half
 ```
 
-A peer whose magic does not match is not flit. A peer whose version does not
+A peer whose magic does not match is not Jaywalk. A peer whose version does not
 match fails with `ErrVersion`, naming both versions, because two machines
 running different builds is the common cause.
 
@@ -24,13 +24,13 @@ feeds HKDF-SHA256 over the shared secret, producing two AES-256-GCM keys from
 two different info strings:
 
 ```
-c2s = HKDF(secret, salt, "flit v1 client to server")
-s2c = HKDF(secret, salt, "flit v1 server to client")
+c2s = HKDF(secret, salt, "jaywalk v1 client to server")
+s2c = HKDF(secret, salt, "jaywalk v1 server to client")
 ```
 
 Each direction gets its own key, so a frame can never be replayed back at its
 sender. There is no certificate and no identity beyond the secret: whoever holds
-the file is trusted, which is why `flit keygen` writes it `0600` and why
+the file is trusted, which is why `jaywalk keygen` writes it `0600` and why
 discovery alone proves nothing.
 
 The handshake itself is in the clear, so a wrong secret shows up on the first
@@ -92,6 +92,14 @@ curve, so the client can apply its own sensitivity once instead of inheriting
 the server's. `Pos` closes the loop — the client reports where the pointer truly
 landed, because a client desktop can refuse a coordinate (a display went away,
 or the OS clamped it).
+
+The client sends `Pos` for every move that ends on an edge, which is where the
+server decides to cross, and at most every 50 ms anywhere else. Answering all of
+them would double the traffic of a 1000 Hz mouse for nothing.
+
+Moves that are already waiting to be sent, or already received, become one with
+the sum of their deltas. Nothing waits for company: a move that is alone goes at
+once, and a move never passes a key or a button.
 
 ### Liveness
 

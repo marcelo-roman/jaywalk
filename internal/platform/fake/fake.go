@@ -4,9 +4,9 @@ import (
 	"context"
 	"sync"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
 )
 
 type Capture struct {
@@ -145,10 +145,11 @@ func (i *Injector) Move(p geom.Point) {
 	i.record(Call{What: "move", Pos: p})
 }
 
-func (i *Injector) MoveBy(dx, dy int32) {
+func (i *Injector) MoveBy(dx, dy int32) geom.Point {
 	i.pos = geom.Point{X: i.pos.X + dx, Y: i.pos.Y + dy}
 	i.pos = i.bounds.Clamp(i.pos)
 	i.record(Call{What: "move", Pos: i.pos, DX: dx, DY: dy})
+	return i.pos
 }
 
 func (i *Injector) Cursor() geom.Point { return i.pos }

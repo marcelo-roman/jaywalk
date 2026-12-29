@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
 )
 
 func Interactive() bool {
@@ -76,7 +76,7 @@ type Injector interface {
 	Bounds() geom.Rect
 	Move(p geom.Point)
 
-	MoveBy(dx, dy int32)
+	MoveBy(dx, dy int32) geom.Point
 
 	Cursor() geom.Point
 	Button(b uint8, down bool)

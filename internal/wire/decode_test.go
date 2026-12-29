@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"flit/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
 )
 
 func TestDecodeRejectsAnEmptyFrame(t *testing.T) {

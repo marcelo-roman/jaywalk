@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"sort"
 
-	"flit/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
 )
 
 type Layout struct {

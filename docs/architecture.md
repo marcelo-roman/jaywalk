@@ -1,13 +1,13 @@
 # Architecture
 
-flit is one binary that plays two roles. `flit server` owns the real keyboard
-and mouse; `flit client` replays what the server sends. Both link the same
+Jaywalk is one binary that plays two roles. `jaywalk server` owns the real keyboard
+and mouse; `jaywalk client` replays what the server sends. Both link the same
 packages, and the role only decides which half wakes up.
 
 ## Layers
 
 ```
-                   cmd/flit
+                   cmd/jaywalk
                       │
         ┌─────────────┴─────────────┐
         │                           │
@@ -27,14 +27,15 @@ packages, and the role only decides which half wakes up.
 |---|---|---|
 | `internal/geom` | Rectangles, sides, and the arithmetic of where a pointer leaves and enters | nothing |
 | `internal/layout` | The directed graph of screens, and filling in the way back | `geom` |
-| `internal/hid` | The key tables: HID usage ↔ Windows virtual key ↔ macOS keycode | nothing |
+| `internal/hid` | The key tables: HID usage ↔ Windows virtual key ↔ macOS keycode ↔ Linux key code | nothing |
 | `internal/wire` | Sealed frames and every message type | `hid`, `geom` |
 | `internal/platform` | Capture, injection, monitors, cursor confinement, per OS | `geom`, `hid` |
-| `internal/mdns` | A responder and a browser for `_flit._tcp` only | nothing |
+| `internal/mdns` | A responder and a browser for `_jaywalk._tcp` only | nothing |
 | `internal/server` | Which screen input goes to, and when the pointer crosses | all of the above |
 | `internal/client` | Receiving and replaying | `wire`, `hid`, `platform` |
-| `internal/config` | `flit.yaml`, secrets, hotkey parsing | `layout` |
-| `internal/gui`, `internal/tray`, `internal/setup` | The Windows settings window and the notification area | `config`, `setup` |
+| `internal/config` | `jaywalk.yaml`, secrets, hotkey parsing | `layout` |
+| `internal/gui`, `internal/tray`, `internal/setup` | The Windows settings window and the notification area | `config`, `i18n` |
+| `internal/i18n` | The words of the window, in English and Brazilian Portuguese | nothing |
 | `internal/session` | Launching a process inside the interactive session, from a service | Windows only |
 
 Nothing under `internal/platform` reaches up. The server and the client talk to
@@ -70,9 +71,36 @@ key, walk the pointer into an edge, and assert what arrived on the other side.
 go test -race ./...
 ```
 
+## The window
+
+The window follows the design of [Distrodeck](https://github.com/marcelo-roman/distrodeck),
+in Go and without cgo. It has two halves:
+
+- **The drawing** (`view.go`, `pages.go`, `board.go`, `canvas.go`, `theme.go`)
+  knows nothing about Windows. It paints pixels in memory and lists the parts
+  that answer to the mouse. The tests run it on any system.
+- **The host** (`*_windows.go`) copies those pixels to the screen. Over each
+  part it keeps a real button of Windows, which draws nothing of its own: it is
+  there for the key Tab, for the focus and for screen readers.
+
+Text comes from GDI at four times its size and shrinks to a mask, so it is
+smooth at any scale. The background is kept between drawings, because its glow
+is the slowest part.
+
+A screen that disconnects keeps its place on the board, and only the person
+removes it. Meanwhile the pointer passes over it and lands on the next screen on
+that side. The window refuses a place that touches no other screen: the
+pointer would never get there, and the server would not start with it.
+
 ## Why the pointer never really moves on the server
 
 While input is away, the server keeps the real cursor parked and re-centres it
 whenever it drifts near the edge of the desktop. Warping on every event would
 mean a `user32` call inside the hook a thousand times a second, which is felt as
 a stutter. Only the deltas matter, and they stay exact either way.
+
+On Windows the cursor is parked only once it is invisible. What hides it is the
+transparent window over the desktop, when Windows asks that window which cursor
+to show. Parking before that question shows the cursor in the middle of the
+screen for an instant. If the question does not come in 50 ms, it is parked
+anyway.

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/mdns"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/mdns"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 
 func (c *Client) Run(ctx context.Context) error {
 	defer c.in.Close()
-	c.log.Info("flit client up",
+	c.log.Info("client up",
 		"screen", c.opts.Name,
 		"server", c.where(),
 		"desktop", fmt.Sprintf("%dx%d", c.in.Bounds().W, c.in.Bounds().H))
@@ -34,7 +34,7 @@ func (c *Client) Run(ctx context.Context) error {
 		if errors.Is(err, wire.ErrVersion) {
 			return err
 		}
-		c.says("waiting for a server to show up on the network")
+		c.now(Searching, "")
 		c.log.Info("reconnecting", "in", c.opts.Reconnect, "err", err)
 		select {
 		case <-ctx.Done():
@@ -96,16 +96,43 @@ func (c *Client) watchBounds(stop <-chan struct{}, conn *wire.Conn) {
 }
 
 func (c *Client) receive(conn *wire.Conn) error {
+	var ahead wire.Message
 	for {
-		conn.SetReadDeadline(time.Now().Add(readTimeout))
-		m, err := conn.Read()
-		if err != nil {
-			return err
+		m := ahead
+		ahead = nil
+		if m == nil {
+			conn.SetReadDeadline(time.Now().Add(readTimeout))
+			var err error
+			if m, err = conn.Read(); err != nil {
+				return err
+			}
+		}
+		if move, ok := m.(wire.MouseRel); ok {
+			var err error
+			if m, ahead, err = gather(conn, move); err != nil {
+				return err
+			}
 		}
 		if c.apply(conn, m) {
 			return nil
 		}
 	}
+}
+
+func gather(conn *wire.Conn, move wire.MouseRel) (all, ahead wire.Message, err error) {
+	for conn.Waiting() {
+		next, err := conn.Read()
+		if err != nil {
+			return nil, nil, err
+		}
+		more, ok := next.(wire.MouseRel)
+		if !ok {
+			return move, next, nil
+		}
+		move.DX += more.DX
+		move.DY += more.DY
+	}
+	return move, nil, nil
 }
 
 func (c *Client) discovers() bool {
@@ -126,7 +153,7 @@ func (c *Client) address(ctx context.Context) (string, error) {
 	if !c.discovers() {
 		return c.opts.Connect, nil
 	}
-	c.says("looking for a server on the network")
+	c.now(Searching, "")
 	s, err := mdns.Lookup(ctx, c.opts.Server, 2*time.Second, c.log)
 	if err != nil {
 		return "", err

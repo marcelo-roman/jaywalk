@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	Service = "_flit._tcp.local."
+	Service = "_jaywalk._tcp.local."
 
 	metaQuery = "_services._dns-sd._udp.local."
 
@@ -33,7 +33,7 @@ type Server struct {
 }
 
 func HostFor(instance string) string {
-	return "flit-" + strings.ToLower(instance) + ".local."
+	return "jaywalk-" + strings.ToLower(instance) + ".local."
 }
 
 func (s Server) fqdn() string { return s.Instance + "." + Service }

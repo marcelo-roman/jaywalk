@@ -12,6 +12,8 @@ func run(ctx context.Context, tip string, items []Item) error {
 	return nil
 }
 
-func AlreadyExists() bool { return false }
+func Running() bool { return false }
+
+func ShowOther() {}
 
 func RequestQuit(limit time.Duration) {}

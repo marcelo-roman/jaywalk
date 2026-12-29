@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
 )
 
 const vkPauseInject = 0x13
@@ -76,11 +76,16 @@ func normalize(v, size int32) int32 {
 	return int32((int64(v)*65535 + span/2) / span)
 }
 
-func (i *winInjector) MoveBy(dx, dy int32) {
-	if dx == 0 && dy == 0 {
-		return
-	}
-	i.build(func() { sendInputs(mouseEvent(mouseEventFMove, dx, dy, 0)) })
+func (i *winInjector) MoveBy(dx, dy int32) geom.Point {
+	var p geom.Point
+	i.build(func() {
+		if dx != 0 || dy != 0 {
+			sendInputs(mouseEvent(mouseEventFMove, dx, dy, 0))
+		}
+		q := getCursorPos()
+		p = geom.Point{X: q.X, Y: q.Y}
+	})
+	return p
 }
 
 func (i *winInjector) Cursor() geom.Point {

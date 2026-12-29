@@ -4,13 +4,29 @@ import "context"
 
 var Version = "dev"
 
-var State = func() string { return "" }
+type Link uint8
 
-var Arrangement = func() string { return "" }
+const (
+	NotRunning Link = iota
+	Starting
+	Searching
+	Linked
+)
 
-var Connected = func() []string { return nil }
+type Status struct {
+	Link Link
 
-var Warning = func() string { return "" }
+	Server      string
+	Arrangement string
+
+	Machines  int
+	Connected []string
+	Others    string
+
+	Active string
+}
+
+var Now = func() Status { return Status{} }
 
 func Open(ctx context.Context, configPath string, onSave func()) error {
 	return open(ctx, configPath, onSave)

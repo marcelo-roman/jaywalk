@@ -5,7 +5,7 @@ package platform
 import (
 	"unsafe"
 
-	"flit/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
 )
 
 var (

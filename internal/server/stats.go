@@ -1,9 +1,7 @@
 package server
 
 import (
-	"fmt"
-
-	"flit/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
 )
 
 func (s *Server) measure() {
@@ -35,13 +33,9 @@ func (s *Server) queueActive() int {
 	return 0
 }
 
-func (s *Server) Status() string {
-	n := s.connected.Load()
-	switch n {
-	case 0:
-		return "waiting for screens on the network"
-	case 1:
-		return "1 screen connected"
-	}
-	return fmt.Sprintf("%d screens connected", n)
+func (s *Server) Machines() int { return int(s.connected.Load()) }
+
+func (s *Server) Active() string {
+	name, _ := s.where.Load().(string)
+	return name
 }

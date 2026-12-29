@@ -3,17 +3,17 @@ package client
 import (
 	"time"
 
-	"flit/internal/geom"
-	"flit/internal/hid"
-	"flit/internal/platform"
-	"flit/internal/wire"
+	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {
 	switch v := m.(type) {
 	case wire.Welcome:
 		c.log.Info("connected", "server", v.Server)
-		c.says("connected to " + v.Server)
+		c.now(Connected, v.Server)
 	case wire.Enter:
 		c.enter(conn, v)
 	case wire.Leave:
@@ -35,12 +35,14 @@ func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {
 
 func (c *Client) enter(conn *wire.Conn, v wire.Enter) {
 	c.here = true
+	c.pointer.Store(true)
 	if v.AreaW > 0 && v.AreaH > 0 {
 		c.area = geom.Rect{X: v.AreaX, Y: v.AreaY, W: v.AreaW, H: v.AreaH}
 	}
 	c.freeTheCursor()
 	c.in.Move(geom.Point{X: v.X, Y: v.Y})
-	c.countWhere(conn)
+	c.toldAt = time.Time{}
+	c.tellWhere(conn, c.in.Cursor())
 }
 
 func (c *Client) freeTheCursor() {
@@ -59,7 +61,7 @@ func (c *Client) replay(conn *wire.Conn, m wire.Message) {
 	switch v := m.(type) {
 	case wire.Mouse:
 		c.in.Move(geom.Point{X: v.X, Y: v.Y})
-		c.countWhere(conn)
+		c.tellWhere(conn, c.in.Cursor())
 	case wire.MouseRel:
 		c.moveBy(conn, v)
 	case wire.Button:
@@ -74,14 +76,12 @@ func (c *Client) replay(conn *wire.Conn, m wire.Message) {
 
 func (c *Client) moveBy(conn *wire.Conn, v wire.MouseRel) {
 	c.received++
-	before := c.in.Cursor()
-	c.in.MoveBy(v.DX, v.DY)
-	after := c.in.Cursor()
+	before, after := c.lastAfter, c.in.MoveBy(v.DX, v.DY)
 	if before != after {
 		c.applied++
 	}
 	c.lastBefore, c.lastAfter = before, after
-	c.countWhere(conn)
+	c.tellWhere(conn, after)
 	c.measure(v)
 }
 
@@ -129,14 +129,21 @@ func (c *Client) measure(v wire.MouseRel) {
 	c.received, c.applied, c.held = 0, 0, 0
 }
 
-func (c *Client) countWhere(conn *wire.Conn) {
-	p := c.in.Cursor()
+func (c *Client) tellWhere(conn *wire.Conn, p geom.Point) {
 	if !c.area.Contains(p) {
 		c.held++
 		p = c.area.Clamp(p)
 		c.in.Move(p)
 	}
+	if !onEdge(c.area, p) && time.Since(c.toldAt) < tellEvery {
+		return
+	}
+	c.toldAt = time.Now()
 	conn.Write(wire.Pos{X: p.X, Y: p.Y})
+}
+
+func onEdge(b geom.Rect, p geom.Point) bool {
+	return p.X <= b.X || p.X >= b.Right()-1 || p.Y <= b.Y || p.Y >= b.Bottom()-1
 }
 
 func (c *Client) leave() {
@@ -144,6 +151,7 @@ func (c *Client) leave() {
 		return
 	}
 	c.here = false
+	c.pointer.Store(false)
 	c.reset()
 }
 

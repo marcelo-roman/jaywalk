@@ -5,8 +5,8 @@ differently, and the failure modes look nothing alike.
 
 ## macOS
 
-flit needs **Accessibility**: System Settings → Privacy & Security →
-Accessibility, then switch the binary on. Without it, `flit` says so and exits
+Jaywalk needs **Accessibility**: System Settings → Privacy & Security →
+Accessibility, then switch the binary on. Without it, `jaywalk` says so and exits
 rather than running deaf.
 
 The grant is bound to the binary's **code signature**, which is the detail that
@@ -22,7 +22,7 @@ in Keychain Access → Certificate Assistant → Create a Certificate, as a
 self-signed code signing certificate, then:
 
 ```bash
-make dev FLIT_SIGN=flit-dev
+make dev JAYWALK_SIGN=jaywalk-dev
 ```
 
 See [Development](development.md) for how that fits the debug loop.
@@ -32,7 +32,7 @@ See [Development](development.md) for how that fits the debug loop.
 Nothing to grant, but two limits are structural:
 
 **A low-level hook in an ordinary process does not see elevated windows.** If
-the server has to send keys to an elevated window, run flit elevated too.
+the server has to send keys to an elevated window, run Jaywalk elevated too.
 Otherwise the keys simply go nowhere, with no error anywhere.
 
 **`ctrl+alt+del` and `win+l` can never be intercepted.** They are the secure
@@ -42,13 +42,13 @@ security property, not a gap to work around.
 ### The lock screen
 
 The lock screen lives on a separate, secure desktop that ordinary processes
-cannot touch. Reaching it needs a service, which is what `flit service install`
+cannot touch. Reaching it needs a service, which is what `jaywalk service install`
 sets up:
 
 ```bash
-flit service install     # asks for elevation
-flit service status
-flit service remove
+jaywalk service install     # asks for elevation
+jaywalk service status
+jaywalk service remove
 ```
 
 The service itself cannot do the work either — services live in session 0,
@@ -57,13 +57,30 @@ session of whoever is at the machine, and that process reaches both desktops,
 the ordinary one and the secure one. It is recreated when the user switches or
 when it dies.
 
-The command line the service records is written at install time. That is why
-`flit service` still answers to the Portuguese spellings (`servico instalar`,
-`rodar`, `remover`, `estado`): a service installed by an older build carries
-those words in its own registration, and removing them would strand it.
-
 ## Linux
 
-There is no capture on Linux — `flit server` refuses. A board in USB gadget mode
-can act as a **client**, replaying onto another machine over `/dev/hidg*`,
-because there it *is* the keyboard and mouse rather than watching one.
+A Linux machine is always a **client**: there is no capture, and `jaywalk server`
+refuses.
+
+The client asks the kernel for a mouse and a keyboard of its own through
+`/dev/uinput`, so it works the same on Wayland and on X11. Only root can open
+that file by default. This rule gives it to whoever is sitting at the machine:
+
+```bash
+echo 'KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"' \
+  | sudo tee /etc/udev/rules.d/60-jaywalk.rules
+sudo udevadm control --reload
+sudo udevadm trigger --name-match=uinput
+```
+
+Any program of that person can then type and click, which is what the rule is
+for. Delete the file to take it back.
+
+The mouse sends positions instead of movements, and the acceleration of the
+desktop does not touch them. The size of the screen comes from the graphics
+card. With more than one monitor, Jaywalk takes them as side by side,
+because only the desktop knows where each one is.
+
+A board in USB gadget mode is a different kind of client: with `/dev/hidg0`
+present, it replays onto the machine it is plugged into, because there it *is*
+the keyboard and mouse.

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"flit/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/config"
 )
 
 func screens(names ...string) []Screen {
@@ -181,7 +181,7 @@ func TestOfTextOfNothingIsNothing(t *testing.T) {
 }
 
 func TestSaveRefusesAnUnnamedMachine(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "jaywalk.yaml")
 	if err := Save(path, State{Role: "client"}); err == nil {
 		t.Fatal("a machine with no name cannot be written")
 	}
@@ -189,7 +189,7 @@ func TestSaveRefusesAnUnnamedMachine(t *testing.T) {
 
 func TestSaveWritesTheLayoutOfAServer(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "flit.yaml")
+	path := filepath.Join(dir, "jaywalk.yaml")
 
 	err := Save(path, State{
 		Name:    "mba",
@@ -210,7 +210,7 @@ func TestSaveWritesTheLayoutOfAServer(t *testing.T) {
 }
 
 func TestSaveKeepsTheNameOutOfTheFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "jaywalk.yaml")
 	if err := Save(path, State{Name: "mba", Role: "client", Connect: "auto"}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestSaveKeepsTheNameOutOfTheFile(t *testing.T) {
 }
 
 func TestSaveThenLoadKeepsTheClientAddress(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "flit.yaml")
+	path := filepath.Join(t.TempDir(), "jaywalk.yaml")
 	if err := Save(path, State{Name: "mba", Role: "client", Connect: "10.0.0.1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -244,5 +244,51 @@ func TestSaveThenLoadKeepsTheClientAddress(t *testing.T) {
 	}
 	if got.Server() {
 		t.Error("a file with only a client section is a client")
+	}
+}
+
+func TestJoinedNeedsEveryScreenToTouchAnother(t *testing.T) {
+	for name, c := range map[string]struct {
+		screens []Screen
+		want    bool
+	}{
+		"alone":    {[]Screen{{"a", 2, 1}}, true},
+		"line":     {[]Screen{{"a", 0, 0}, {"b", 1, 0}, {"c", 2, 0}}, true},
+		"corner":   {[]Screen{{"a", 0, 0}, {"b", 1, 1}}, false},
+		"apart":    {[]Screen{{"a", 0, 0}, {"b", 1, 0}, {"c", 3, 0}}, false},
+		"L shaped": {[]Screen{{"a", 0, 0}, {"b", 1, 0}, {"c", 1, 1}}, true},
+	} {
+		if got := (State{Screens: c.screens}).Joined(); got != c.want {
+			t.Errorf("%s: joined is %v", name, got)
+		}
+	}
+}
+
+func TestCenterKeepsTheArrangement(t *testing.T) {
+	before := []Screen{{"a", 0, 0}, {"b", 1, 0}, {"c", 1, 1}}
+	after := Center(before)
+	if after[0] != (Screen{"a", 1, 0}) {
+		t.Errorf("a went to %v", after[0])
+	}
+	if !SameArrangement(before, after) {
+		t.Error("the screens are beside the same ones")
+	}
+	if SameArrangement(before, []Screen{{"a", 0, 0}, {"b", 1, 0}, {"c", 0, 1}}) {
+		t.Error("c moved to under a")
+	}
+	if len(Center(nil)) != 0 {
+		t.Error("nothing to center")
+	}
+}
+
+func TestGatherClosesTheHoleLeftByAScreen(t *testing.T) {
+	s := State{Screens: []Screen{{"a", 0, 1}, {"b", 1, 1}, {"c", 2, 1}}}
+	s.Remove("b")
+	s.Gather()
+	if !s.Joined() || len(s.Screens) != 2 {
+		t.Fatalf("screens are %v", s.Screens)
+	}
+	if got := s.At(1, 1); got == nil || got.Name != "c" {
+		t.Errorf("c should stay on the right of a, screens are %v", s.Screens)
 	}
 }
