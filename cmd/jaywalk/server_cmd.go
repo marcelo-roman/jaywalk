@@ -35,53 +35,72 @@ func parseServerFlags(args []string) serverFlags {
 	return f
 }
 
-func serverLayout(cfg *config.Config, screen string) (*layout.Layout, error) {
+func serverLayout(cfg *config.Config, screen string) (*layout.Desk, error) {
 	l, err := cfg.Layout(screen)
 	if err != nil {
 		return nil, err
 	}
 	if len(l.Names()) < 2 {
-		return nil, errors.New("the layout has only this machine in it: describe the neighbours under server.screens")
+		return nil, errors.New("the layout has only this machine in it: put the other screens beside it in the window, or under server.screens")
 	}
 	return l, nil
 }
 
-func serverHotkeys(cfg *config.Config) (lock, home config.Hotkey, err error) {
-	lock, err = config.ParseHotkey(cfg.Server.LockHotkey)
-	if err != nil {
-		return lock, home, err
+func serverRules(cfg *config.Config) (server.Rules, error) {
+	keys := cfg.Server.Hotkeys()
+	r := server.Rules{
+		EdgeDelay:       cfg.Server.EdgeDelay.Or(0),
+		SwitchWhileHeld: cfg.Server.SwitchWhileHeld,
+		GuardCorners:    cfg.Server.GuardCorners,
 	}
-	home, err = config.ParseHotkey(orElse(cfg.Server.HomeHotkey, defaultHomeHotkey))
-	return lock, home, err
+	for _, k := range []struct {
+		to   *config.Hotkey
+		text string
+	}{{&r.LockHotkey, keys.Lock}, {&r.HomeHotkey, keys.Home}, {&r.PauseHotkey, keys.Pause}} {
+		var err error
+		if *k.to, err = config.ParseHotkey(k.text); err != nil {
+			return r, err
+		}
+	}
+	return r, nil
+}
+
+func doorOf(cfg *config.Config) (server.Door, error) {
+	keys, err := cfg.Keys()
+	if err != nil {
+		return server.Door{}, err
+	}
+	secret, err := cfg.ResolveSecret()
+	if err != nil && len(keys) == 0 {
+		return server.Door{}, err
+	}
+	return server.Door{Secret: secret, Keys: keys, Removed: cfg.Server.Removed}, nil
 }
 
 func serverOptions(cfg *config.Config, log *slog.Logger) (server.Options, error) {
-	secret, err := cfg.ResolveSecret()
+	door, err := doorOf(cfg)
 	if err != nil {
 		return server.Options{}, err
 	}
-	lock, home, err := serverHotkeys(cfg)
+	rules, err := serverRules(cfg)
 	if err != nil {
 		return server.Options{}, err
 	}
 	return server.Options{
-		Name:            cfg.ScreenName(),
-		Listen:          listenAddr("", cfg.Server.Listen),
-		Secret:          secret,
-		EdgeDelay:       cfg.Server.EdgeDelay.Or(0),
-		SwitchWhileHeld: cfg.Server.SwitchWhileHeld,
-		LockHotkey:      lock,
-		HomeHotkey:      home,
-		Advertise:       cfg.Server.Advertises(),
-		Version:         version(),
-		Log:             log,
+		Name:      cfg.ScreenName(),
+		Listen:    listenAddr("", cfg.Server.Listen),
+		Door:      door,
+		Rules:     rules,
+		Advertise: cfg.Server.Advertises(),
+		Version:   version(),
+		Log:       log,
 	}, nil
 }
 
 func applyServerFlags(opts *server.Options, cfg *config.Config, f serverFlags) {
 	opts.Listen = listenAddr(f.listen, cfg.Server.Listen)
 	if f.edge >= 0 {
-		opts.EdgeDelay = f.edge
+		opts.Rules.EdgeDelay = f.edge
 	}
 }
 
@@ -110,6 +129,9 @@ func runServer(args []string) error {
 		return err
 	}
 	applyServerFlags(&opts, cfg, f)
+	node := newNode(cfg, true, nil, logger)
+	defer node.Close()
+	opts.Hub = node
 	srv, err := server.New(l, opts)
 	if err != nil {
 		return err

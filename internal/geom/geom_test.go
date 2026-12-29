@@ -50,46 +50,30 @@ func TestExitOnOffsetDesktop(t *testing.T) {
 	}
 }
 
-func TestEntryKeepsTheRelativePosition(t *testing.T) {
-	from := Rect{X: 0, Y: 0, W: 1920, H: 1080}
-	to := Rect{X: 0, Y: 0, W: 1280, H: 800}
-
-	got := Entry(from, Point{1919, 540}, Right, to)
-	if got.X < 4 || got.X > to.W/20 {
-		t.Errorf("entered at x = %d, wanted a little inside the left edge", got.X)
-	}
-	if want := int32(399); got.Y != want {
-		t.Errorf("y = %d, want %d", got.Y, want)
-	}
-
-	top := Entry(from, Point{0, 0}, Right, to)
-	if top.Y != 0 {
-		t.Errorf("the top corner should stay at the top, got %d", top.Y)
-	}
-	bottom := Entry(from, Point{0, 1079}, Right, to)
-	if bottom.Y != 799 {
-		t.Errorf("the bottom corner should stay at the bottom, got %d", bottom.Y)
+func TestProjectReachesBothEnds(t *testing.T) {
+	from, to := Rect{X: 0, Y: 0, W: 1920, H: 1080}, Rect{X: -100, Y: 50, W: 1280, H: 800}
+	for p, want := range map[Point]Point{{0, 0}: {-100, 50}, {1919, 1079}: {1179, 849}, {0, 540}: {-100, 449}} {
+		if got := Project(p, from, to); got != want {
+			t.Errorf("%v became %v, want %v", p, got, want)
+		}
 	}
 }
 
-func TestEntryIsInsetFromTheEdge(t *testing.T) {
-
-	from := Rect{X: 0, Y: 0, W: 1920, H: 2160}
+func TestInsideIsInsetFromTheEdge(t *testing.T) {
 	to := Rect{X: -1920, Y: 0, W: 3840, H: 2160}
-	p := Entry(from, Point{1919, 1000}, Right, to)
+	p := Inside(to, Point{-1920, 1000}, Right)
 	jitter := Point{X: p.X - 3, Y: p.Y}
 	if side, _ := Exit(to, jitter); side != NoSide {
 		t.Fatalf("three pixels back already leaves the screen: entered at %v, left by %v", p, side)
 	}
 }
 
-func TestEntryIsAlwaysInside(t *testing.T) {
-	from := Rect{X: 0, Y: 0, W: 1920, H: 1080}
+func TestInsideIsAlwaysInside(t *testing.T) {
 	to := Rect{X: -100, Y: -50, W: 640, H: 480}
 	for _, side := range Sides {
-		for _, p := range []Point{{0, 0}, {1919, 1079}, {960, 540}} {
-			if got := Entry(from, p, side, to); !to.Contains(got) {
-				t.Errorf("Entry(%v, %v) = %v, outside %v", p, side, got, to)
+		for _, p := range []Point{{-5000, -5000}, {5000, 5000}, {200, 100}} {
+			if got := Inside(to, p, side); !to.Contains(got) {
+				t.Errorf("Inside(%v, %v) = %v, outside %v", p, side, got, to)
 			}
 		}
 	}

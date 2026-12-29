@@ -19,6 +19,7 @@ usage:
   jaywalk config [-c file]
   jaywalk service install   (so it keeps working on the lock screen)
   jaywalk service remove
+  jaywalk pair [-c file] [-connect addr]
   jaywalk discover
   jaywalk trust
   jaywalk keygen [-o file] [-f]
@@ -26,8 +27,8 @@ usage:
   jaywalk version
 
 The server is the machine whose keyboard and mouse everybody uses. Every other
-machine runs a client. All of them share one secret file, and only the server
-needs the layout.
+machine runs a client. The window of the server adds a machine, and jaywalk pair
+accepts it on a machine with no window. Only the server needs the layout.
 
 The server puts itself on the network as _jaywalk._tcp, so a client with no
 address of its own goes looking for one, and jaywalk discover shows what is
@@ -63,6 +64,8 @@ func main() {
 		err = runConfig(os.Args[2:])
 	case "service":
 		err = runService(os.Args[2:])
+	case "pair":
+		err = runPair(os.Args[2:])
 	case "discover":
 		err = runDiscover(os.Args[2:])
 	case "trust":

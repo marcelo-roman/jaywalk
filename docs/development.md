@@ -40,7 +40,7 @@ against it, both wired to fakes. They cross the pointer by moving into an edge
 and assert what lands on the other side: crossings, typing, drags, the home and
 lock hotkeys, a client that dies, a client with the wrong secret, discovery.
 
-**The window.** `internal/gui/view_test.go` draws every page in both languages, in
+**The window.** `internal/gui/view_test.go` draws every page in every language, in
 several sizes and scales, and checks that nothing leaves the window or covers
 something else. To see it with the fonts of Windows, without opening a window:
 
@@ -48,6 +48,9 @@ something else. To see it with the fonts of Windows, without opening a window:
 $env:JAYWALK_LOOK = "$env:TEMP"
 go test ./internal/gui -run TestLook
 ```
+
+**The clipboard of Windows** has a test that replaces what you copied, so it only
+runs when asked: `$env:JAYWALK_CLIPBOARD = 1`.
 
 What has no test is what cannot have one here: `internal/platform` proper, the
 host of the window and the tray. Those are the OS.

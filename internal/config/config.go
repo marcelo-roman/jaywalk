@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/marcelo-roman/jaywalk/internal/edition"
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"github.com/marcelo-roman/jaywalk/internal/layout"
@@ -42,14 +45,64 @@ func (d Duration) Or(fallback time.Duration) time.Duration {
 type Config struct {
 	dir string `yaml:"-"`
 
-	Name string `yaml:"name,omitempty"`
+	Name     string `yaml:"name,omitempty"`
+	Role     string `yaml:"role,omitempty"`
+	Language string `yaml:"language,omitempty"`
+	Updates  string `yaml:"updates,omitempty"`
+
+	Statistics *bool `yaml:"statistics,omitempty"`
 
 	LogFile    string `yaml:"log_file,omitempty"`
 	Secret     string `yaml:"secret,omitempty"`
 	SecretFile string `yaml:"secret_file,omitempty"`
 
+	Share  Share  `yaml:"share,omitempty"`
 	Server Server `yaml:"server,omitempty"`
 	Client Client `yaml:"client,omitempty"`
+}
+
+const (
+	RoleServer = "server"
+	RoleClient = "client"
+
+	UpdatesAuto   = "auto"
+	UpdatesNotify = "notify"
+	UpdatesOff    = "off"
+)
+
+type Share struct {
+	Clipboard *bool  `yaml:"clipboard,omitempty"`
+	Files     *bool  `yaml:"files,omitempty"`
+	Folder    string `yaml:"folder,omitempty"`
+}
+
+func (s Share) SharesClipboard() bool { return s.Clipboard == nil || *s.Clipboard }
+
+func (s Share) TakesFiles() bool { return s.Files == nil || *s.Files }
+
+func (c *Config) UpdateMode() string {
+	switch c.Updates {
+	case UpdatesNotify, UpdatesOff:
+		return c.Updates
+	}
+	return UpdatesAuto
+}
+
+type Place struct {
+	X int32 `yaml:"x"`
+	Y int32 `yaml:"y"`
+	W int32 `yaml:"w,omitempty"`
+	H int32 `yaml:"h,omitempty"`
+}
+
+func (p Place) MarshalYAML() (any, error) {
+	type plain Place
+	var n yaml.Node
+	if err := n.Encode(plain(p)); err != nil {
+		return nil, err
+	}
+	n.Style = yaml.FlowStyle
+	return &n, nil
 }
 
 type Server struct {
@@ -58,12 +111,22 @@ type Server struct {
 	SwitchWhileHeld bool                         `yaml:"switch_while_held,omitempty"`
 	LockHotkey      string                       `yaml:"lock_hotkey,omitempty"`
 	HomeHotkey      string                       `yaml:"home_hotkey,omitempty"`
+	PauseHotkey     string                       `yaml:"pause_hotkey,omitempty"`
+	GuardCorners    bool                         `yaml:"guard_corners,omitempty"`
 	Advertise       *bool                        `yaml:"advertise,omitempty"`
+	Removed         []string                     `yaml:"removed,omitempty"`
+	Desk            map[string]Place             `yaml:"desk,omitempty"`
 	Screens         map[string]map[string]string `yaml:"screens,omitempty"`
 }
 
 func (c *Config) IsServer() bool {
-	return c.Server.Listen != "" || len(c.Server.Screens) > 0
+	switch c.Role {
+	case RoleServer:
+		return true
+	case RoleClient:
+		return false
+	}
+	return c.Server.Listen != "" || len(c.Server.Screens) > 0 || len(c.Server.Desk) > 0
 }
 
 func (s Server) Advertises() bool { return s.Advertise == nil || *s.Advertise }
@@ -72,11 +135,18 @@ type Client struct {
 	Connect string `yaml:"connect,omitempty"`
 
 	Server    string   `yaml:"server,omitempty"`
+	Paired    string   `yaml:"paired,omitempty"`
+	Last      string   `yaml:"last,omitempty"`
 	Reconnect Duration `yaml:"reconnect,omitempty"`
 
 	Monitor  int               `yaml:"monitor,omitempty"`
 	SwapKeys map[string]string `yaml:"swap_keys,omitempty"`
+	Keyboard string            `yaml:"keyboard,omitempty"`
 }
+
+const KeyboardPhysical = "physical"
+
+func (c Client) SameCharacters() bool { return c.Keyboard != KeyboardPhysical }
 
 const DefaultPort = "24801"
 
@@ -107,9 +177,12 @@ func Load(path string) (*Config, error) {
 }
 
 func searchPaths() []string {
+	if edition.Packaged() {
+		return []string{DefaultConfigFile()}
+	}
 	paths := []string{"jaywalk.yaml", "jaywalk.yml"}
-	if dir, err := os.UserConfigDir(); err == nil {
-		paths = append(paths, filepath.Join(dir, "jaywalk", "jaywalk.yaml"))
+	if dir := folder(false); dir != "" {
+		paths = append(paths, filepath.Join(dir, "jaywalk.yaml"))
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		paths = append(paths, filepath.Join(home, ".config", "jaywalk", "jaywalk.yaml"))
@@ -126,16 +199,25 @@ func Find() string {
 	return DefaultConfigFile()
 }
 
-func DefaultConfigFile() string {
-	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "jaywalk", "jaywalk.yaml")
+func folder(packaged bool) string {
+	if packaged {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, ".jaywalk")
+		}
 	}
-	return "jaywalk.yaml"
+	if dir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(dir, "jaywalk")
+	}
+	return ""
+}
+
+func DefaultConfigFile() string {
+	return filepath.Join(folder(edition.Packaged()), "jaywalk.yaml")
 }
 
 func DefaultSecretFile() string {
-	if dir, err := os.UserConfigDir(); err == nil {
-		return filepath.Join(dir, "jaywalk", "secret")
+	if dir := folder(edition.Packaged()); dir != "" {
+		return filepath.Join(dir, "secret")
 	}
 	return filepath.Join(".", "jaywalk.secret")
 }
@@ -158,15 +240,11 @@ func (c *Config) ResolveSecret() ([]byte, error) {
 	if c.Secret != "" {
 		return []byte(strings.TrimSpace(c.Secret)), nil
 	}
-	path := c.SecretFile
-	if path == "" {
-		path = DefaultSecretFile()
-	}
-	path = c.beside(path)
+	path := c.secretPath()
 	b, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, fmt.Errorf("no shared secret: expected to find it at %s", path)
+			return nil, fmt.Errorf("no shared secret at %s: %w", path, os.ErrNotExist)
 		}
 		return nil, err
 	}
@@ -184,10 +262,46 @@ func (c *Config) Save(path string) error {
 	}
 	header := "# Written by Jaywalk. Editing it by hand still works.\n\n"
 	path = Expand(path)
-	if dir := filepath.Dir(path); dir != "" {
-		os.MkdirAll(dir, 0o700)
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
 	}
-	return os.WriteFile(path, append([]byte(header), body...), 0o600)
+	return replace(path, append([]byte(header), body...))
+}
+
+func replace(path string, body []byte) error {
+	dir := filepath.Dir(path)
+	os.MkdirAll(dir, 0o700)
+	f, err := os.CreateTemp(dir, ".jaywalk-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.Write(body)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}
+
+func NewSecret() string {
+	key := make([]byte, 32)
+	rand.Read(key)
+	return base64.RawStdEncoding.EncodeToString(key)
+}
+
+func (c *Config) SaveSecret(secret string) error {
+	if err := replace(c.secretPath(), []byte(strings.TrimSpace(secret)+"\n")); err != nil {
+		return err
+	}
+	c.Secret = ""
+	return nil
+}
+
+func (c *Config) secretPath() string {
+	if c.SecretFile != "" {
+		return c.beside(c.SecretFile)
+	}
+	return c.beside(DefaultSecretFile())
 }
 
 func (c *Config) beside(path string) string {
@@ -219,29 +333,59 @@ func (c *Config) ScreenName() string {
 	return "server"
 }
 
-func (c *Config) Layout(server string) (*layout.Layout, error) {
-	l := layout.New()
-	l.Declare(server)
-	for name, links := range c.Server.Screens {
-		l.Declare(name)
-		for side, to := range links {
-			s, ok := geom.ParseSide(side)
-			if !ok {
-				return nil, fmt.Errorf("screen %s: %q is not a side, use left, right, up or down", name, side)
-			}
-			l.Link(name, s, to)
+func (c *Config) Layout(server string) (*layout.Desk, error) {
+	if c.Role != "" && c.Role != RoleServer && c.Role != RoleClient {
+		return nil, fmt.Errorf("role: %q is not a role, use server or client", c.Role)
+	}
+	d, err := layout.FromLinks(c.Server.Screens, server)
+	if err != nil || len(c.Server.Desk) == 0 {
+		return d, err
+	}
+	drawn := layout.New()
+	for name, p := range c.Server.Desk {
+		drawn.Put(name, geom.Rect{X: p.X, Y: p.Y, W: p.W, H: p.H})
+	}
+	for _, name := range d.Names() {
+		if r, _ := d.Place(name); !drawn.Has(name) {
+			drawn.Add(server, map[string]geom.Rect{name: r})
 		}
 	}
-	l.Mirror()
-	if err := l.Validate(server); err != nil {
-		return nil, err
+	drawn.Gather(server)
+	return drawn, nil
+}
+
+func (c *Config) Draw(d *layout.Desk) {
+	c.Server.Screens = nil
+	c.Server.Desk = map[string]Place{}
+	for name, r := range d.Places() {
+		c.Server.Desk[name] = Place{X: r.X, Y: r.Y, W: r.W, H: r.H}
 	}
-	return l, nil
 }
 
 func isLeftModifier(u hid.Usage) bool { return u >= hid.LeftCtrl && u <= hid.LeftMeta }
 
 type Hotkey []hid.Usage
+
+const (
+	DefaultHome  = "ctrl+alt+f12"
+	DefaultPause = "ctrl+alt+f11"
+	NoHotkey     = "off"
+)
+
+type Hotkeys struct{ Lock, Home, Pause string }
+
+func (s Server) Hotkeys() Hotkeys {
+	pick := func(chosen, usual string) string {
+		switch chosen = strings.TrimSpace(chosen); {
+		case strings.EqualFold(chosen, NoHotkey):
+			return ""
+		case chosen == "":
+			return usual
+		}
+		return chosen
+	}
+	return Hotkeys{Lock: pick(s.LockHotkey, ""), Home: pick(s.HomeHotkey, DefaultHome), Pause: pick(s.PauseHotkey, DefaultPause)}
+}
 
 func ParseHotkey(s string) (Hotkey, error) {
 	s = strings.TrimSpace(s)

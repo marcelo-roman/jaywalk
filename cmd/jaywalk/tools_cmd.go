@@ -1,16 +1,15 @@
 package main
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
-	"github.com/marcelo-roman/jaywalk/internal/mdns"
+	"github.com/marcelo-roman/jaywalk/internal/finder"
 	"github.com/marcelo-roman/jaywalk/internal/platform"
 )
 
@@ -27,16 +26,17 @@ func runDiscover(args []string) error {
 	if err != nil {
 		return err
 	}
-	found, err := mdns.Browse(ctx, *wait, log)
-	if err != nil {
-		return err
-	}
+	found := finder.Find(ctx, *wait, log)
 	if len(found) == 0 {
 		fmt.Println("no Jaywalk server answered on this network")
 		return nil
 	}
 	for _, s := range found {
-		fmt.Printf("%-16s %-22s %s\n", s.Instance, s.Addr(), s.Text["screens"])
+		from := "local network"
+		if s.ByDNS {
+			from = "DNS"
+		}
+		fmt.Printf("%-16s %-22s %s\n", s.Name, strings.Join(s.Addrs, " "), from)
 	}
 	return nil
 }
@@ -61,14 +61,10 @@ func runKeygen(args []string) error {
 	if _, err := os.Stat(path); err == nil && !*force {
 		return fmt.Errorf("%s already exists, pass -f to replace it", path)
 	}
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		return err
-	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	secret := base64.RawStdEncoding.EncodeToString(key) + "\n"
+	secret := config.NewSecret() + "\n"
 	if err := os.WriteFile(path, []byte(secret), 0o600); err != nil {
 		return err
 	}

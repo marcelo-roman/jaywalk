@@ -8,6 +8,7 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"github.com/marcelo-roman/jaywalk/internal/platform"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 const tellEvery = 50 * time.Millisecond
@@ -18,19 +19,29 @@ type Options struct {
 	Connect string
 
 	Server    string
+	Last      string
 	Secret    []byte
 	Reconnect time.Duration
 	Swaps     map[hid.Usage]hid.Usage
 	Version   string
 	Log       *slog.Logger
 
+	SameCharacters bool
+
 	Injector platform.Injector
+	Share    func(conn *wire.Conn)
+	Removed  func()
 }
 
 type Client struct {
 	opts Options
 	in   platform.Injector
 	log  *slog.Logger
+
+	typist    platform.Typist
+	typed     map[hid.Usage]hid.Usage
+	composing bool
+	concealed hid.Modifier
 
 	here bool
 	area geom.Rect
@@ -39,6 +50,8 @@ type Client struct {
 	state       atomic.Value
 	arrangement atomic.Value
 	pointer     atomic.Bool
+	paused      atomic.Bool
+	conn        atomic.Pointer[wire.Conn]
 
 	received, applied, held int
 	lastBefore, lastAfter   geom.Point
@@ -61,9 +74,22 @@ const (
 	Connected
 )
 
+type Problem uint8
+
+const (
+	NoProblem Problem = iota
+	Nobody
+	Several
+	Unreachable
+	WrongSecret
+	OtherVersion
+	Removed
+)
+
 type status struct {
-	phase  Phase
-	server string
+	phase   Phase
+	server  string
+	problem Problem
 }
 
 func (c *Client) Status() (Phase, string) {
@@ -71,9 +97,26 @@ func (c *Client) Status() (Phase, string) {
 	return v.phase, v.server
 }
 
+func (c *Client) Problem() Problem {
+	v, _ := c.state.Load().(status)
+	return v.problem
+}
+
+func (c *Client) Paused() bool { return c.paused.Load() }
+
+func (c *Client) Pause(on bool) {
+	if c.paused.Swap(on) == on {
+		return
+	}
+	c.log.Info("sharing paused", "paused", on)
+	if conn := c.conn.Load(); conn != nil {
+		conn.Write(wire.State{Paused: on})
+	}
+}
+
 func (c *Client) Here() bool { return c.pointer.Load() }
 
-func (c *Client) now(p Phase, server string) { c.state.Store(status{p, server}) }
+func (c *Client) now(p Phase, server string) { c.state.Store(status{phase: p, server: server}) }
 
 func New(opts Options) (*Client, error) {
 	if opts.Log == nil {
@@ -89,7 +132,10 @@ func New(opts Options) (*Client, error) {
 			return nil, err
 		}
 	}
-	c := &Client{opts: opts, in: in, log: opts.Log}
+	c := &Client{opts: opts, in: in, log: opts.Log, typed: map[hid.Usage]hid.Usage{}}
+	if opts.SameCharacters {
+		c.typist, _ = in.(platform.Typist)
+	}
 	c.area = in.Bounds()
 	return c, nil
 }

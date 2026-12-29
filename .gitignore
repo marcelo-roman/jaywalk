@@ -5,5 +5,6 @@
 /*.secret
 /dist/
 /publish/
+/signing/
 *.syso
 /.vscode/*.local.json

@@ -1,6 +1,16 @@
 package gui
 
-import "context"
+import (
+	"context"
+	"time"
+
+	"github.com/marcelo-roman/jaywalk/internal/client"
+	"github.com/marcelo-roman/jaywalk/internal/finder"
+	"github.com/marcelo-roman/jaywalk/internal/pair"
+	"github.com/marcelo-roman/jaywalk/internal/share"
+	"github.com/marcelo-roman/jaywalk/internal/stats"
+	"github.com/marcelo-roman/jaywalk/internal/update"
+)
 
 var Version = "dev"
 
@@ -13,21 +23,74 @@ const (
 	Linked
 )
 
+type Machine struct {
+	Name    string
+	Address string
+	Version string
+	Delay   time.Duration
+}
+
 type Status struct {
-	Link Link
+	Link    Link
+	Problem client.Problem
+	Server  string
+	Paused  bool
 
-	Server      string
 	Arrangement string
+	Machines    []Machine
+	Others      []string
 
-	Machines  int
-	Connected []string
-	Others    string
+	Nearby   []pair.Peer
+	Pairing  pair.State
+	Unpaired bool
 
-	Active string
+	Found   []finder.Found
+	Looking bool
+
+	Transfers []share.Transfer
+	Update    update.State
+	CanCount  bool
 }
 
-var Now = func() Status { return Status{} }
-
-func Open(ctx context.Context, configPath string, onSave func()) error {
-	return open(ctx, configPath, onSave)
+type App interface {
+	Status() Status
+	Saved()
+	Pause(on bool)
+	Visit(screen string)
+	SendFiles(machine string, paths []string)
+	Cancel(transfer int)
+	Look()
+	Invite(machine string)
+	Answer(yes bool)
+	Dismiss()
+	CheckForUpdate()
+	InstallUpdate()
+	Viewed(p stats.Page)
+	Did(a stats.Action, o stats.Outcome)
 }
+
+type nobody struct{}
+
+func (nobody) Status() Status                  { return Status{} }
+func (nobody) Saved()                          {}
+func (nobody) Pause(bool)                      {}
+func (nobody) Visit(string)                    {}
+func (nobody) SendFiles(string, []string)      {}
+func (nobody) Cancel(int)                      {}
+func (nobody) Look()                           {}
+func (nobody) Invite(string)                   {}
+func (nobody) Answer(bool)                     {}
+func (nobody) Dismiss()                        {}
+func (nobody) CheckForUpdate()                 {}
+func (nobody) InstallUpdate()                  {}
+func (nobody) Viewed(stats.Page)               {}
+func (nobody) Did(stats.Action, stats.Outcome) {}
+
+func Open(ctx context.Context, configPath string, app App) error {
+	if app == nil {
+		app = nobody{}
+	}
+	return open(ctx, configPath, app)
+}
+
+func Showing() bool { return showing() }

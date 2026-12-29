@@ -42,21 +42,17 @@ func newRig(t *testing.T, opts server.Options) *rig {
 
 func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 	t.Helper()
+	t.Parallel()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	l := layout.New()
-	l.Link("srv", geom.Right, "cli")
-	l.Mirror()
-	if err := l.Validate("srv"); err != nil {
-		t.Fatal(err)
-	}
+	l := linked(t, map[string]map[string]string{"srv": {"right": "cli"}})
 
 	cap := fake.NewCapture(serverDesktop)
 	opts.Name = "srv"
 	if opts.Listen == "" {
 		opts.Listen = "127.0.0.1:0"
 	}
-	opts.Secret = []byte("test-secret")
+	opts.Door = server.Door{Secret: []byte("test-secret")}
 	opts.Capture = cap
 	opts.Log = quiet
 
@@ -109,6 +105,15 @@ func newRigWith(t *testing.T, opts server.Options, connect string) *rig {
 	t.Cleanup(cancel)
 	r.waitForClient(t)
 	return r
+}
+
+func linked(t *testing.T, links map[string]map[string]string) *layout.Desk {
+	t.Helper()
+	l, err := layout.FromLinks(links, "srv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
 }
 
 func (r *rig) waitForClient(t *testing.T) {
@@ -196,8 +201,8 @@ func TestEnterKeepsTheHeightOfTheCrossing(t *testing.T) {
 	r.cap.Move(5, 0)
 
 	c := r.mustNext(t, "move")
-	if want := int32(199); c.Pos.Y < want-3 || c.Pos.Y > want+3 {
-		t.Fatalf("entered at y=%d, want about %d, a quarter down the client edge", c.Pos.Y, want)
+	if want := int32(130); c.Pos.Y < want-3 || c.Pos.Y > want+3 {
+		t.Fatalf("entered at y=%d, want about %d, the same height on the desk", c.Pos.Y, want)
 	}
 }
 
@@ -291,7 +296,7 @@ func TestTheHomeHotkeyBringsThePointerBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRig(t, server.Options{HomeHotkey: home})
+	r := newRig(t, server.Options{Rules: server.Rules{HomeHotkey: home}})
 	r.drain()
 
 	r.cap.Key(hid.LeftCtrl, true)
@@ -309,7 +314,7 @@ func TestTheLockHotkeyKeepsThePointerPut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRig(t, server.Options{LockHotkey: lock})
+	r := newRig(t, server.Options{Rules: server.Rules{LockHotkey: lock}})
 	r.drain()
 
 	r.cap.Key(hid.LeftCtrl, true)
@@ -361,17 +366,16 @@ func TestUnknownScreenJoinsOnItsOwn(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	l := layout.New()
-	l.Declare("srv")
 
 	cap := fake.NewCapture(serverDesktop)
-	stored := make(chan map[string]map[string]string, 4)
+	stored := make(chan *layout.Desk, 4)
 	srv, err := server.New(l, server.Options{
 		Name:     "srv",
 		Listen:   "127.0.0.1:0",
-		Secret:   []byte("test-secret"),
+		Door:     server.Door{Secret: []byte("test-secret")},
 		Capture:  cap,
 		Log:      quiet,
-		OnLayout: func(m map[string]map[string]string) { stored <- m },
+		OnLayout: func(d *layout.Desk) { stored <- d },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -398,23 +402,21 @@ func TestUnknownScreenJoinsOnItsOwn(t *testing.T) {
 	go c.Run(ctx)
 	cap.Started()
 
-	select {
-	case screens := <-stored:
-		side, ok := screens["srv"]
-		if !ok {
-			t.Fatalf("the stored arrangement says nothing about the server: %v", screens)
-		}
-		found := false
-		for _, neighbour := range side {
-			if neighbour == "newcomer" {
-				found = true
+	late := time.After(5 * time.Second)
+	for {
+		select {
+		case screens := <-stored:
+			if !screens.Has("newcomer") {
+				continue
 			}
+			home, _ := screens.Place("srv")
+			if got, _, _ := screens.Next("srv", geom.Right, home.Center(), func(string) bool { return true }); got != "newcomer" {
+				t.Fatalf("the new screen did not land beside the server: %v", screens.Places())
+			}
+			return
+		case <-late:
+			t.Fatal("a screen that turned up on its own got no place at all")
 		}
-		if !found {
-			t.Fatalf("the new screen did not land beside the server: %v", screens)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("a screen that turned up on its own got no place at all")
 	}
 }
 
@@ -422,17 +424,16 @@ func TestScreenThatLeavesKeepsItsPlace(t *testing.T) {
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	l := layout.New()
-	l.Declare("srv")
 
 	cap := fake.NewCapture(serverDesktop)
-	arrangements := make(chan map[string]map[string]string, 8)
+	arrangements := make(chan *layout.Desk, 8)
 	srv, err := server.New(l, server.Options{
 		Name:     "srv",
 		Listen:   "127.0.0.1:0",
-		Secret:   []byte("test-secret"),
+		Door:     server.Door{Secret: []byte("test-secret")},
 		Capture:  cap,
 		Log:      quiet,
-		OnLayout: func(m map[string]map[string]string) { arrangements <- m },
+		OnLayout: func(d *layout.Desk) { arrangements <- d },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -461,7 +462,7 @@ func TestScreenThatLeavesKeepsItsPlace(t *testing.T) {
 
 	select {
 	case screens := <-arrangements:
-		if len(screens["srv"]) == 0 {
+		if !screens.Has("passer-by") {
 			t.Fatalf("the new screen got no place: %v", screens)
 		}
 	case <-time.After(5 * time.Second):
@@ -476,7 +477,7 @@ func TestScreenThatLeavesKeepsItsPlace(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := srv.Connected(); len(got) != 1 || got[0] != "srv" {
+	if got := screensNear(srv); len(got) != 1 || got[0] != "srv" {
 		t.Errorf("only the server is within reach, got %v", got)
 	}
 	select {
@@ -492,12 +493,9 @@ func TestRearrangingTheScreensKeepsEverybodyConnected(t *testing.T) {
 	r.waitFor(t, "reset")
 	r.drain()
 
-	l := layout.New()
-	l.Link("srv", geom.Left, "cli")
-	l.Mirror()
-	r.srv.Arrange(l)
+	r.srv.Arrange(linked(t, map[string]map[string]string{"srv": {"left": "cli"}}))
 	deadline := time.Now().Add(2 * time.Second)
-	for r.cli.Arrangement() != "cli>right>srv\nsrv>left>cli\n" {
+	for r.cli.Arrangement() != "o -1280 140 1280 800 cli\naos 0 0 1920 1080 srv\n" {
 		if phase, _ := r.cli.Status(); phase != client.Connected {
 			t.Fatal("the client lost the connection when the screens were rearranged")
 		}
@@ -521,16 +519,17 @@ func TestRearrangingTheScreensKeepsEverybodyConnected(t *testing.T) {
 }
 
 func TestAConnectedScreenLeftOutOfTheArrangementGetsAPlace(t *testing.T) {
-	stored := make(chan map[string]map[string]string, 4)
-	r := newRig(t, server.Options{OnLayout: func(m map[string]map[string]string) { stored <- m }})
+	stored := make(chan *layout.Desk, 4)
+	r := newRig(t, server.Options{OnLayout: func(d *layout.Desk) { stored <- d }})
 	r.back()
 
-	alone := layout.New()
-	alone.Declare("srv")
-	r.srv.Arrange(alone)
+	for len(stored) > 0 {
+		<-stored
+	}
+	r.srv.Arrange(layout.New())
 	select {
 	case screens := <-stored:
-		if len(screens["cli"]) == 0 {
+		if !screens.Has("cli") {
 			t.Fatalf("the client is connected and got no place: %v", screens)
 		}
 	case <-time.After(2 * time.Second):
@@ -560,11 +559,7 @@ func TestThePointerPassesOverADisconnectedScreen(t *testing.T) {
 	r.waitFor(t, "reset")
 	r.drain()
 
-	l := layout.New()
-	l.Link("srv", geom.Right, "asleep")
-	l.Link("asleep", geom.Right, "cli")
-	l.Mirror()
-	r.srv.Arrange(l)
+	r.srv.Arrange(linked(t, map[string]map[string]string{"srv": {"right": "asleep"}, "asleep": {"right": "cli"}}))
 	waitUntil(t, "the new arrangement", func() bool { return strings.Contains(r.cli.Arrangement(), "asleep") })
 
 	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
@@ -577,20 +572,69 @@ func TestThePointerPassesOverADisconnectedScreen(t *testing.T) {
 	waitUntil(t, "the pointer to come back over the screen that is asleep", func() bool { return r.srv.Active() == "srv" })
 }
 
-func TestAnArrangementInACircleHasAnEnd(t *testing.T) {
-	r := newRig(t, server.Options{})
-	r.back()
+func TestAPausedServerKeepsThePointer(t *testing.T) {
+	pause, err := config.ParseHotkey("ctrl+alt+f11")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRig(t, server.Options{Rules: server.Rules{PauseHotkey: pause}})
+	r.srv.Pause(true)
 	r.waitFor(t, "reset")
-
-	l := layout.New()
-	l.Link("srv", geom.Up, "asleep")
-	l.Link("asleep", geom.Up, "srv")
-	l.Link("srv", geom.Right, "cli")
-	r.srv.Arrange(l)
-	waitUntil(t, "the new arrangement", func() bool { return strings.Contains(r.cli.Arrangement(), "asleep") })
-	r.cap.MoveTo(geom.Point{X: 900, Y: 0})
-	r.cap.Move(0, -5)
+	waitUntil(t, "the pause", r.srv.Paused)
 	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
 	r.cap.Move(5, 0)
+	r.srv.Visit("cli")
+	time.Sleep(50 * time.Millisecond)
+	if got := r.srv.Active(); got != "srv" || r.cap.Grabbed() {
+		t.Fatalf("paused, and the pointer went to %s", got)
+	}
+
+	for _, u := range []hid.Usage{hid.LeftCtrl, hid.LeftAlt, hid.F11} {
+		r.cap.Key(u, true)
+	}
+	waitUntil(t, "the hotkey to end the pause", func() bool { return !r.srv.Paused() })
+	for _, u := range []hid.Usage{hid.LeftCtrl, hid.LeftAlt, hid.F11} {
+		r.cap.Key(u, false)
+	}
+	r.drain()
+	r.srv.Visit("cli")
+	if c := r.waitFor(t, "move"); c.Pos != clientDesktop.Center() {
+		t.Errorf("the visit landed at %v", c.Pos)
+	}
+}
+
+func TestAPausedClientIsPassedOver(t *testing.T) {
+	r := newRig(t, server.Options{})
+	r.cli.Pause(true)
+	waitUntil(t, "the pointer to come home", func() bool { return r.srv.Active() == "srv" })
+	waitUntil(t, "the client to be told", func() bool { return strings.Contains(r.cli.Arrangement(), "op ") })
+	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+	r.cap.Move(5, 0)
+	time.Sleep(50 * time.Millisecond)
+	if got := r.srv.Active(); got != "srv" {
+		t.Fatalf("the pointer went to %s, which is paused", got)
+	}
+	r.cli.Pause(false)
+	r.waitForClient(t)
+}
+
+func TestTheMembersSayHowFarTheyAre(t *testing.T) {
+	r := newRig(t, server.Options{})
+	waitUntil(t, "an answer to the ping", func() bool {
+		m := r.srv.Members()
+		return len(m) == 1 && m[0].Machine == "cli" && m[0].Delay > 0
+	})
+}
+
+func TestTheRulesChangeWithoutARestart(t *testing.T) {
+	r := newRig(t, server.Options{})
+	r.srv.Rule(server.Rules{SwitchWhileHeld: true})
+	r.drain()
+	r.back()
+	r.waitFor(t, "reset")
+	r.drain()
+	r.cap.MoveTo(geom.Point{X: 1919, Y: 540})
+	r.cap.Press(1, true)
+	r.cap.Move(50, 0)
 	r.waitFor(t, "move")
 }

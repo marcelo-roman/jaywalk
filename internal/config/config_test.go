@@ -66,7 +66,7 @@ func TestLoadRejectsAMisspelledField(t *testing.T) {
 	}
 }
 
-func TestLayoutIsMirroredAndChecked(t *testing.T) {
+func TestLinksWrittenByHandBecomeTheDesk(t *testing.T) {
 	cfg, err := Load(write(t, sample))
 	if err != nil {
 		t.Fatal(err)
@@ -75,11 +75,58 @@ func TestLayoutIsMirroredAndChecked(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if to, _ := l.Neighbor("dell", geom.Left); to != "mba" {
+	all := func(string) bool { return true }
+	from, _ := l.Place("dell")
+	if to, _, _ := l.Next("dell", geom.Left, from.Center(), all); to != "mba" {
 		t.Errorf("the way back from dell is %q", to)
 	}
-	if to, _ := l.Neighbor("studio", geom.Up); to != "dell" {
+	from, _ = l.Place("studio")
+	if to, _, _ := l.Next("studio", geom.Up, from.Center(), all); to != "dell" {
 		t.Errorf("the way back from studio is %q", to)
+	}
+}
+
+func TestTheDeskIsKept(t *testing.T) {
+	path := write(t, "server:\n  screens:\n    mba:\n      right: dell\n")
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := cfg.Layout("mba")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before.Move("dell", geom.Rect{X: -1280, Y: 400, W: 1280, H: 800}, "mba")
+	cfg.Draw(before)
+	if err := cfg.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err = Load(path); err != nil {
+		t.Fatal(err)
+	}
+	after, err := cfg.Layout("mba")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Same(before) {
+		t.Errorf("saved %v, got %v", before.Places(), after.Places())
+	}
+	if !cfg.IsServer() || len(cfg.Server.Screens) != 0 {
+		t.Error("the desk should take the place of the links")
+	}
+}
+
+func TestTheRoleBeatsWhatIsWritten(t *testing.T) {
+	cfg, err := Load(write(t, "role: client\nserver:\n  listen: 0.0.0.0:24801\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IsServer() {
+		t.Error("it is a client that used to be a server")
+	}
+	cfg.Role = "boss"
+	if _, err := cfg.Layout("mba"); err == nil {
+		t.Error("want an error for a role that does not exist")
 	}
 }
 

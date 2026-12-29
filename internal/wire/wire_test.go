@@ -11,14 +11,29 @@ import (
 
 var everyMessage = []Message{
 	Hello{Name: "dell", X: -1280, Y: 0, W: 1920, H: 1080, Version: "dev",
-		Monitors: [][4]int32{{-1280, 0, 1280, 1024}, {0, 0, 1920, 1080}}},
-	Welcome{Server: "mba"},
+		Monitors: [][4]int32{{-1280, 0, 1280, 1024}, {0, 0, 1920, 1080}}, Keyboard: "04160416"},
+	Welcome{Server: "mba", Ticket: "a1b2"},
 	Enter{X: 1, Y: 399, AreaX: 0, AreaY: 0, AreaW: 1920, AreaH: 1080},
 	Leave{},
 	Mouse{X: -40, Y: 700},
 	Button{Button: 3, Down: true},
 	Wheel{DX: -120, DY: 240},
 	Key{Usage: hid.F12, Down: true, Mods: hid.ModLeftCtrl | hid.ModRightShift},
+	Key{Usage: hid.A, Down: true, Text: "á"},
+	Key{Usage: hid.Quote, Down: true, Dead: true, Text: "´"},
+	State{Paused: true},
+	Share{Name: "dell", Ticket: "a1b2"},
+	Offer{ID: 7, Header: []byte("{}")},
+	Answer{ID: 7, Final: true, Error: "no room"},
+	Chunk{ID: 7, Data: []byte{1, 2, 3}},
+	Done{ID: 7, Error: "gone"},
+	Removed{},
+	Here{Name: "dell", Version: "v1.0.0", Server: true},
+	Invite{Commit: []byte{4, 5, 6}},
+	Nonce{Value: []byte{7, 8, 9}},
+	Consent{Yes: true},
+	Grant{Key: "k3y", Port: 24801},
+	Kept{},
 	Reset{},
 	MouseRel{DX: -3, DY: 7},
 	Pos{X: 800, Y: 600},
@@ -44,21 +59,24 @@ func TestDecodeRejectsRubbish(t *testing.T) {
 	if _, err := Decode(nil); err == nil {
 		t.Error("want an error for an empty frame")
 	}
-	if _, err := Decode([]byte{200}); err == nil {
-		t.Error("want an error for an unknown type")
-	}
 	if _, err := Decode([]byte{byte(TypeEnter), 1, 2}); err == nil {
 		t.Error("want an error for a truncated message")
 	}
 }
 
-func tcpPair(t *testing.T) (net.Conn, net.Conn) {
+func listen(t *testing.T) net.Listener {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	t.Cleanup(func() { ln.Close() })
+	return ln
+}
+
+func tcpPair(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+	ln := listen(t)
 	accepted := make(chan net.Conn, 1)
 	go func() {
 		c, err := ln.Accept()

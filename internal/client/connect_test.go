@@ -1,6 +1,7 @@
 package client
 
 import (
+	"net"
 	"testing"
 	"time"
 
@@ -24,7 +25,7 @@ func TestMovesThatWaitedAreReplayedTogetherAndInOrder(t *testing.T) {
 		}
 	}
 	time.Sleep(50 * time.Millisecond)
-	if err := c.receive(conn); err != nil {
+	if err := c.receive(t.Context(), conn, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -47,5 +48,50 @@ func TestMovesThatWaitedAreReplayedTogetherAndInOrder(t *testing.T) {
 	}
 	if len(moves) > 4 {
 		t.Errorf("%d moves were replayed, the ones that waited should be joined: %+v", len(moves), got)
+	}
+}
+
+func TestTheAddressThatAnswersIsUsed(t *testing.T) {
+	c, _ := newClient(t, nil)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			nc, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go wire.Server(nc, []byte("s"))
+		}
+	}()
+	closed, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	nobody := closed.Addr().String()
+	closed.Close()
+
+	conn, addr, err := c.dial(t.Context(), []string{nobody, ln.Addr().String()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.Close()
+	if addr != ln.Addr().String() {
+		t.Errorf("connected to %s", addr)
+	}
+	if _, _, err = c.dial(t.Context(), []string{nobody}); problemOf(err) != Unreachable {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestAServerWithAnotherSecretHangsUp(t *testing.T) {
+	c, _ := newClient(t, nil)
+	conn, peer := connected(t, func(wire.Message) {})
+	peer.Close()
+	if err := c.receive(t.Context(), conn, ""); problemOf(err) != WrongSecret {
+		t.Errorf("got %v", err)
 	}
 }

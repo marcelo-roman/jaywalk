@@ -119,6 +119,18 @@ const (
 	F19 Usage = 0x6E
 	F20 Usage = 0x6F
 
+	KpComma Usage = 0x85
+	Intl1   Usage = 0x87
+	Intl2   Usage = 0x88
+	Intl3   Usage = 0x89
+	Intl4   Usage = 0x8A
+	Intl5   Usage = 0x8B
+
+	MediaPlay     Usage = 0xE8
+	MediaStop     Usage = 0xE9
+	MediaPrevious Usage = 0xEA
+	MediaNext     Usage = 0xEB
+
 	Help       Usage = 0x75
 	Menu       Usage = 0x76
 	Mute       Usage = 0x7F
@@ -164,32 +176,38 @@ func ModifierOf(u Usage) Modifier {
 
 func IsModifier(u Usage) bool { return ModifierOf(u) != 0 }
 
-var names = map[Usage]string{
-	Enter: "enter", Escape: "escape", Backspace: "backspace", Tab: "tab",
-	Space: "space", Minus: "minus", Equal: "equal", LeftBracket: "leftbracket",
-	RightBracket: "rightbracket", Backslash: "backslash", Semicolon: "semicolon",
-	Quote: "quote", Grave: "grave", Comma: "comma", Period: "period", Slash: "slash",
-	CapsLock: "capslock", PrintScreen: "printscreen", ScrollLock: "scrolllock",
-	Pause: "pause", Insert: "insert", Home: "home", PageUp: "pageup", Delete: "delete",
-	End: "end", PageDown: "pagedown", Right: "right", Left: "left", Down: "down", Up: "up",
-	LeftCtrl: "ctrl", LeftShift: "shift", LeftAlt: "alt", LeftMeta: "meta",
-	RightCtrl: "rightctrl", RightShift: "rightshift", RightAlt: "rightalt", RightMeta: "rightmeta",
-}
+var names = func() map[Usage]string {
+	m := map[Usage]string{
+		Enter: "enter", Escape: "escape", Backspace: "backspace", Tab: "tab",
+		Space: "space", Minus: "minus", Equal: "equal", LeftBracket: "leftbracket",
+		RightBracket: "rightbracket", Backslash: "backslash", Semicolon: "semicolon",
+		Quote: "quote", Grave: "grave", Comma: "comma", Period: "period", Slash: "slash",
+		CapsLock: "capslock", PrintScreen: "printscreen", ScrollLock: "scrolllock",
+		Pause: "pause", Insert: "insert", Home: "home", PageUp: "pageup", Delete: "delete",
+		End: "end", PageDown: "pagedown", Right: "right", Left: "left", Down: "down", Up: "up",
+		LeftCtrl: "ctrl", LeftShift: "shift", LeftAlt: "alt", LeftMeta: "meta",
+		RightCtrl: "rightctrl", RightShift: "rightshift", RightAlt: "rightalt", RightMeta: "rightmeta",
+	}
+	for i := Usage(0); i < 26; i++ {
+		m[A+i] = string(rune('a' + i))
+	}
+	for i := Usage(0); i < 9; i++ {
+		m[Num1+i] = string(rune('1' + i))
+	}
+	m[Num0] = "0"
+	for i := Usage(0); i < 12; i++ {
+		m[F1+i] = "f" + itoa(int(i)+1)
+	}
+	for i := Usage(0); i < 8; i++ {
+		m[F13+i] = "f" + itoa(int(i)+13)
+	}
+	return m
+}()
 
 var byName = func() map[string]Usage {
 	m := map[string]Usage{}
 	for u, n := range names {
 		m[n] = u
-	}
-	for i := Usage(0); i < 26; i++ {
-		m[string(rune('a'+i))] = A + i
-	}
-	for i := Usage(0); i < 9; i++ {
-		m[string(rune('1'+i))] = Num1 + i
-	}
-	m["0"] = Num0
-	for i := Usage(0); i < 12; i++ {
-		m["f"+itoa(int(i)+1)] = F1 + i
 	}
 	m["control"] = LeftCtrl
 	m["command"] = LeftMeta
@@ -206,6 +224,8 @@ func ByName(s string) (Usage, bool) {
 	u, ok := byName[s]
 	return u, ok
 }
+
+func Name(u Usage) string { return names[u] }
 
 func itoa(n int) string {
 	if n < 10 {

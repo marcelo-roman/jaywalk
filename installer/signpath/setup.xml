@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Artifact configuration "setup" of the project in SignPath: the installer, with the signed files inside. -->
+<!-- Inno Setup fills the name with spaces up to 60 characters and the version up to 50, and SignPath compares every one of them. So the spaces
+     below are for a version of 5 characters, such as 1.0.0. The build fails when the version has another size: change it here and in SignPath. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Jaywalk-${version}-*-setup.exe"
+             product-name="Jaywalk                                                     "
+             product-version="${version}                                             ">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

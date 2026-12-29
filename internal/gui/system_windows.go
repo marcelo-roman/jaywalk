@@ -1,15 +1,16 @@
 package gui
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"unsafe"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/edition"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -20,16 +21,19 @@ const (
 	site     = "https://github.com/marcelo-roman/jaywalk"
 )
 
-func readFacts(path string) facts {
-	f := facts{Autostart: startsWithWindows(), Address: address(), Version: strings.TrimPrefix(Version, "v")}
-	cfg, err := config.Load(path)
-	if err != nil {
-		return f
+func readFacts() facts {
+	f := facts{Autostart: StartsWithSystem(), Packaged: edition.Packaged(), Address: address(), Version: strings.TrimPrefix(Version, "v")}
+	if host, err := os.Hostname(); err == nil {
+		f.Host = strings.ToLower(host)
 	}
-	_, err = cfg.ResolveSecret()
-	f.HasSecret = err == nil
-	f.Hotkey = hotkeyName(cfg.Server.HomeHotkey)
+	f.Downloads, _ = windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
 	return f
+}
+
+func animates() bool {
+	on := int32(1)
+	procSystemParametersInfo.Call(spiGetAnimation, 0, uintptr(unsafe.Pointer(&on)), 0)
+	return on != 0
 }
 
 func address() string {
@@ -41,7 +45,11 @@ func address() string {
 	return c.LocalAddr().(*net.UDPAddr).IP.String()
 }
 
-func startsWithWindows() bool {
+func StartsWithSystem() bool {
+	if edition.Packaged() {
+		on, _ := edition.Starts()
+		return on
+	}
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {
 		return false
@@ -51,7 +59,16 @@ func startsWithWindows() bool {
 	return err == nil
 }
 
+var errRefused = errors.New("Windows keeps it off")
+
 func startWithWindows(on bool) error {
+	if edition.Packaged() {
+		now, err := edition.Start(on)
+		if err == nil && now != on {
+			return errRefused
+		}
+		return err
+	}
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
 	if err != nil {
 		return err
@@ -67,7 +84,7 @@ func startWithWindows(on bool) error {
 	return k.SetStringValue(runValue, fmt.Sprintf(`"%s" -background`, exe))
 }
 
-func openFolder(path string) error {
+func openSettings(path string) error {
 	if path == "" {
 		path = config.Find()
 	}
@@ -75,12 +92,11 @@ func openFolder(path string) error {
 	if err != nil {
 		return err
 	}
-	return exec.Command("explorer.exe", dir).Start()
+	return openAnything(dir)
 }
 
-func openSite() error {
-	verb, target := utf16("open"), utf16(site)
-	return windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
+func openAnything(target string) error {
+	return windows.ShellExecute(0, utf16("open"), utf16(target), nil, nil, windows.SW_SHOWNORMAL)
 }
 
 func secretOf(path string) (string, error) {
@@ -168,6 +184,6 @@ func contrastTheme() (theme, bool) {
 		Window: window, Page: window, Card: window, CardStroke: text, Divider: text,
 		Text: text, Quiet: text, Hover: accent.faded(0.35), Pressed: accent.faded(0.2),
 		Button: window, ButtonHover: accent.faded(0.35), ButtonPressed: accent.faded(0.5), ButtonStroke: text, ButtonLip: text,
-		Slot: text.faded(0.08), SwitchStroke: text, Accent: accent, OnAccent: onAccent, Float: window,
+		Slot: text.faded(0.08), SwitchStroke: text, Accent: accent, OnAccent: onAccent, Float: window, Field: window, Dot: text.faded(0.2),
 	}, true
 }

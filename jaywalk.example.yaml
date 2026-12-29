@@ -4,10 +4,29 @@
 # This machine's name in the layout. Without it, the hostname is used.
 name: mba
 
-# The shared secret. Make one with `jaywalk keygen` and copy the file to every
-# machine, or export JAYWALK_SECRET. Outside this file is better: anyone who can
-# read it can type on your machine.
+# Only for machines that are set up by hand. A machine that is added in the window,
+# or with `jaywalk pair`, gets a key of its own and does not need this.
+# Make it with `jaywalk keygen` and copy the file to every machine, or export
+# JAYWALK_SECRET. Outside this file is better: anyone who can read it can type on
+# your machine.
 secret_file: ~/.config/jaywalk/secret
+
+# What this machine does: server or client. Without it, a file with screens or a
+# listen address belongs to a server.
+# role: server
+
+# The language of the window: en, pt-BR or es. Without it, the one of the system.
+# language: en
+
+# Only Windows, with the installer: auto, notify or off.
+updates: auto
+
+# Only Windows. The folder is where files from other machines go. Without it, the
+# downloads folder.
+share:
+  clipboard: true
+  files: true
+  # folder: ~/Downloads
 
 server:
   listen: 0.0.0.0:24801
@@ -31,8 +50,16 @@ server:
   # freezes. Empty keeps the default, ctrl+alt+f12.
   home_hotkey: ctrl+alt+f12
 
+  # Stops sharing, and starts again. Empty keeps the default, off disables it.
+  pause_hotkey: ctrl+alt+f11
+
+  # The pointer does not cross at the corners, where the close button and the
+  # start menu are.
+  guard_corners: false
+
   # Who sits on which side. Each neighbourhood is stated once: the way back is
-  # filled in for you.
+  # filled in for you. The window writes "desk" in its place, with the exact
+  # position of each screen.
   screens:
     mba:
       right: dell
@@ -50,6 +77,10 @@ client:
   server: mba
 
   reconnect: 2s
+
+  # "physical" replays the same key instead of the same character, when the two
+  # keyboards have different layouts.
+  # keyboard: physical
 
   # Swap keys as they are replayed. Useful when the keyboard is a Mac one and
   # the machine is Windows: command becomes ctrl and ctrl becomes command.

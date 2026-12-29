@@ -8,6 +8,10 @@ import (
 	"runtime"
 )
 
-func open(ctx context.Context, configPath string, onSave func()) error {
+func open(ctx context.Context, configPath string, app App) error {
 	return fmt.Errorf("the settings window is Windows only, and this is %s", runtime.GOOS)
 }
+
+func showing() bool { return false }
+
+func StartsWithSystem() bool { return false }

@@ -17,3 +17,7 @@ func Running() bool { return false }
 func ShowOther() {}
 
 func RequestQuit(limit time.Duration) {}
+
+func retitle(string) {}
+
+func say(string, string, func()) {}

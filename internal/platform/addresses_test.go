@@ -21,7 +21,7 @@ func TestAddressesAreTakenInsideTheSystemCall(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
-		file, err := parser.ParseFile(files, path, nil, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(files, path, nil, parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			return err
 		}
@@ -45,9 +45,10 @@ func TestALooseAddressIsFound(t *testing.T) {
 		"x := r{at: uint64(uintptr(unsafe.Pointer(&m)))}; _ = x":   1,
 		"pin.Pin(&m); x := uint64(uintptr(unsafe.Pointer(&m)))":    0,
 		"proc.Call(uintptr(w), uintptr(unsafe.Pointer(&all[0])))":  0,
+		"held(1, uintptr(unsafe.Pointer(&m)))":                     0,
 		"proc.Call(uintptr(1)); at := uintptr(unsafe.Pointer(&m))": 1,
 	} {
-		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\nfunc f() {"+body+"}", parser.SkipObjectResolution)
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n//go:uintptrescapes\nfunc held(a ...uintptr) {}\nfunc f() {"+body+"}", parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,6 +60,14 @@ func TestALooseAddressIsFound(t *testing.T) {
 
 func looseAddresses(file *ast.File) []token.Pos {
 	var loose []token.Pos
+	holds := map[string]bool{"Call": true}
+	for _, d := range file.Decls {
+		if f, ok := d.(*ast.FuncDecl); ok && f.Doc != nil {
+			for _, line := range f.Doc.List {
+				holds[f.Name.Name] = holds[f.Name.Name] || line.Text == "//go:uintptrescapes"
+			}
+		}
+	}
 	for _, d := range file.Decls {
 		pinned, safe := map[string]bool{}, map[ast.Node]bool{}
 		ast.Inspect(d, func(n ast.Node) bool {
@@ -69,7 +78,7 @@ func looseAddresses(file *ast.File) []token.Pos {
 			switch name := called(call); {
 			case name == "Pin":
 				pinned[root(call.Args[0])] = true
-			case name == "Call" || strings.HasPrefix(name, "Syscall") || strings.HasPrefix(name, "RawSyscall"):
+			case holds[name] || strings.HasPrefix(name, "Syscall") || strings.HasPrefix(name, "RawSyscall"):
 				for _, a := range call.Args {
 					safe[a] = true
 				}

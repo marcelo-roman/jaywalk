@@ -39,6 +39,9 @@ Otherwise the keys simply go nowhere, with no error anywhere.
 attention sequence; the OS handles them before any hook runs. This is a
 security property, not a gap to work around.
 
+The same rule stops files: Windows does not let you drag from Explorer to a
+program that runs as administrator.
+
 ### The lock screen
 
 The lock screen lives on a separate, secure desktop that ordinary processes

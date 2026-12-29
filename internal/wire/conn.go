@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"slices"
 	"sync"
 	"time"
 )
@@ -20,15 +21,22 @@ const (
 	Version = 1
 
 	nonceLen         = 16
+	tagLen           = 16
 	maxFrame         = 1 << 16
 	handshakeSz      = 4 + 1 + nonceLen
 	handshakeTimeout = 10 * time.Second
 	readAhead        = 4096
 )
 
-var magic = [4]byte{'P', 'D', 'C', 'K'}
+var (
+	magic    = [4]byte{'P', 'D', 'C', 'K'}
+	stranger = [4]byte{'J', 'W', 'P', 'R'}
+)
 
-var ErrVersion = errors.New("wire: protocol version mismatch")
+var (
+	ErrVersion = errors.New("wire: protocol version mismatch")
+	ErrSecret  = errors.New("wire: decrypt failed, secrets do not match")
+)
 
 type Conn struct {
 	net  net.Conn
@@ -42,6 +50,19 @@ type Conn struct {
 	in  *bufio.Reader
 	hdr []byte
 	buf []byte
+
+	transcript []byte
+}
+
+func newConn(nc net.Conn, send, recv cipher.AEAD) *Conn {
+	return &Conn{
+		net:  nc,
+		in:   bufio.NewReaderSize(nc, readAhead),
+		hdr:  make([]byte, 4),
+		buf:  make([]byte, maxFrame),
+		send: send,
+		recv: recv,
+	}
 }
 
 func Dial(addr string, secret []byte, timeout time.Duration) (*Conn, error) {
@@ -65,13 +86,8 @@ func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
 	if len(secret) == 0 {
 		return nil, errors.New("wire: empty secret")
 	}
-	if tc, ok := nc.(*net.TCPConn); ok {
-		tc.SetNoDelay(true)
-	}
-	nc.SetDeadline(time.Now().Add(handshakeTimeout))
-	defer nc.SetDeadline(time.Time{})
-
-	mine, theirs, err := greet(nc)
+	defer hurry(nc)()
+	mine, theirs, err := greet(nc, magic, magic)
 	if err != nil {
 		return nil, err
 	}
@@ -79,19 +95,20 @@ func handshake(nc net.Conn, secret []byte, isClient bool) (*Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Conn{
-		net:  nc,
-		in:   bufio.NewReaderSize(nc, readAhead),
-		hdr:  make([]byte, 4),
-		buf:  make([]byte, maxFrame),
-		send: send,
-		recv: recv,
-	}, nil
+	return newConn(nc, send, recv), nil
 }
 
-func greet(nc net.Conn) (mine, theirs []byte, err error) {
+func hurry(nc net.Conn) (done func()) {
+	if tc, ok := nc.(*net.TCPConn); ok {
+		tc.SetNoDelay(true)
+	}
+	nc.SetDeadline(time.Now().Add(handshakeTimeout))
+	return func() { nc.SetDeadline(time.Time{}) }
+}
+
+func greet(nc net.Conn, as [4]byte, welcome ...[4]byte) (mine, theirs []byte, err error) {
 	mine = make([]byte, handshakeSz)
-	copy(mine, magic[:])
+	copy(mine, as[:])
 	mine[4] = Version
 	if _, err := rand.Read(mine[5:]); err != nil {
 		return nil, nil, err
@@ -103,14 +120,14 @@ func greet(nc net.Conn) (mine, theirs []byte, err error) {
 	if _, err := io.ReadFull(nc, theirs); err != nil {
 		return nil, nil, fmt.Errorf("wire: handshake: %w", err)
 	}
-	if err := checkGreeting(theirs); err != nil {
+	if err := checkGreeting(theirs, welcome); err != nil {
 		return nil, nil, err
 	}
 	return mine, theirs, nil
 }
 
-func checkGreeting(theirs []byte) error {
-	if string(theirs[:4]) != string(magic[:]) {
+func checkGreeting(theirs []byte, welcome [][4]byte) error {
+	if !slices.Contains(welcome, [4]byte(theirs)) {
 		return errors.New("wire: not a Jaywalk peer")
 	}
 	if theirs[4] != Version {
@@ -181,23 +198,31 @@ func (c *Conn) Write(m Message) error {
 }
 
 func (c *Conn) Read() (Message, error) {
+	sealed, err := c.frame()
+	if err != nil {
+		return nil, err
+	}
+	nonce := nonceFor(c.recvCtr)
+	c.recvCtr++
+	plain, err := c.recv.Open(sealed[:0], nonce, sealed, nil)
+	if err != nil {
+		return nil, ErrSecret
+	}
+	return Decode(plain)
+}
+
+func (c *Conn) frame() ([]byte, error) {
 	if _, err := io.ReadFull(c.in, c.hdr); err != nil {
 		return nil, err
 	}
 	n := int(binary.BigEndian.Uint32(c.hdr))
-	if n < c.recv.Overhead() || n > maxFrame {
+	if n < tagLen || n > maxFrame {
 		return nil, fmt.Errorf("wire: bad frame size %d", n)
 	}
 	if _, err := io.ReadFull(c.in, c.buf[:n]); err != nil {
 		return nil, err
 	}
-	nonce := nonceFor(c.recvCtr)
-	c.recvCtr++
-	plain, err := c.recv.Open(c.buf[:0:n], nonce, c.buf[:n], nil)
-	if err != nil {
-		return nil, errors.New("wire: decrypt failed, secrets do not match")
-	}
-	return Decode(plain)
+	return c.buf[:n:n], nil
 }
 
 func (c *Conn) Waiting() bool {

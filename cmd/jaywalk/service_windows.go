@@ -3,11 +3,13 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"path/filepath"
 	"time"
 
+	"github.com/marcelo-roman/jaywalk/internal/edition"
 	"github.com/marcelo-roman/jaywalk/internal/session"
 
 	"golang.org/x/sys/windows"
@@ -27,6 +29,9 @@ func runService(args []string) error {
 		command = fs.Arg(0)
 	}
 
+	if edition.Packaged() {
+		return errors.New("Jaywalk from the Microsoft Store cannot be a service: use the installer")
+	}
 	switch command {
 	case "install":
 		return installService(*cfgPath)

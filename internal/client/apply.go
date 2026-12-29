@@ -34,6 +34,9 @@ func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {
 }
 
 func (c *Client) enter(conn *wire.Conn, v wire.Enter) {
+	if c.paused.Load() {
+		return
+	}
 	c.here = true
 	c.pointer.Store(true)
 	if v.AreaW > 0 && v.AreaH > 0 {
@@ -55,7 +58,7 @@ func (c *Client) freeTheCursor() {
 }
 
 func (c *Client) replay(conn *wire.Conn, m wire.Message) {
-	if !c.here {
+	if !c.here || c.paused.Load() {
 		return
 	}
 	switch v := m.(type) {
@@ -69,8 +72,7 @@ func (c *Client) replay(conn *wire.Conn, m wire.Message) {
 	case wire.Wheel:
 		c.in.Wheel(v.DX, v.DY)
 	case wire.Key:
-		c.syncMods(v.Mods, v.Usage)
-		c.key(v.Usage, v.Down)
+		c.stroke(v)
 	}
 }
 
@@ -157,5 +159,7 @@ func (c *Client) leave() {
 
 func (c *Client) reset() {
 	c.in.Reset()
-	c.mods = 0
+	clear(c.typed)
+	c.composing = false
+	c.mods, c.concealed = 0, 0
 }

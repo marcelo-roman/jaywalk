@@ -23,6 +23,7 @@ var groupAddr = &net.UDPAddr{IP: group, Port: port}
 type Announcer struct {
 	server Server
 	conn   *net.UDPConn
+	joined map[string]bool
 	log    *slog.Logger
 
 	once sync.Once
@@ -49,13 +50,30 @@ func Advertise(s Server, log *slog.Logger) (*Announcer, error) {
 	}
 	log.Info("mdns: listening", "interfaces", joined)
 
-	a := &Announcer{server: s, conn: conn, log: log, done: make(chan struct{})}
+	a := &Announcer{server: s, conn: conn, joined: map[string]bool{}, log: log, done: make(chan struct{})}
+	for _, name := range joined {
+		a.joined[name] = true
+	}
 	go a.serve()
 	go a.announce()
 	return a, nil
 }
 
 func (a *Announcer) Server() Server { return a.server }
+
+func (a *Announcer) joinMissing() {
+	pc := ipv4.NewPacketConn(a.conn)
+	more := false
+	for _, ifi := range multicastInterfaces() {
+		if !a.joined[ifi.Name] && pc.JoinGroup(&ifi, groupAddr) == nil {
+			a.joined[ifi.Name], more = true, true
+			a.log.Info("mdns: listening on one more interface", "interface", ifi.Name)
+		}
+	}
+	if more {
+		go a.announce()
+	}
+}
 
 func (a *Announcer) serve() {
 	buf := make([]byte, 9000)
@@ -167,11 +185,12 @@ func Browse(ctx context.Context, wait time.Duration, log *slog.Logger) ([]Server
 			buf := make([]byte, 9000)
 			c.SetReadDeadline(deadline)
 			for {
-				n, _, err := c.ReadFromUDP(buf)
+				n, src, err := c.ReadFromUDP(buf)
 				if err != nil {
 					return
 				}
 				for _, s := range parse(buf[:n]) {
+					s.Addrs = nearestFirst(s.Addrs, src.IP)
 					select {
 					case found <- s:
 					default:
@@ -210,6 +229,18 @@ func Browse(ctx context.Context, wait time.Duration, log *slog.Logger) ([]Server
 			return sorted(servers), nil
 		}
 	}
+}
+
+func nearestFirst(addrs []net.IP, src net.IP) []net.IP {
+	out := make([]net.IP, 0, len(addrs))
+	for _, a := range addrs {
+		if a.Equal(src) {
+			out = append([]net.IP{a}, out...)
+			continue
+		}
+		out = append(out, a)
+	}
+	return out
 }
 
 func sorted(m map[string]Server) []Server {

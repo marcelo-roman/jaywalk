@@ -36,20 +36,24 @@ func (s *Server) onKey(e platform.Event) {
 	} else {
 		delete(s.keys, e.Usage)
 	}
-	if e.Down && s.hotkey(s.opts.HomeHotkey) {
+	if e.Down && s.hotkey(s.opts.Rules.HomeHotkey) {
 		if !s.atHome() {
 			s.log.Info("hotkey: pointer called home")
 			s.goHome()
 		}
 		return
 	}
-	if e.Down && s.hotkey(s.opts.LockHotkey) {
+	if e.Down && s.hotkey(s.opts.Rules.PauseHotkey) {
+		s.pause(!s.paused.Load())
+		return
+	}
+	if e.Down && s.hotkey(s.opts.Rules.LockHotkey) {
 		s.locked = !s.locked
 		s.log.Info("hotkey: lock toggled", "locked", s.locked, "screen", s.active)
 		return
 	}
 	if !s.atHome() {
-		s.toActive(wire.Key{Usage: e.Usage, Down: e.Down, Mods: s.mods()})
+		s.toActive(wire.Key{Usage: e.Usage, Down: e.Down, Mods: s.mods(), Text: e.Text, Dead: e.Dead})
 	}
 }
 
@@ -104,25 +108,27 @@ func (s *Server) wherePointerIs(p positionOf) {
 	s.pos = p.at
 	b := s.activeBounds()
 	side := touchedEdge(b, p.at, s.lastDX, s.lastDY)
-	if side == geom.NoSide || !s.mayCross() || s.justEntered(side) {
+	if side == geom.NoSide || !s.mayCross() || s.justEntered(side) || s.inCorner(b, p.at, side) {
 		return
 	}
-	next, ok := s.nearest(s.active, side)
-	if !ok {
-		return
+	if next, at, ok := s.beyond(side, p.at); ok {
+		s.crossTo(next, at, side.Opposite())
 	}
-	s.crossTo(next, geom.Entry(b, p.at, side, s.boundsOf(next)), side.Opposite())
 }
 
 func (s *Server) moveAtHome(e platform.Event) {
 	b := s.cap.Bounds()
 	p := e.Pos
 	side := touchedEdge(b, p, e.DX, e.DY)
-	if side == geom.NoSide || !s.mayCross() {
+	if side == geom.NoSide {
+		s.letGo(b, p)
+		return
+	}
+	if !s.mayCross() || s.inCorner(b, p, side) {
 		s.edgeSide = geom.NoSide
 		return
 	}
-	next, ok := s.nearest(s.opts.Name, side)
+	next, at, ok := s.beyond(side, p)
 	if !ok {
 		s.edgeSide = geom.NoSide
 		return
@@ -130,5 +136,5 @@ func (s *Server) moveAtHome(e platform.Event) {
 	if !s.dwelled(side) {
 		return
 	}
-	s.crossTo(next, geom.Entry(b, p, side, s.boundsOf(next)), side.Opposite())
+	s.crossTo(next, at, side.Opposite())
 }

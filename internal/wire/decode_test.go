@@ -1,7 +1,6 @@
 package wire
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/marcelo-roman/jaywalk/internal/hid"
@@ -13,13 +12,13 @@ func TestDecodeRejectsAnEmptyFrame(t *testing.T) {
 	}
 }
 
-func TestDecodeNamesAnUnknownType(t *testing.T) {
-	_, err := Decode([]byte{200})
-	if err == nil {
-		t.Fatal("type 200 does not exist")
+func TestAMessageOfANewerVersionIsNotAnError(t *testing.T) {
+	m, err := Decode([]byte{200, 1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(err.Error(), "200") {
-		t.Errorf("the error should name the type, got %q", err)
+	if m.Type() != 200 {
+		t.Errorf("got %v", m.Type())
 	}
 }
 
@@ -36,6 +35,8 @@ func TestEveryFixedSizeMessageRejectsATruncatedBody(t *testing.T) {
 		{"Pong", Pong{Stamp: 7}},
 		{"MouseRel", MouseRel{DX: 1, DY: 2}},
 		{"Pos", Pos{X: 1, Y: 2}},
+		{"State", State{Paused: true}},
+		{"Answer", Answer{ID: 9, Final: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			full := Encode(c.m)
@@ -50,7 +51,7 @@ func TestEveryFixedSizeMessageRejectsATruncatedBody(t *testing.T) {
 
 func TestHelloRejectsATruncatedBody(t *testing.T) {
 	full := Encode(Hello{Name: "mba", X: 1, Y: 2, W: 3, H: 4, Version: "1.0"})
-	for cut := 1; cut < len(full)-1; cut++ {
+	for cut := 1; cut < len(full)-2; cut++ {
 		if _, err := Decode(full[:cut]); err == nil {
 			t.Fatalf("%d of %d bytes decoded without complaint", cut, len(full))
 		}
@@ -59,7 +60,7 @@ func TestHelloRejectsATruncatedBody(t *testing.T) {
 
 func TestHelloWithoutTheMonitorCountMeansNoMonitors(t *testing.T) {
 	full := Encode(Hello{Name: "mba", X: 1, Y: 2, W: 3, H: 4, Version: "1.0"})
-	got, err := Decode(full[:len(full)-1])
+	got, err := Decode(full[:len(full)-2])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func TestHelloRejectsFewerMonitorsThanItPromised(t *testing.T) {
 		Name: "dell", Version: "1",
 		Monitors: [][4]int32{{0, 0, 1920, 1080}, {1920, 0, 1920, 1080}},
 	})
-	for cut := len(full) - 16; cut < len(full); cut++ {
+	for cut := len(full) - 18; cut < len(full)-2; cut++ {
 		if _, err := Decode(full[:cut]); err == nil {
 			t.Fatalf("two monitors were promised and %d bytes carry fewer", cut)
 		}
