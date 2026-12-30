@@ -133,7 +133,18 @@ func views(lang string, scale float64) map[string]*view {
 	wanted.status.Leading = Leading{Machine: "notebook", Phase: LeadAsked}
 	waiting.status.Leading = Leading{Machine: "mesa", Phase: LeadWaiting}
 	passing.status.Leading = Leading{Machine: "notebook", Phase: LeadMoving}
+	stuck := func(p client.Problem) *view {
+		v := clientView(lang, scale)
+		v.status = Status{Link: Searching, Problem: p, Found: v.status.Found}
+		return v
+	}
+	dropping := clientView(lang, scale)
+	dropping.status.Link, dropping.status.Problem = Searching, client.Unreachable
+	noted := serverView(lang, scale)
+	noted.note, noted.noteBad = fmt.Sprintf(i18n.For(lang).CannotSave, "open jaywalk.yaml: access is denied"), true
 	return map[string]*view{
+		"nobody": stuck(client.Nobody), "several": stuck(client.Several), "silent": stuck(client.Unreachable), "version": stuck(client.OtherVersion),
+		"clash": stuck(client.NameClash), "erased": stuck(client.Removed), "dropping": dropping, "noted": noted,
 		"named": named, "general": &general, "mouse": &mouse, "keys": &keys, "own": &own,
 		"wanted": wanted, "waiting": waiting, "passing": passing,
 		"asking": asking, "counting": counting, "store": store,
@@ -160,7 +171,7 @@ func TestEverythingFitsInTheWindow(t *testing.T) {
 								continue
 							}
 							v.page = p
-							v.behind, v.behindFor, v.table, v.tableFor = last.behind, last.behindFor, last.table, last.tableFor
+							v.behind, v.behindFor = last.behind, last.behindFor
 							v.draw(c, 1)
 							last = v
 							name := fmt.Sprintf("%s %dx%d page %d", role, size.W, size.H, p)

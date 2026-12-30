@@ -1,8 +1,7 @@
 # Architecture
 
-Jaywalk is one binary that plays two roles. `jaywalk server` owns the real keyboard
-and mouse; `jaywalk client` replays what the server sends. Both link the same
-packages, and the role only decides which half wakes up.
+Jaywalk is one executable with two roles. `jaywalk server` captures the physical
+keyboard and mouse. `jaywalk client` reproduces the events that the server sends.
 
 ## Layers
 
@@ -17,201 +16,210 @@ packages, and the role only decides which half wakes up.
         │                           │
         ├──── internal/hid ─────────┤        keys as HID usages
         │                           │
-  internal/layout                   │        who is next to whom
+  internal/layout                   │        position of the screens
   internal/geom                     │        rectangles and edges
         │                           │
         └──── internal/platform ────┘        hooks and injection
 ```
 
-| Package | Owns | Depends on |
+| Package | Responsibility | Depends on |
 |---|---|---|
-| `internal/geom` | Rectangles, sides, and the arithmetic of where a pointer leaves and enters | nothing |
-| `internal/layout` | The desk: a rectangle per screen, which one is next on a side, and snapping | `geom` |
+| `internal/geom` | Rectangles, sides, and the calculation of the exit and entry points | nothing |
+| `internal/layout` | The desk: a rectangle for each screen, neighbors and snapping | `geom` |
 | `internal/hid` | The key tables: HID usage ↔ Windows virtual key ↔ macOS keycode ↔ Linux key code | nothing |
-| `internal/wire` | Sealed frames, every message type, and which names a machine can have | `hid` |
+| `internal/wire` | Sealed frames, every message type, and the rules for machine names | `hid` |
 | `internal/platform` | Capture, injection, monitors, characters of each keyboard layout, cursor confinement, per OS | `geom`, `hid` |
-| `internal/mdns` | A responder and a browser for `_jaywalk._tcp` only | nothing |
-| `internal/finder` | The servers that mDNS and DNS know, as one list | `mdns`, `config` |
-| `internal/clipboard` | Watching, reading and writing the clipboard of Windows | nothing |
+| `internal/mdns` | mDNS responder and browser, for `_jaywalk._tcp` only | nothing |
+| `internal/finder` | List of the servers found with mDNS and DNS | `mdns`, `config` |
+| `internal/clipboard` | Monitors, reads and writes the Windows clipboard | nothing |
 | `internal/share` | The second connection: clipboard and files | `wire`, `clipboard` |
-| `internal/update` | Looking for a release, checking it and running its installer | `config` |
-| `internal/stats` | Counting what is used, only after a yes, and sending it | nothing |
-| `internal/edition` | Whether the program came from the Microsoft Store, and starting with Windows there | Windows only |
-| `internal/pair` | Adding a machine: who is waiting, the code, and handing over the key | `wire`, `finder` |
-| `internal/server` | Which screen input goes to, and when the pointer crosses | `wire`, `layout`, `geom`, `hid`, `platform`, `mdns`, `config` |
-| `internal/client` | Receiving and replaying | `wire`, `hid`, `geom`, `platform`, `finder` |
-| `internal/config` | `jaywalk.yaml`, secrets, hotkey parsing | `layout`, `geom`, `hid`, `edition` |
-| `internal/setup` | Every change to the file of settings, one at a time, and the plan of a hand-over | `config`, `layout`, `geom`, `reach`, `wire` |
-| `internal/gui`, `internal/tray` | The Windows settings window and the notification area | `setup`, `config`, `i18n`, `menu` and what they show |
-| `internal/menu` | A menu of Windows from a list of items: the one of a screen and the one of the notification area | Windows only |
-| `internal/reach` | Opening Remote Desktop, the shared folders or SSH on a machine, and waking it up | nothing |
-| `internal/i18n` | The words of the window, in English, Portuguese and Spanish | nothing |
+| `internal/update` | Finds a release, verifies it and runs the installer | `config` |
+| `internal/stats` | Usage statistics, only with consent | nothing |
+| `internal/edition` | Detects the Microsoft Store package, and its startup task | Windows only |
+| `internal/pair` | Pairing: machines waiting, the code, and delivery of the key | `wire`, `finder` |
+| `internal/server` | Selects the screen that receives input, and controls the crossing | `wire`, `layout`, `geom`, `hid`, `platform`, `mdns`, `config` |
+| `internal/client` | Receives and reproduces events | `wire`, `hid`, `geom`, `platform`, `finder` |
+| `internal/config` | `jaywalk.yaml`, secrets, hotkeys and key mapping | `layout`, `geom`, `hid`, `edition` |
+| `internal/setup` | Changes to the settings file, one at a time, and the plan of a server change | `config`, `layout`, `geom`, `reach`, `wire` |
+| `internal/gui`, `internal/tray` | The Windows settings window and the notification area | `setup`, `config`, `i18n`, `menu` and the packages they display |
+| `internal/menu` | Windows menus: screen and notification area | Windows only |
+| `internal/reach` | Opens Remote Desktop, shared folders and SSH. Wake-on-LAN | nothing |
+| `internal/i18n` | Interface texts in English, Portuguese and Spanish | nothing |
 
-Nothing under `internal/platform` reaches up. The server and the client talk to
-it through `Capture` and `Injector`, which is what makes both testable without a
-desktop.
+Packages under `internal/platform` do not import the server, the client or the
+window. The server and the client use the `Capture` and `Injector` interfaces, which
+allows tests without a desktop.
 
-## A keystroke, end to end
+## Path of a key
 
-1. The person presses a key on the server. The OS hook fires on the capture
-   thread and hands `internal/platform` a raw event.
-2. The capture turns it into a `platform.Event` carrying an `hid.Usage`, not a
-   character and not a scancode.
-3. `internal/server` decides. While the pointer is at home, the event is passed
-   through to the local desktop untouched. While it is away, the event is
-   swallowed and turned into a `wire.Key`, with the character that the key makes
+1. The user presses a key on the server. The system hook calls the capture thread in
+   `internal/platform`.
+2. The capture creates a `platform.Event` with an `hid.Usage`. It does not contain a
+   character or a scan code.
+3. `internal/server` selects the destination. With the pointer on the server, the
+   event goes to the local system unchanged. With the pointer on a client, the event
+   is blocked and converted to a `wire.Key`, with the character that the key produces
    on the server.
-4. `internal/wire` seals the message with AES-GCM and writes one frame.
-5. The client reads the frame, decodes it, and `internal/platform` replays the
-   usage as a real key on that machine — translating the usage into whatever
-   that OS wants. If that key makes another character there, the client types
-   the character instead.
+4. `internal/wire` encrypts the message with AES-GCM and writes one frame.
+5. The client decrypts the frame. `internal/platform` converts the usage to a key of
+   that system. If the key produces a different character there, the client types the
+   character.
 
-Crossing an edge is the same path with `wire.Enter` and `wire.Leave` around it,
-plus the desk deciding at what height the pointer lands: where the two screens
-are side by side, it leaves and enters at the same height of the desk.
+A crossing sends `wire.Enter` to the new screen and `wire.Leave` to the previous one.
+The pointer enters at the same height at which it left, in desk coordinates.
 
 ## Clipboard and files
 
-They have a connection of their own, so a large file never delays the mouse. The
-client opens it with a ticket that the server gave in the first one. Both ends
-are the same code (`share.Node`), and the server passes on what goes from one
-client to another.
+Clipboard and files use a second connection, so that a large file does not delay the
+mouse. The client opens it with a ticket received in the first connection. Both ends
+run the same code (`share.Node`). The server forwards transfers between clients.
 
-The clipboard is sent when the pointer enters a machine, and only if it changed.
-Files are written with a temporary name and appear when they are complete. A
-name that comes from the network never leaves the folder, and never replaces a
-file.
+The clipboard is sent when the pointer enters a machine, if it changed. Files are
+written with a temporary name and renamed when complete. A received name cannot leave
+the destination folder or replace an existing file.
 
-A machine checks what it is offered before it writes anything: the list of files
-has to add up to the size that was announced, at most 100,000 entries, at most
-200 MB when it comes through the clipboard, and it has to fit on the disk with
-256 MB to spare. A machine takes 8 transfers at a time from another. Only the
-server asks a machine for the files it copied, and a machine that is not the
-server never gets that request from anybody else.
+Limits checked before writing:
 
-The machines of one arrangement trust each other with the clipboard: what is
-copied on any of them becomes the clipboard of the one where the pointer goes.
+- The sizes in the file list match the announced total.
+- At most 100,000 entries.
+- At most 200 MB through the clipboard.
+- 256 MB of free disk space after the transfer.
+- 8 simultaneous transfers from each machine.
+
+Only the server requests the files copied on a machine. Clients ignore this request
+from any other machine.
+
+All machines in an arrangement share the clipboard. Content copied on one machine is
+available on the machine where the pointer enters.
 
 Files dragged from another program to the edge of the screen go to the machine on
-that side. Windows does not let a drag leave the machine, so the server only notes
-that the pointer is pushing the edge with the button down, and a narrow window of
-its own opens there to receive the drop. The files land in the folder of the other
-machine, not under its pointer.
+that side. Windows does not allow a drag operation to continue on another machine.
+The server detects the pointer against the edge with the button pressed, and opens a
+narrow window there that receives the files. They are saved in the files folder of the
+other machine.
 
-## Who has the mouse and keyboard
+## Changing the server
 
-It can change while everything is running. The server sends the whole plan to the
-client that takes over: the arrangement, the settings of each machine and the keys
-of the others. That client starts listening, the old server tells the others where
-to go and becomes a client itself. Nobody pairs again, because each machine keeps
-the key it had. [Protocol](protocol.md#handing-the-mouse-and-keyboard-over) has the
-messages. `cmd/jaywalk/handover.go` runs one hand-over at a time, and gives up
-after 10 seconds if the other side does not answer.
+The server can change while the program is running:
 
-A client can ask for it, and a person on the server allows or refuses.
+1. The server sends the plan to the new server: arrangement, settings of each machine
+   and keys of the other machines.
+2. The new server starts listening.
+3. The previous server informs the other clients and becomes a client.
 
-## What is particular to a machine
+Each machine keeps its key, so no pairing is required. If the new server does not
+answer in 10 seconds, nothing changes. A client can request the change, and a user
+allows or refuses it on the server. See `cmd/jaywalk/handover.go` and
+[Protocol](protocol.md#changing-the-server).
 
-`server.machines` holds, for each machine, the name on the desk, the speed of the
-pointer and of the wheel, how keys are sent, the keys that trade places, a hotkey
-and an address. The server applies them as it sends (`server/treatment.go`), so a
-machine needs no settings of its own for them. The address feeds
-`internal/reach`, which only starts programs that Windows already has.
+## Settings of each machine
+
+`server.machines` contains the settings of each machine: display name, pointer and
+wheel speed, keyboard mode, key mapping, hotkey and address. The server applies them
+before sending (`server/treatment.go`), so the client needs no configuration.
+`internal/reach` uses the address to start programs that are part of Windows.
 
 ## Updates
 
-The program asks GitHub for the latest release every 12 hours, downloads the
-installer and compares it with `SHA256SUMS.txt`. The installer runs in silence
-when the window is closed, no file is moving and the pointer has been at home for
-two minutes. An installer that fails is not tried again. Copies that did not come
-from the installer only show the link.
+The program checks the latest GitHub release every 12 hours, downloads the installer
+and verifies it with `SHA256SUMS.txt`. The installer runs in silent mode when the
+window is closed, no transfer is active and the pointer has been on the server for two
+minutes. An installer that fails is not tried again. Copies that were not installed by
+the installer only show the link.
 
-The list of checksums comes from the same release as the installer, so it catches
-a download that went wrong, not a release that somebody else published: whoever
-can publish a release of the repository can update every machine. The
-[attestation](releasing.md#attestation) says which commit and which workflow made
-each file, and `updates: notify` or `updates: off` leaves the decision to a
-person.
+`SHA256SUMS.txt` comes from the same release as the installer. It detects a corrupted
+download, but not a release published by an attacker with access to the repository. The
+[attestation](releasing.md#attestation) identifies the commit and the workflow that
+built each file. `updates: notify` and `updates: off` disable automatic installation.
 
 ## Statistics
 
-`stats.Recorder` counts what the window and the program tell it, only after the
-person said yes. What it takes are constants of `event.go`: no text from the person,
-no name and no message ever gets there. It keeps the events in memory, sends them
-once a minute, and discards all of them with a no. The key of the service enters in
-the build of a release, so a program built from the source code has nothing to send.
-[Privacy](privacy.md) lists every event, and a test checks that it does.
+`stats.Recorder` records events only with the user's consent. Event values are constants
+in `event.go`: user text, names and error messages are never included. Events stay in
+memory and are sent once a minute. Withdrawing consent discards the pending events. The
+service key is added in the release build, so a program built from source sends
+nothing. [Privacy](privacy.md) lists every event, and a test checks the list.
 
-## Package of the Microsoft Store
+## Microsoft Store package
 
-The same code runs from the installer and from an MSIX package. `internal/edition`
-is the only place that asks Windows which one it is.
+The installer and the MSIX package contain the same code. `internal/edition` detects
+which one is running.
 
-| | Installer | Package | Why |
+| | Installer | Package | Reason |
 |---|---|---|---|
-| Settings | `%APPDATA%\jaywalk` | `%USERPROFILE%\.jaywalk` | Windows deletes what a package writes in `AppData` when it is uninstalled, and the keys would go with it |
-| Start with Windows | `Run` key of the registry | Startup task in the manifest, off by default | The registry of a package is private. What the person turns off in Task Manager can only be turned on in Windows, so the window opens its settings |
-| New versions | Asks GitHub and installs | Left to the Store | A rule of the Store |
-| Firewall | A rule for the local network, as administrator | Rules in the manifest, with no question | A manifest cannot limit a rule to the local network |
+| Settings | `%APPDATA%\jaywalk` | `%USERPROFILE%\.jaywalk` | Windows deletes the `AppData` content of a package when it is uninstalled, including the keys |
+| Start with Windows | `Run` key of the registry | Startup task in the manifest, off by default | The registry of a package is private. A task disabled in Task Manager can only be enabled in Windows, so the window opens the Windows settings |
+| New versions | Installed from GitHub | Installed by the Store | Store policy |
+| Firewall | A rule for the local network, as administrator | Rules in the manifest, without a prompt | A manifest cannot limit a rule to the local network |
 
-The first time the package opens, it copies the settings, the secret and the keys of
-the installed program, which keeps its own. After that, each one follows its own path.
-Only one of the two is open at a time.
+On the first start, the package copies the settings, the secret and the keys of the
+installed program. After that, the two copies are independent. Only one can run at a
+time.
 
-## The fake platform
+## Simulated platform
 
-`internal/platform/fake` is a keyboard and mouse made of channels. It lets the
-server and the client be tested whole, one against the other, with no desktop at
-all — that is what `internal/server/server_test.go` drives. A test can press a
-key, walk the pointer into an edge, and assert what arrived on the other side.
+`internal/platform/fake` simulates a keyboard and a mouse with channels. It allows
+tests with a real server and a real client without a desktop. A test presses keys,
+moves the pointer to an edge and checks the events received on the other side. See
+`internal/server/server_test.go`.
 
 ```bash
 go test -race ./...
 ```
 
-## The window
+## Window
 
-The window follows the design of [Distrodeck](https://github.com/marcelo-roman/distrodeck),
-in Go and without cgo. It has two halves:
+The window uses the design of [Distrodeck](https://github.com/marcelo-roman/distrodeck),
+implemented in Go without cgo. It has two parts:
 
-- **The drawing** (`view.go`, `pages.go`, `desk.go`, `motion.go`, `canvas.go`, `theme.go`)
-  knows nothing about Windows. It paints pixels in memory and lists the parts
-  that answer to the mouse. The tests run it on any system.
-- **The host** (`*_windows.go`) copies those pixels to the screen. Over each
-  part it keeps a real button of Windows, which draws nothing of its own: it is
-  there for the key Tab, for the focus and for screen readers. Text fields are
-  real fields of Windows.
+| Part | Files | Responsibility |
+|---|---|---|
+| Drawing | `view.go`, `top.go`, `desk.go`, `trouble.go`, `pages.go`, `sheet.go`, `properties.go`, `motion.go`, `canvas.go`, `theme.go` | Draws pixels in memory and lists the interactive areas. Independent of the system and tested on all of them |
+| Host | `*_windows.go` | Copies the pixels to the screen and receives input |
 
-Text comes from GDI at four times its size and shrinks to a mask, so it is
-smooth at any scale. The background is kept between drawings, because its glow
-is the slowest part.
+The host keeps a native Windows button over each interactive area. The button draws
+nothing: it provides keyboard navigation, focus and screen reader support. Text fields
+are native controls.
 
-Everything that moves goes through `motion.go`: a value has a target and glides to
-it. While something moves, the host draws one picture for each one the monitor
-shows. When nothing does, it draws nothing. If the animations are off in the
-settings of Windows, values jump to the target.
+Text is rendered by GDI at four times the size and reduced to a mask, which gives smooth
+edges at any scale. The background is kept between frames because it is the slowest
+part to draw.
 
-A screen that disconnects keeps its place on the desk, and only the person
-removes it. Meanwhile the pointer passes over it and lands on the next screen on
-that side. A screen dropped near the others goes to the nearest edge, and a shadow
-shows where while it is in the air. Dropped far from them, it is switched off: it
-stays where it was left, in grey, and the pointer does not go there until it is
-dragged back.
+### Layout
 
-The right button opens a menu on a screen (`context_windows.go`), and two clicks
-open its properties (`properties.go`). Both are also reached with the keyboard:
-the Menu key, `F2` to rename and Enter.
+- **Screens** fill the window. The connection status, **Add machine**, **Pause** and
+  **Settings** are buttons at the top.
+- **The bar at the bottom** shows the selected machine and its actions, a transfer in
+  progress, or a message.
+- **Settings** has three tabs: Connection, General and About.
+- **A connection problem** replaces the screens with a card (`trouble.go`): cause,
+  steps to fix it and the related buttons.
 
-## Why the pointer never really moves on the server
+### Animations
 
-While input is away, the server keeps the real cursor parked and re-centres it
-whenever it drifts near the edge of the desktop. Warping on every event would
-mean a `user32` call inside the hook a thousand times a second, which is felt as
-a stutter. Only the deltas matter, and they stay exact either way.
+`motion.go` controls all animations. A value has a target and moves to it. The host
+draws one frame for each monitor refresh while a value is moving, and none when all
+values are stopped. With animations disabled in Windows, values change immediately.
 
-On Windows the cursor is parked only once it is invisible. What hides it is the
-transparent window over the desktop, when Windows asks that window which cursor
-to show. Parking before that question shows the cursor in the middle of the
-screen for an instant. If the question does not come in 50 ms, it is parked
-anyway.
+### Screens
+
+- A disconnected machine keeps its position until the user removes it. The pointer
+  passes over it to the next screen on that side.
+- A screen released near the others snaps to the nearest edge. A shadow shows the
+  position during the drag.
+- A screen released far from the others is disabled: it keeps its position, is drawn in
+  gray and does not receive the pointer.
+- The context menu (`context_windows.go`) opens with the right button or the Menu key.
+  Properties (`properties.go`) open with a double-click or Enter. `F2` renames.
+
+## Server pointer while a client is in use
+
+The server keeps the local pointer in a fixed position and centers it again only when it
+approaches the edge of the desktop. Moving it on every event would add a `user32` call
+to the hook up to 1000 times a second, which causes visible delay. Only the relative
+movement is used, so the precision does not change.
+
+On Windows, the pointer is moved to the fixed position only after it is hidden. A
+transparent window over the desktop hides it when Windows requests the cursor shape.
+Without this order, the cursor appears for an instant in the center of the screen. If
+Windows does not request the shape in 50 ms, the pointer is moved anyway.

@@ -198,10 +198,12 @@ func (v *view) leadSheet() *sheet {
 	case LeadWaiting:
 		return &sheet{glyph: glyphKeyboard, title: fmt.Sprintf(w.AskingFor, name), tone: blue,
 			buttons: []push{{ID: idLeadNo, Name: w.Close, Label: w.Close}},
-			draw:    func(c *canvas, b box) box { return v.waitingLine(c, b, fmt.Sprintf(w.AllowThere, name)) }}
+			draw: func(c *canvas, b box) box {
+				return v.waitingLine(c, v.picture(c, b, seeking), fmt.Sprintf(w.AllowThere, name))
+			}}
 	}
 	return &sheet{glyph: glyphKeyboard, title: fmt.Sprintf(w.PassingTo, name), tone: blue,
-		draw: func(c *canvas, b box) box { return v.waitingLine(c, b, w.PassingDetail) }}
+		draw: func(c *canvas, b box) box { return v.waitingLine(c, v.picture(c, b, seeking), w.PassingDetail) }}
 }
 
 func (v *view) leadNote() (text string, bad bool) {

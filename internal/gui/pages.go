@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/marcelo-roman/jaywalk/internal/client"
 	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/update"
@@ -132,24 +131,11 @@ func (v *view) choice(id, glyph, title, detail string, options []string, chosen 
 	return card{Glyph: glyph, Title: title, Detail: detail, Width: v.choiceWidth(options), Draw: func(b box) { v.drawChoice(c, id, title, options, chosen, b) }}
 }
 
-func (v *view) problem() string {
-	w := v.words
-	if v.status.Problem == client.Removed || v.status.Problem == client.WrongSecret && v.state.Paired != "" {
-		return w.ProblemRemoved
-	}
-	return map[client.Problem]string{
-		client.Nobody: w.ProblemNobody, client.Several: w.ProblemSeveral, client.Unreachable: w.ProblemUnreachable,
-		client.WrongSecret: w.ProblemSecret, client.OtherVersion: w.ProblemVersion, client.NameClash: w.ProblemName,
-	}[v.status.Problem]
-}
-
 func (v *view) drawConnection(c *canvas, b box) box {
-	if v.status.Unpaired && !v.state.Server {
-		b = v.drawWarning(c, b, v.words.ToBeAdded+". "+v.words.ToBeAddedHint)
-	} else if !v.state.Server && v.status.Link == Searching {
-		if text := v.problem(); text != "" {
-			b = v.drawWarning(c, b, text)
-		}
+	if !v.state.Server && v.status.Unpaired {
+		b = v.drawTroubleCard(c, b, v.unlinked())
+	} else if t := v.problem(); t != nil {
+		b = v.drawTroubleCard(c, b, t)
 	}
 	b = v.drawRoles(c, b)
 	if v.state.Server {
@@ -323,7 +309,6 @@ func (v *view) drawSettings(c *canvas, b box) box {
 			spoken = i + 1
 		}
 	}
-	b = v.drawSection(c, b, w.General)
 	b = v.drawCards(c, b,
 		v.toggle(idAutostart, glyphPower, w.StartWithSystem, w.StartDetail, v.facts.Autostart, c),
 		v.choice(idLanguage, glyphLanguage, w.Language, w.LanguageDetail, tongues, spoken, c),

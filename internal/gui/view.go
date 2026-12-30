@@ -38,6 +38,7 @@ type hot struct {
 	Rolls  bool
 	Secret bool
 	Text   string
+	Tip    string
 }
 
 const (
@@ -83,6 +84,7 @@ const (
 	idReport       = "report"
 	idLicense      = "license"
 	idThumb        = "thumb"
+	idProps        = "properties"
 	idDoubleTap    = "double tap"
 	idWithCtrl     = "with ctrl"
 	idLockTogether = "lock together"
@@ -160,20 +162,13 @@ type view struct {
 
 	behind    *canvas
 	behindFor behind
-	table     *canvas
-	tableFor  table
-}
-
-type table struct {
-	behind behind
-	at     box
 }
 
 type behind struct {
-	w, h, pane int
-	page       page
-	theme      theme
-	scale      float64
+	w, h  int
+	page  page
+	theme theme
+	scale float64
 }
 
 func (v *view) px(dip float64) int { return int(math.Round(dip * v.scale)) }
@@ -181,8 +176,6 @@ func (v *view) px(dip float64) int { return int(math.Round(dip * v.scale)) }
 func (v *view) face(size float64, bold bool) face {
 	return face{Family: textFamily, Size: size * v.scale, Bold: bold}
 }
-
-func (v *view) title() face { return face{Family: displayFamily, Size: 28 * v.scale, Bold: true} }
 
 func (v *view) icon(size float64) face { return face{Family: iconFamily, Size: size * v.scale} }
 
@@ -192,43 +185,31 @@ func (v *view) add(id, name string, k kind, b box) hot {
 	return h
 }
 
-const (
-	paneWidth    = 236
-	compactPane  = 48
-	compactBelow = 840
-	margin       = 32
-)
-
 func (v *view) draw(c *canvas, now float64) {
 	v.motion.begin(now)
 	defer v.motion.end()
 	v.hots = v.hots[:0]
 	v.limit, v.tall = box{0, 0, c.W, c.H}, c.H
-	pane := v.px(paneWidth)
-	compact := c.W < v.px(compactBelow)
-	if compact {
-		pane = v.px(compactPane)
-	}
-	side := v.px(6)
-	at := box{pane + 2*side, 0, c.W - pane - 2*side + v.px(16), c.H + v.px(16)}
-	v.drawBehind(c, at)
-	v.drawPane(c, box{side, v.px(4), pane, c.H - v.px(14)}, compact)
-
-	inside := box{at.X + v.px(margin), v.px(20), c.W - at.X - 2*v.px(margin), c.H - v.px(20)}
-	v.body = v.drawHeader(c, inside)
+	v.drawBehind(c)
+	top := v.px(topHeight)
 	enter := 1 - v.motion.appear("page "+fmt.Sprint(v.page), quick*0.7)
 	if v.page == screensPage {
-		b := v.body
-		b.H -= v.px(20)
-		v.drawScreens(c, b)
+		v.body = box{v.px(topMargin), top, c.W - 2*v.px(topMargin), c.H - top - v.px(topMargin)}
+		v.drawScreens(c, v.body)
 	} else {
+		width := min(c.W-2*v.px(28), v.px(columnWidth))
+		v.body = box{(c.W - width) / 2, top + v.px(8), width, c.H - top - v.px(8)}
 		v.drawScrolled(c, enter)
 	}
 	if enter > 0 {
-		c.veil(box{at.X, v.body.Y - v.px(4), c.W - at.X, c.H}, v.behind, 1-enter)
+		c.veil(box{0, top, c.W, c.H - top}, v.behind, 1-enter)
 	}
+	under := len(v.hots)
+	v.drawTop(c)
+	v.hots = append(append([]hot{}, v.hots[under:]...), v.hots[:under]...)
 	v.drawSheet(c)
-	v.drawNote(c, box{at.X, 0, c.W - at.X, c.H})
+	v.drawTip(c)
+	v.drawNote(c, box{0, 0, c.W, c.H})
 }
 
 func (v *view) bodyTop() int { return v.body.Y - v.shift }
@@ -300,15 +281,16 @@ func (v *view) reveal(id string) {
 	}
 }
 
-func (v *view) drawBehind(c *canvas, at box) {
-	want := behind{c.W, c.H, at.X, v.page, v.theme, v.scale}
+func (v *view) drawBehind(c *canvas) {
+	want := behind{c.W, c.H, v.page, v.theme, v.scale}
 	if v.behind == nil || v.behindFor != want {
-		b := newCanvas(c.W, c.H)
+		b, all := newCanvas(c.W, c.H), box{0, 0, c.W, c.H}
 		b.clear(v.theme.Window)
-		radius := float64(v.px(8))
-		b.fill(at, radius, v.theme.Page)
-		b.glow(at, radius, v.px(260), toneOf(v.pageGlyph(v.page)), 0.14)
-		b.outline(at, radius, max(1, v.px(1)), v.theme.CardStroke)
+		b.fill(all, 0, v.theme.Page)
+		b.glow(all, 0, v.px(300), toneOf(v.pageGlyph(v.page)), 0.14)
+		if v.page == screensPage {
+			v.drawDots(b, all)
+		}
 		v.behind, v.behindFor = b, want
 	}
 	copy(c.Pix, v.behind.Pix)
@@ -320,40 +302,6 @@ func (v *view) pageGlyph(p page) string {
 
 func (v *view) pageName(p page) string {
 	return [...]string{v.words.Screens, v.words.Connection, v.words.Settings, v.words.About}[p]
-}
-
-func (v *view) drawPane(c *canvas, pane box, compact bool) {
-	height, gap := v.px(36), v.px(2)
-	line := box{pane.X, pane.bottom() - v.px(20), pane.W, v.px(20)}
-	tops := [...]int{pane.Y, pane.Y + height + gap, line.Y - v.px(10) - 2*height - gap, line.Y - v.px(10) - height}
-	radius := float64(v.px(4))
-
-	y := int(v.motion.slide("pane", float64(tops[v.page]), quick*0.8))
-	c.fill(box{pane.X, y, pane.W, height}, radius, v.theme.Hover)
-	c.fill(box{pane.X, y + (height-v.px(16))/2, v.px(3), v.px(16)}, 1.5*v.scale, v.theme.Accent)
-	for i, top := range tops {
-		p := page(i)
-		id := fmt.Sprint(idPages, i)
-		h := v.add(id, v.pageName(p), pushButton, box{pane.X, top, pane.W, height})
-		c.fill(h.Box, radius, v.theme.Hover.faded(v.motion.fade("over "+id, v.hover == id && v.page != p, quick)))
-		glyph := v.pageGlyph(p)
-		c.write(v.letters, glyph, v.icon(18), box{pane.X + v.px(9), top, v.px(26), height}, toneOf(glyph), center)
-		if !compact {
-			c.write(v.letters, v.pageName(p), v.face(14, false), box{pane.X + v.px(46), top, pane.W - v.px(54), height}, v.theme.Text, left)
-		}
-		v.drawFocus(c, h, radius)
-	}
-
-	text, on := v.statusText()
-	dot := mix(inactiveDot, activeDot, v.motion.fade("linked", on, calm))
-	if v.status.Paused {
-		dot = warningMark
-	}
-	size := v.px(8)
-	c.fill(box{line.X + v.px(18), line.Y + (line.H-size)/2, size, size}, float64(size)/2, dot)
-	if !compact {
-		c.write(v.letters, text, v.face(12, false), box{line.X + v.px(46), line.Y, line.W - v.px(50), line.H}, v.theme.Quiet, left)
-	}
 }
 
 func (v *view) statusText() (string, bool) {
@@ -397,41 +345,6 @@ func (v *view) linkedTo() string {
 	return fmt.Sprintf(v.words.LinkedTo, v.status.Server)
 }
 
-func (v *view) drawHeader(c *canvas, b box) box {
-	size := v.px(46)
-	glyph := v.pageGlyph(v.page)
-	v.drawVivid(c, box{b.X, b.Y, size, size}, glyph)
-	name := box{b.X + size + v.px(14), b.Y, b.W - size - v.px(14), size}
-	if v.status.Link != NotRunning {
-		p := push{ID: idPause, Name: v.words.Pause, Glyph: glyphPause, Label: v.words.Pause}
-		if v.status.Paused {
-			p.Name, p.Glyph, p.Label, p.Primary = v.words.Resume, glyphResume, v.words.Resume, true
-		}
-		width := v.buttonWidth(p.Glyph, p.Label)
-		v.drawButton(c, p, box{b.right() - width, b.Y + (size-v.px(32))/2, width, v.px(32)})
-		name.W -= width + v.px(8)
-	}
-	if v.state.Server && v.page == screensPage && v.status.Link == Linked {
-		p := v.addButton()
-		width := v.buttonWidth(p.Glyph, p.Label)
-		v.drawButton(c, p, box{name.right() - width, b.Y + (size-v.px(32))/2, width, v.px(32)})
-		name.W -= width + v.px(8)
-	}
-	c.write(v.letters, v.pageName(v.page), v.title(), name, v.theme.Text, left)
-	used := size + v.px(18)
-	return box{b.X, b.Y + used, b.W, b.H - used}
-}
-
-func (v *view) addButton() push {
-	return push{ID: idAdd, Name: v.words.AddMachine, Glyph: glyphAdd, Label: v.words.AddMachine, Primary: len(v.state.Desk.Names()) <= 1}
-}
-
-func (v *view) drawVivid(c *canvas, b box, glyph string) {
-	from := toneOf(glyph)
-	c.gradient(b, 0.24*float64(b.W), from, from.darker(0.72), 1)
-	c.write(v.letters, glyph, face{Family: iconFamily, Size: float64(b.W) / 2}, b, 0xFFFFFFFF, center)
-}
-
 func (v *view) drawTinted(c *canvas, b box, glyph string, share float64) {
 	v.drawBadge(c, b, glyph, toneOf(glyph).faded(share))
 }
@@ -448,13 +361,20 @@ func (v *view) drawCard(c *canvas, b box, stroke colour) {
 }
 
 func (v *view) drawWarning(c *canvas, b box, message string) box {
-	text := v.face(14, false)
-	parts := lines(v.letters, message, text, b.W-v.px(64))
-	card := box{b.X, b.Y, b.W, len(parts)*v.px(20) + v.px(24)}
-	v.drawCard(c, card, warningMark)
-	c.write(v.letters, glyphWarning, v.icon(16), box{card.X + v.px(14), card.Y, v.px(20), card.H}, warningMark, center)
+	head, body := headAndBody(message)
+	f, icon := v.face(13, false), v.px(36)
+	inside := b.W - icon - v.px(42)
+	parts := lines(v.letters, body, f, inside)
+	card := box{b.X, b.Y, b.W, v.px(20) + len(parts)*v.px(18) + v.px(26)}
+	radius := float64(v.px(12))
+	c.shadow(card, radius, v.px(12), 0.1)
+	c.fill(card, radius, v.theme.Float)
+	c.outline(card, radius, max(1, v.px(1)), warningMark.faded(0.6))
+	v.drawBadge(c, box{card.X + v.px(14), card.Y + (card.H-icon)/2, icon, icon}, glyphWarning, warningMark)
+	at := box{card.X + v.px(28) + icon, card.Y + v.px(13), inside, v.px(20)}
+	c.write(v.letters, head, v.face(14, true), at, v.theme.Text, left)
 	for i, s := range parts {
-		c.write(v.letters, s, text, box{card.X + v.px(46), card.Y + v.px(12) + i*v.px(20), b.W - v.px(64), v.px(20)}, v.theme.Text, left)
+		c.write(v.letters, s, f, box{at.X, at.bottom() + i*v.px(18), inside, v.px(18)}, v.theme.Quiet, left)
 	}
 	used := card.H + v.px(12)
 	return box{b.X, b.Y + used, b.W, b.H - used}
@@ -613,28 +533,50 @@ func (v *view) drawNote(c *canvas, b box) {
 	if share == 0 || v.lastNote == "" {
 		return
 	}
-	text := v.face(14, false)
-	longest := min(v.px(620), b.W-v.px(40)) - v.px(60)
-	parts := lines(v.letters, v.lastNote, text, longest)
+	head, body := headAndBody(v.lastNote)
+	first, second := v.face(14, body != ""), v.face(13, false)
+	longest := min(v.px(560), b.W-v.px(40)) - v.px(84)
+	title, detail := lines(v.letters, head, first, longest), []string(nil)
+	if body != "" {
+		detail = lines(v.letters, body, second, longest)
+		detail = detail[:min(len(detail), 5)]
+	}
 	widest := 0
-	for _, s := range parts {
-		w, _ := v.letters.size(s, text)
+	for _, s := range title {
+		w, _ := v.letters.size(s, first)
 		widest = max(widest, w)
 	}
-	line := v.px(20)
-	size := box{W: min(widest, longest) + v.px(60), H: len(parts)*line + v.px(22)}
-	at := box{b.X + (b.W-size.W)/2, b.bottom() - size.H - v.px(20) + int((1-smooth(share))*float64(v.px(24))), size.W, size.H}
-	radius := float64(v.px(8))
-	c.shadow(at, radius, v.px(18), 0.22*share)
-	c.fill(at, radius, v.theme.Float.faded(share))
-	c.outline(at, radius, max(1, v.px(1)), v.theme.CardStroke)
-	glyph, tone := glyphSuccess, activeDot
-	if v.noteBad {
-		glyph, tone = glyphWarning, warningMark
+	for _, s := range detail {
+		w, _ := v.letters.size(s, second)
+		widest = max(widest, w)
 	}
-	c.write(v.letters, glyph, v.icon(16), box{at.X + v.px(14), at.Y, v.px(20), at.H}, tone.faded(share), center)
-	for i, s := range parts {
-		c.write(v.letters, s, text, box{at.X + v.px(44), at.Y + v.px(11) + i*line, longest, line}, v.theme.Text.faded(share), left)
+	line, thin, icon := v.px(20), v.px(18), v.px(34)
+	text := len(title)*line + len(detail)*thin
+	size := box{W: min(widest, longest) + v.px(84), H: max(text, icon) + v.px(26)}
+	low := v.px(20)
+	if v.page == screensPage && !v.busy() {
+		low += v.px(barHeight) + v.px(8)
+	}
+	at := box{b.X + (b.W-size.W)/2, b.bottom() - size.H - low + int((1-smooth(share))*float64(v.px(24))), size.W, size.H}
+	radius := float64(v.px(12))
+	glyph, tone := glyphSuccess, green
+	if v.noteBad {
+		glyph, tone = glyphWarning, red
+	}
+	c.shadow(at, radius, v.px(20), 0.24*share)
+	c.fill(at, radius, v.theme.Float.faded(share))
+	c.outline(at, radius, max(1, v.px(1)), tone.faded(0.45*share))
+	pop := int(float64(v.px(8)) * (1 - smooth(v.motion.appear("note "+v.lastNote, calm))))
+	badge := box{at.X + v.px(14), at.Y + (at.H-icon)/2, icon, icon}
+	v.drawBadge(c, badge.inset(pop), glyph, tone.faded(share))
+	y := at.Y + (at.H-text)/2
+	for _, s := range title {
+		c.write(v.letters, s, first, box{at.X + v.px(62), y, longest, line}, v.theme.Text.faded(share), left)
+		y += line
+	}
+	for _, s := range detail {
+		c.write(v.letters, s, second, box{at.X + v.px(62), y, longest, thin}, v.theme.Quiet.faded(share), left)
+		y += thin
 	}
 }
 

@@ -7,202 +7,175 @@ alternative to Synergy, Barrier and Input Leap.
 [![Release](https://img.shields.io/github/v/release/marcelo-roman/jaywalk)](https://github.com/marcelo-roman/jaywalk/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-The pointer leaves a screen by its edge and arrives on the next one, and
-whatever you type follows it. On Windows, so does what you copy, and files go
-from one machine to the other. It runs on Windows and macOS, and Linux machines
-can be controlled too. It is one binary and one config file, and the connection
-is always encrypted.
+The mouse and keyboard of one computer control the others. Move the pointer to the
+edge of the screen and it goes to the next machine. The keyboard follows the
+pointer. Between Windows machines, Jaywalk also shares the clipboard and files.
+
+- Server: Windows and macOS. Client: Windows, macOS and Linux.
+- Encrypted connection, directly between the machines. No account.
+- One executable and one settings file.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screens-dark.png">
-  <img src="docs/images/screens-light.png" alt="The Jaywalk window on Windows, with the screen of a machine being dragged to its position">
+  <img src="docs/images/screens-light.png" alt="Jaywalk window with three machines: a server, a connected client and a disconnected client">
 </picture>
 
-```
-     desktop                    notebook
- ┌────────────┐              ┌──────────┐
- │  keyboard  │──── edge ───▶│  replay  │
- │   mouse    │   crossing   │          │
- └────────────┘              └──────────┘
-    server                      client
-```
+## Terms
 
-It was called flit until December 2026. The two do not talk to each other:
-update every machine at once.
+| Term | Meaning |
+|---|---|
+| Server | The machine with the physical mouse and keyboard |
+| Client | A machine controlled by the server |
 
-## What it does
+## Features
 
-- **Screens where you want them.** Every monitor shows its resolution and is drawn
-  in proportion to the others. Drag them freely: they snap where the pointer
-  crosses. Drag one far away to switch it off for a while.
-- **Any machine can have the mouse and keyboard.** The one that has them is marked
-  on the desk. Right-click another one to hand them over, with nothing to set up
-  again.
-- **Each machine its own way**: a name on the desk, the speed of the pointer and
-  of the wheel, keys that trade places for a Mac, a hotkey that takes the pointer
-  straight to it.
-- **Add a machine with two clicks.** The window lists the machines on the network
-  that have Jaywalk. The same code shows up on both screens, and the other
-  machine only comes in after somebody accepts it there.
-- **Delete a machine** and it is out: each one has a key of its own, so the others
-  do not notice.
-- **Finds the server** on the local network or in the DNS of your network. An
-  address written by hand works too.
-- **Copy on one, paste on the other**: text, images and files. Files can also be
-  dropped on a screen in the window, or dragged to the edge of the screen.
-  (Windows)
-- **Shortcuts** to Remote Desktop, shared folders and SSH on each machine, to wake
-  it up over the network, and to lock one or all of them. (Windows)
-- **Types the same characters** when the two keyboards have different layouts:
-  `ç` stays `ç` on a machine with an American keyboard. (Windows)
-- **Pause** with a button or with `ctrl+alt+f11`, for a game or a full screen
-  application. The pointer can also wait for two touches on the edge, or for Ctrl.
-- **Updates itself** from the releases of this repository, or only tells you, or
-  does nothing. (Windows, with the installer)
-- **Light.** In the background it uses about 4 MB of memory, and almost no CPU.
-- The window speaks English, Portuguese and Spanish.
+| Feature | Description | Systems |
+|---|---|---|
+| Screen arrangement | Drag each screen to its position. Monitors are drawn to scale, with their resolution | Windows |
+| Add a machine | The window lists the machines on the network. A 6-digit code confirms the connection on both | All. The server must be Windows |
+| Remove a machine | Each machine has its own key. Removing one does not affect the others | Windows |
+| Change the server | Right-click a machine and choose **Set as server**. No new pairing | Windows |
+| Clipboard | Text, images and files, up to 200 MB | Windows |
+| File transfer | Drop files on a machine in the window, or drag them to the edge of the screen | Windows |
+| Keyboard layouts | Types the same character when the layouts are different: `ç` is `ç` on a US keyboard | Windows |
+| Key mapping | Swap Ctrl and Cmd for a Mac, or map any key to another, for each machine | All |
+| Pointer and wheel | Speed and scroll direction for each machine | All |
+| Hotkeys | Go to a machine, return to the server, pause, lock the pointer to a screen | All |
+| Remote access | Opens Remote Desktop, shared folders and SSH. Wake-on-LAN. Locks one or all machines | Windows |
+| Discovery | Finds the server with mDNS or DNS, or uses a fixed address | All |
+| Updates | Automatic, notify only, or off | Windows |
+| Languages | English, Portuguese and Spanish | Windows |
 
 ## How it works
 
-One machine is the **server**: the one with the real keyboard and mouse. It
-watches input through a system hook — `SetWindowsHookEx` on Windows,
-`CGEventTap` on macOS. While the pointer is on its own screen, it only watches.
+1. The server reads the mouse and keyboard with a system hook: `SetWindowsHookEx`
+   on Windows, `CGEventTap` on macOS.
+2. When the pointer reaches an edge with a neighbor, the server blocks local input
+   and sends each event to the client.
+3. The client reproduces the events with `SendInput` on Windows, `CGEventPost` on
+   macOS and `uinput` on Linux.
 
-When the pointer touches an edge that has a neighbour, the server starts
-**swallowing** local input, hides the pointer, and sends every move, click and
-key to the client on the other side. The client replays them with `SendInput`
-on Windows, `CGEventPost` on macOS and `uinput` on Linux. The server's real
-pointer stays parked in the middle of its screen the whole time; what moves is
-the virtual position the server keeps inside the client's desktop.
+Keys are sent as HID usages, which are the same on every system, with the character
+that they produce on the server. If the client's layout produces a different
+character, the client types the character. Shortcuts always use the key.
 
-Keys travel as **HID usages**, not as one platform's scancodes, together with the
-character they make on the server. If the same key makes another character on the
-other machine, the character wins. Shortcuts and games get the real key.
-
-Traffic is sealed with AES-GCM. Each machine that you add gets a key of its own,
-and nobody gets in without one. Otherwise, anyone on the same network could type
-on your machine.
+Messages are encrypted with AES-256-GCM. A connection without a valid key is
+closed. [Protocol](docs/protocol.md) has the details.
 
 ## Install
 
 ### Windows
 
 Download the installer from the [latest release](https://github.com/marcelo-roman/jaywalk/releases/latest):
-`x64` for most computers, `arm64` for Windows on ARM. It asks for an
-administrator only to allow Jaywalk in the firewall.
+`x64` for most computers, `arm64` for Windows on ARM.
 
-1. Install it on all the machines. The installer asks what each one does: it has
-   the mouse and keyboard, or it is controlled by another.
-2. On the one that has the mouse and keyboard, click **Add machine**. It lists the
-   others.
-3. Check that both screens show the same code, accept on the other machine and
-   confirm.
-4. Drag the screen to the position it has on your desk.
+1. Install Jaywalk on every machine. In the installer, choose **Server** on the
+   machine with the mouse and keyboard, and **Client** on the others.
+2. On the server, click **Add machine** and choose a machine from the list.
+3. Check that both screens show the same code. Accept on the client and confirm on
+   the server.
+4. Drag the screen to its position.
 
-What each machine does can change later, in the page Connection of the window.
+To change the role later: **Settings > Connection**.
 
-The installers are not signed yet: Windows may show a SmartScreen warning. Hashes
-are in `SHA256SUMS.txt`. A package for the Microsoft Store is being prepared.
+The installer asks for an administrator only to create the firewall rule. The
+installers are not signed yet, and Windows may show a SmartScreen warning. The
+hashes are in `SHA256SUMS.txt`.
 
 ### macOS
 
-Requires [Go](https://go.dev/dl/) 1.27 or newer and the Apple command line
-tools: `xcode-select --install`.
+Requires [Go](https://go.dev/dl/) 1.27 or later and the Apple command line tools
+(`xcode-select --install`).
 
 ```bash
 go install github.com/marcelo-roman/jaywalk/cmd/jaywalk@latest
 ```
 
-Add the Mac on the machine that has the mouse and keyboard, and accept it here:
+To use the Mac as a client, run these commands and add it on the server:
 
 ```bash
-jaywalk pair      # shows the code and asks
+jaywalk pair      # shows the code and asks for confirmation
 jaywalk client
 ```
 
-If the Mac is the one with the mouse and keyboard, there is no window to add the
-others: `jaywalk keygen` makes a secret, and each machine needs a copy of that
-file. [Configuration](docs/configuration.md#keys-and-the-secret) explains it.
+To use the Mac as the server, create a secret with `jaywalk keygen` and copy the
+file to each machine. See [Keys and secret](docs/configuration.md#keys-and-secret).
 
-The Mac asks for the Accessibility permission. `jaywalk doctor` says what is
-missing, and [Permissions](docs/permissions.md) explains why.
+macOS requires the Accessibility permission. `jaywalk doctor` shows what is missing.
+See [Permissions](docs/permissions.md#macos).
 
 ### Linux
 
-A Linux machine can be controlled, on Wayland and on X11. It cannot be the one
-with the mouse and keyboard. Requires [Go](https://go.dev/dl/) 1.27 or newer.
+Client only, on Wayland and X11. Requires [Go](https://go.dev/dl/) 1.27 or later.
 
 ```bash
 go install github.com/marcelo-roman/jaywalk/cmd/jaywalk@latest
 ```
 
-Give yourself the
-[permission to create a mouse and a keyboard](docs/permissions.md#linux). Then run
-`jaywalk pair`, add the machine on the one that has the mouse and keyboard, and run
-`jaywalk client`.
+1. Allow access to [`/dev/uinput`](docs/permissions.md#linux).
+2. Run `jaywalk pair` and add the machine on the server.
+3. Run `jaywalk client`.
 
-## Use from the terminal
+## Command line
 
 ```bash
-jaywalk server -c jaywalk.yaml  # a file like jaywalk.example.yaml; without -c, the one in the user config dir
-jaywalk pair                    # waits to be added by a server, shows the code and asks
-jaywalk client -name notebook   # without -name, the hostname is used
-jaywalk discover                # servers that answered on the network
-jaywalk doctor                  # what is configured, and whether the system allows reading input
+jaywalk server -c jaywalk.yaml  # without -c, uses the file in the user config folder
+jaywalk pair                    # waits for a server and shows the code
+jaywalk client -name notebook   # without -name, uses the hostname
+jaywalk discover                # lists the servers on the network
+jaywalk doctor                  # checks the settings and the system permissions
+jaywalk keygen                  # creates a shared secret
 jaywalk version
 ```
 
-Without `-connect`, the client looks for the server on the network. A client
-that is not in the server's layout takes a free side of it.
+## Hotkeys
 
-## Emergency exits
+| Hotkey | Action | Setting |
+|---|---|---|
+| `Ctrl+Alt+F12` | Returns the pointer to the server | `home_hotkey` |
+| `Ctrl+Alt+F11` | Pauses and resumes sharing | `pause_hotkey` |
+| Not set | Locks the pointer to the current screen | `lock_hotkey` |
+| Not set | Goes to a machine | `hotkey` of each machine |
 
-- **`ctrl+alt+f12`** brings the pointer back to the server. It works even with
-  the pointer on another machine, because the server sees every key before
-  passing it on. Configurable as `home_hotkey`.
-- **`ctrl+alt+f11`** pauses: every machine keeps its own mouse, keyboard and
-  clipboard until you press it again. Configurable as `pause_hotkey`.
-- **`lock_hotkey`** pins the pointer to the screen it is on.
-- A client that crashes, freezes or stops answering gives the pointer back on
-  its own: the server pings every 2s and gives up after 8s.
-- The pointer does not cross with a button held down, unless
-  `switch_while_held` says otherwise.
+If a client stops responding for 8 seconds, the pointer returns to the server.
 
-## What it does not do
+## Limitations
 
-- The clipboard, the files, the window and the updates are only for Windows. On
-  macOS and Linux there is the terminal and the config file, and a Mac that is the
-  server cannot add machines with the code yet.
-- A file dragged to the edge of the screen does not cross. Copy and paste it, or
-  drop it on the screen of the other machine in the window.
-- No TLS and no certificates: the keys are what the machines trust. The protocol
-  is its own and has not been audited by a third party.
+- The window, the clipboard, file transfer and updates are available only on Windows.
+- A macOS server cannot add machines with the code. It uses the shared secret.
+- The UAC prompt and the lock screen do not accept input from another machine. See
+  [Permissions](docs/permissions.md#windows).
+- Windows does not report input to Jaywalk while a program running as administrator
+  has the focus on the server. Run Jaywalk as administrator in this case.
+- The `Fn` key is handled by the keyboard and is not sent.
+- The protocol has not been audited by a third party.
+- Key input on macOS is covered by automated tests only.
 
 ## Privacy
 
-- No account and no server in the middle: your machines talk straight to each other.
-- Anonymous usage statistics only if you say yes, and you can see
-  [everything that is sent](docs/privacy.md).
+- The machines communicate directly. No data goes through an external server.
+- Anonymous usage statistics are off by default.
+  [Privacy](docs/privacy.md) lists the data sent.
 
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate
-by [SignPath Foundation](https://signpath.org), as soon as the project is accepted.
-The [policy](docs/code-signing.md) says what is signed and who approves it.
+by [SignPath Foundation](https://signpath.org), after the project is accepted. See
+the [code signing policy](docs/code-signing.md).
 
 ## Documentation
 
-| Document | What is in it |
+| Document | Content |
 |---|---|
-| [Architecture](docs/architecture.md) | The packages, what each layer owns, and how a keystroke travels end to end |
-| [Protocol](docs/protocol.md) | The handshake, the frame format, and every message on the wire |
-| [Configuration](docs/configuration.md) | Every key of `jaywalk.yaml`, with defaults |
-| [Discovery](docs/discovery.md) | mDNS and DNS, why a client finds a server, and the networks where it fails |
-| [Permissions](docs/permissions.md) | macOS Accessibility, Windows hooks and elevation, the lock screen, Linux `uinput` |
-| [Privacy](docs/privacy.md) | Everything the program sends, and to whom |
-| [Code signing](docs/code-signing.md) | What is signed, how, and how to check a file |
-| [Releasing](docs/releasing.md) | Publishing a version, signing and the Microsoft Store |
-| [Development](docs/development.md) | Building, testing, debugging, and the traps specific to input hooks |
+| [Configuration](docs/configuration.md) | Settings file: keys, defaults and examples |
+| [Permissions](docs/permissions.md) | Permissions and limits of macOS, Windows and Linux |
+| [Discovery](docs/discovery.md) | mDNS, DNS and network problems |
+| [Privacy](docs/privacy.md) | Data sent by the program |
+| [Architecture](docs/architecture.md) | Packages, data flow and design decisions |
+| [Protocol](docs/protocol.md) | Handshake, pairing, frames and messages |
+| [Development](docs/development.md) | Build, tests and debugging |
+| [Releasing](docs/releasing.md) | Release process, signing and Microsoft Store |
+| [Code signing](docs/code-signing.md) | What is signed and how to verify a file |
 
 ## License
 

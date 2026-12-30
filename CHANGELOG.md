@@ -10,6 +10,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Right Shift, Num Lock, Ctrl+Pause and Alt+Print Screen of a Windows keyboard were not sent.
 - Num Lock, Caps Lock and Scroll Lock had a different state on each machine. The number pad typed `End` and arrows instead of digits. Between Windows machines, the state is now the same.
 - Keys sent without a scan code, as remapping programs do, were not sent.
+- The window stopped updating after the Alt key was pressed.
 
 ### Added
 
@@ -17,10 +18,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - Browser, mail, calculator and media player keys, `F21` to `F24`, and the Korean and Japanese language keys.
 - Keys that Jaywalk does not know are sent by their scan code between Windows machines. The log shows the name to use in the key mapping.
 - Print Screen, Scroll Lock, Pause, Insert and Menu on a controlled Mac.
+- Connection problems show the cause, the steps to fix them and the related buttons.
+- Progress of a file transfer, animated between the two screens.
+- Tooltips on the icon buttons, with the hotkey.
 
 ### Changed
 
-- **Swap keys** shows the names of the Mac keys: Ctrl ↔ Cmd, Alt ↔ Cmd, Ctrl ↔ Alt.
+- New window layout. The side menu was removed and the screens use the full area. Connection, General and About are tabs in Settings.
+- Error messages show the problem and the solution.
+- Shorter and more direct texts in the window and in the installer, in the three languages.
+- **Swap modifier keys** shows the names of the Mac keys: Ctrl ↔ Cmd, Alt ↔ Cmd, Ctrl ↔ Alt.
 
 ## [1.0.0] - 2026-12-29
 

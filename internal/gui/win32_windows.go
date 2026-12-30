@@ -126,6 +126,8 @@ const (
 	wmMouseWheel     = 0x020A
 	wmEnterSizeMove  = 0x0231
 	wmExitSizeMove   = 0x0232
+	wmSysCommand     = 0x0112
+	keyMenu          = 0xF100
 	emSetCueBanner   = 0x1501
 	enSetFocus       = 0x0100
 	enKillFocus      = 0x0200

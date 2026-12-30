@@ -38,6 +38,11 @@ const (
 	glyphDelete     = "\uE74D"
 	glyphChart      = "\uE9D2"
 	glyphShield     = "\uE83D"
+	glyphBack       = "\uE72B"
+	glyphEdit       = "\uE70F"
+	glyphMove       = "\uE7C2"
+	glyphUnplugged  = "\uE8CD"
+	glyphSpeed      = "\uEC4A"
 )
 
 const (

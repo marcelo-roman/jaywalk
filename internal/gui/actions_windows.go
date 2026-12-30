@@ -120,6 +120,8 @@ func (w *window) press(id string) {
 		w.app.Dismiss()
 	case idLeadYes, idLeadNo:
 		w.answerLead(id == idLeadYes)
+	case idProps:
+		w.properties(v.chosen, false)
 	case idSwitch:
 		w.switchScreen(v.chosen, false)
 	case idCloseProps:
