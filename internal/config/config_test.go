@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
@@ -291,5 +292,23 @@ func TestAFileInTheFolderOfTheMomentIsNotRead(t *testing.T) {
 	}
 	if found, _ := filepath.Abs(Find()); filepath.Dir(found) == here {
 		t.Errorf("the file left in %s was chosen", here)
+	}
+}
+
+func TestAFileInUseForAMomentIsStillReplaced(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "jaywalk.yaml")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(150*time.Millisecond, func() { reader.Close() })
+	if err := replace(path, []byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := os.ReadFile(path); string(body) != "new" {
+		t.Errorf("the file has %q", body)
 	}
 }
