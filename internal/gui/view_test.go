@@ -896,3 +896,22 @@ func TestEveryPageHasANameInTheStatistics(t *testing.T) {
 		seen[name] = true
 	}
 }
+
+func TestMeasuringTheOtherTabsPaintsNothing(t *testing.T) {
+	v := drawn(views("en", 1)["mouse"])
+	c := newCanvas(v.px(980), v.px(660))
+	c.clear(0xFF123456)
+	before := len(v.hots)
+	for tab := range 3 {
+		v.drawTab(c.unseen(), box{100, 100, 500, 300}, tab)
+	}
+	for i, p := range c.Pix {
+		if p != 0xFF123456 {
+			t.Fatalf("a tab that is not the one shown painted the point %d,%d", i%c.W, i/c.W)
+		}
+	}
+	v.hots = v.hots[:before]
+	if own := drawn(views("en", 1)["own"]); own.find(idNameField) == nil {
+		t.Error("this machine has no field for its name")
+	}
+}

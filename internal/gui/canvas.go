@@ -100,6 +100,12 @@ func (c *canvas) span(y, x0, x1 int, col colour) {
 	}
 }
 
+func (c *canvas) unseen() *canvas {
+	copied := *c
+	copied.limit = box{}
+	return &copied
+}
+
 func (c *canvas) clear(col colour) {
 	for i := range c.Pix {
 		c.Pix[i] = uint32(col)

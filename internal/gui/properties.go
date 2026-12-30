@@ -87,25 +87,28 @@ func (v *view) propertiesSheet() *sheet {
 
 func (v *view) drawProperties(c *canvas, b box) box {
 	w, e := v.words, v.editing
-	name := part(v.px(220), func(at box) { v.drawFilled(c, idNameField, w.NameOnDesk, e.Draft.Label, at) })
-	rename := card{Title: w.NameOnDesk, Detail: fmt.Sprintf(w.NameOnDeskDetail, e.Machine), Width: name.width, Draw: name.draw}
 	if e.Machine == v.state.Name {
-		return v.drawLines(c, b, rename)
+		return v.drawLines(c, b, v.rename(c))
 	}
 	tabs := []string{w.General, w.Mouse, w.Keyboard}
 	v.drawChoice(c, idTab, w.Properties, tabs, e.Tab, box{b.X, b.Y, v.choiceWidth(tabs), v.px(32)})
 	b.Y += v.px(32) + v.px(10)
-	end := v.drawTab(c, b, e.Tab, rename)
-	unseen, shown := *c, len(v.hots)
-	unseen.limit = box{}
+	end := v.drawTab(c, b, e.Tab)
+	unseen, shown := c.unseen(), len(v.hots)
 	for tab := range tabs {
-		end.Y = max(end.Y, v.drawTab(&unseen, b, tab, rename).Y)
+		end.Y = max(end.Y, v.drawTab(unseen, b, tab).Y)
 	}
 	v.hots = v.hots[:shown]
 	return end
 }
 
-func (v *view) drawTab(c *canvas, b box, tab int, rename card) box {
+func (v *view) rename(c *canvas) card {
+	w, e := v.words, v.editing
+	name := part(v.px(220), func(at box) { v.drawFilled(c, idNameField, w.NameOnDesk, e.Draft.Label, at) })
+	return card{Title: w.NameOnDesk, Detail: fmt.Sprintf(w.NameOnDeskDetail, e.Machine), Width: name.width, Draw: name.draw}
+}
+
+func (v *view) drawTab(c *canvas, b box, tab int) box {
 	w, e := v.words, v.editing
 	switch tab {
 	case mouseTab:
@@ -133,7 +136,7 @@ func (v *view) drawTab(c *canvas, b box, tab int, rename card) box {
 		cue = e.Draft.Last
 	}
 	reach := part(v.px(220), func(at box) { v.drawFilled(c, idReachField, cue, e.Draft.Address, at) })
-	return v.drawLines(c, b, rename,
+	return v.drawLines(c, b, v.rename(c),
 		v.hotkey(jumpKey, "", w.JumpKey, w.JumpKeyDetail, e.Draft.Hotkey, c),
 		card{Title: w.AddressOf, Detail: w.AddressOfDetail, Width: reach.width, Draw: reach.draw},
 	)
