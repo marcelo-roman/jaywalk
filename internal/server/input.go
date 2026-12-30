@@ -74,7 +74,9 @@ func (s *Server) followLock(u hid.Usage) {
 
 func (s *Server) onMove(e platform.Event) {
 	if s.atHome() {
-		s.moveAtHome(e)
+		if !e.Away {
+			s.moveAtHome(e)
+		}
 		return
 	}
 

@@ -41,6 +41,7 @@ type Event struct {
 	Pos geom.Point
 
 	DX, DY int32
+	Away   bool
 
 	Button uint8
 	Down   bool

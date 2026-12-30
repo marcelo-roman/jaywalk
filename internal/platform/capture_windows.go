@@ -311,7 +311,7 @@ var wndProcCallback = windows.NewCallback(func(hwnd windows.Handle, message uint
 	case wmInput:
 		if c := active.Load(); c != nil && c.grabbed.Load() {
 			if dx, dy, ok := rawMotion(lParam); ok {
-				c.emit(Event{Kind: MouseMove, DX: dx, DY: dy})
+				c.emit(Event{Kind: MouseMove, DX: dx, DY: dy, Away: true})
 			}
 		}
 		r, _, _ := procDefWindowProc.Call(uintptr(hwnd), uintptr(message), wParam, lParam)
@@ -356,7 +356,7 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 		c.last = h.Pt
 
 		if !c.raw && (dx != 0 || dy != 0) {
-			c.emit(Event{Kind: MouseMove, DX: dx, DY: dy})
+			c.emit(Event{Kind: MouseMove, DX: dx, DY: dy, Away: true})
 		}
 
 		if !c.parked {
