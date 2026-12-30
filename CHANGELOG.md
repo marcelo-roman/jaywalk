@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed
+
+- On a Windows server, the pointer no longer jumps to the middle of the screen when it returns from another machine.
+
 ## [1.0.0] - 2026-12-29
 
 First version. Replaces flit, the previous name of the project. The two are not compatible: update all machines.

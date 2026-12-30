@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/marcelo-roman/jaywalk/internal/geom"
@@ -25,7 +26,23 @@ const (
 	parkAtLatest = 50
 )
 
+const settleTime = 300 * time.Millisecond
+
 var active atomic.Pointer[winCapture]
+
+type landing struct {
+	at     point
+	placed bool
+	until  time.Time
+}
+
+func (l landing) strayed(p, anchor point, now time.Time) bool {
+	return !now.After(l.until) && (!l.placed || l.missed(p, anchor))
+}
+
+func (l landing) missed(p, anchor point) bool { return p.farFrom(l.at) > p.farFrom(anchor) }
+
+func (p point) farFrom(q point) int32 { return max(abs32(p.X-q.X), abs32(p.Y-q.Y)) }
 
 type winCapture struct {
 	area    atomic.Pointer[geom.Rect]
@@ -44,6 +61,7 @@ type winCapture struct {
 	last    point
 	overlay bool
 	parked  bool
+	landing atomic.Pointer[landing]
 
 	raw bool
 
@@ -90,12 +108,23 @@ func (c *winCapture) Cursor() geom.Point {
 	return geom.Point{X: p.X, Y: p.Y}
 }
 
-func (c *winCapture) Warp(p geom.Point) { setCursorPos(p.X, p.Y) }
+func (c *winCapture) Warp(p geom.Point) {
+	if c.landing.Load() != nil {
+		c.landing.Store(&landing{at: point{X: p.X, Y: p.Y}, placed: true, until: time.Now().Add(settleTime)})
+	}
+	setCursorPos(p.X, p.Y)
+}
 
 func (c *winCapture) Grab(on bool) {
-	if c.grabbed.Swap(on) == on {
+	if c.grabbed.Load() == on {
 		return
 	}
+	if on {
+		c.landing.Store(nil)
+	} else {
+		c.landing.Store(&landing{until: time.Now().Add(settleTime)})
+	}
+	c.grabbed.Store(on)
 	if h := windows.Handle(c.hwndReady.Load()); h != 0 {
 		var w uintptr
 		if on {
@@ -217,7 +246,14 @@ func (c *winCapture) setGrab(on bool) {
 	procKillTimer.Call(uintptr(c.hwnd), parkTimer)
 	procShowWindow.Call(uintptr(c.hwnd), swHide)
 	c.overlay = false
+	c.land()
 	c.last = getCursorPos()
+}
+
+func (c *winCapture) land() {
+	if l := c.landing.Load(); l != nil && l.placed && l.missed(getCursorPos(), c.anchor) {
+		c.Warp(geom.Point{X: l.at.X, Y: l.at.Y})
+	}
 }
 
 func (c *winCapture) park() {
@@ -305,6 +341,12 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 	switch wParam {
 	case wmMouseMove:
 		if !grabbed {
+			if l := c.landing.Load(); l != nil {
+				if l.strayed(h.Pt, c.anchor, time.Now()) {
+					return 1
+				}
+				c.landing.CompareAndSwap(l, nil)
+			}
 			from := getCursorPos()
 			c.last = h.Pt
 			c.emit(Event{Kind: MouseMove, Pos: geom.Point{X: h.Pt.X, Y: h.Pt.Y}, DX: h.Pt.X - from.X, DY: h.Pt.Y - from.Y})
