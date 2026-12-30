@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - On a Windows server, the pointer no longer jumps to the middle of the screen when it returns from another machine.
 - On a Windows server, the pointer no longer goes on to a second machine by itself when it returns from the first one.
+- On Windows, the settings are stored even when another program, such as an antivirus, is reading the file at that moment.
 
 ## [1.0.0] - 2026-12-29
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -294,7 +295,18 @@ func replace(path string, body []byte) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), path)
+	return rename(f.Name(), path)
+}
+
+const renameTries = 10
+
+func rename(from, to string) error {
+	err := os.Rename(from, to)
+	for try := 1; err != nil && runtime.GOOS == "windows" && try < renameTries; try++ {
+		time.Sleep(time.Duration(try) * 20 * time.Millisecond)
+		err = os.Rename(from, to)
+	}
+	return err
 }
 
 const (
