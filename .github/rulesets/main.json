@@ -29,8 +29,7 @@
           { "context": "Test (macos-15)" },
           { "context": "Check" },
           { "context": "Installer" },
-          { "context": "Title" },
-          { "context": "One commit" }
+          { "context": "Title" }
         ]
       }
     }

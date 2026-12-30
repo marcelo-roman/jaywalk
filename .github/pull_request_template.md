@@ -10,7 +10,6 @@
 
 ## Checklist
 
-- [ ] One commit · Um único commit
 - [ ] `make check`
 - [ ] Interface texts in the three languages · Textos da interface nos três idiomas (`internal/i18n`)
 - [ ] Documentation · Documentação (`docs/`)

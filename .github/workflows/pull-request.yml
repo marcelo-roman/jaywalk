@@ -20,17 +20,3 @@ jobs:
             echo "::error::Use a title such as 'fix: keep the wheel speed of each machine'. See CONTRIBUTING.md."
             exit 1
           fi
-
-  commit:
-    name: One commit
-    runs-on: ubuntu-24.04
-    timeout-minutes: 2
-    steps:
-      - name: Count the commits
-        env:
-          COMMITS: ${{ github.event.pull_request.commits }}
-        run: |
-          if [ "$COMMITS" -ne 1 ]; then
-            echo "::error::This pull request has $COMMITS commits. Squash them into one and push again. See CONTRIBUTING.md."
-            exit 1
-          fi

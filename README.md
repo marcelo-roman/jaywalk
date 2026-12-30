@@ -179,8 +179,8 @@ the [code signing policy](docs/code-signing.md).
 
 ## Contributing
 
-See [Contributing](CONTRIBUTING.md) for the rules: fork, one commit, pull request and squash
-merge. Participants must follow the [code of conduct](CODE_OF_CONDUCT.md). Report
+See [Contributing](CONTRIBUTING.md) for the rules: fork, pull request and squash merge.
+Participants must follow the [code of conduct](CODE_OF_CONDUCT.md). Report
 vulnerabilities as described in [Security](SECURITY.md).
 
 ## License

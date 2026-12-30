@@ -26,21 +26,13 @@ Most tests do not need a second machine. See [Development](docs/development.md).
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`, such as `fix/wheel-speed`.
-2. Make one change in **one commit**. Add a test when the behavior changes.
+2. Make one change per pull request. Add a test when the behavior changes.
 3. For a change visible to users, add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 4. Open the pull request against `main`, with a title in the [Conventional Commits](https://www.conventionalcommits.org/) format, such as `fix: keep the wheel speed of each machine`.
 
-To update an open pull request, amend the commit. Do not add commits and do not merge `main` into the branch:
+To update an open pull request, push new commits. The squash merge joins them into one. When `main` changes, select **Update branch** in the pull request.
 
-```bash
-git remote add upstream https://github.com/marcelo-roman/jaywalk.git   # once
-git fetch upstream
-git rebase upstream/main
-git commit --amend
-git push --force-with-lease
-```
-
-CI checks the title, the number of commits, the linters, the tests on Linux, Windows and macOS, and the installer. All checks must pass. For first-time contributors, a maintainer approves the CI run.
+CI checks the title, the linters, the tests on Linux, Windows and macOS, and the installer. All checks must pass. For first-time contributors, a maintainer approves the CI run.
 
 ## Repository rules
 
