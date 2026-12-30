@@ -104,10 +104,19 @@ func (v *view) drawSheet(c *canvas) {
 
 func (v *view) paragraph(c *canvas, b box, text string, col colour) box {
 	f, line := v.face(14, false), v.px(20)
-	for _, s := range lines(v.letters, text, f, b.W) {
-		c.write(v.letters, s, f, box{b.X, b.Y, b.W, line}, col, left)
-		b.Y += line
+	for _, part := range strings.Split(text, "\n") {
+		for _, s := range lines(v.letters, part, f, b.W) {
+			c.write(v.letters, s, f, box{b.X, b.Y, b.W, line}, col, left)
+			b.Y += line
+		}
 	}
+	return b
+}
+
+func (v *view) picture(c *canvas, b box, how link) box {
+	tall := v.px(76)
+	v.drawLink(c, box{b.X, b.Y + v.px(4), b.W, tall}, how)
+	b.Y += tall + v.px(22)
 	return b
 }
 
@@ -198,7 +207,7 @@ func (v *view) hostSheet(p pair.State) *sheet {
 	switch p.Phase {
 	case pair.Calling:
 		return &sheet{glyph: glyphMachine, title: fmt.Sprintf(w.CallingIt, name), tone: blue, buttons: []push{cancel},
-			draw: func(c *canvas, b box) box { return v.waitingLine(c, b, w.WaitingAccept) }}
+			draw: func(c *canvas, b box) box { return v.waitingLine(c, v.picture(c, b, seeking), w.WaitingAccept) }}
 	case pair.Comparing:
 		return &sheet{glyph: glyphMachine, title: fmt.Sprintf(w.CallingIt, name), tone: blue, buttons: []push{cancel},
 			draw: func(c *canvas, b box) box {
@@ -242,12 +251,12 @@ func (v *view) guestSheet(p pair.State) *sheet {
 func (v *view) endSheet(p pair.State, button push) *sheet {
 	w, name := v.words, p.With.Name
 	s := &sheet{glyph: glyphWarning, title: w.AddMachine, tone: warningMark, buttons: []push{button}}
-	text := ""
+	text, how := "", broken
 	switch {
 	case p.Phase == pair.Added:
-		s.glyph, s.tone, text = glyphSuccess, green, fmt.Sprintf(w.WasAdded, name)
+		s.glyph, s.tone, text, how = glyphSuccess, green, fmt.Sprintf(w.WasAdded, name), joined
 	case p.Phase == pair.Joined:
-		s.glyph, s.tone, text = glyphSuccess, green, fmt.Sprintf(w.JoinedIt, name)
+		s.glyph, s.tone, text, how = glyphSuccess, green, fmt.Sprintf(w.JoinedIt, name), joined
 	case p.Phase == pair.Refused:
 		text = fmt.Sprintf(w.ItRefused, name)
 	case p.Phase == pair.Cancelled:
@@ -261,7 +270,7 @@ func (v *view) endSheet(p pair.State, button push) *sheet {
 	default:
 		text = fmt.Sprintf(w.PairFailed, p.Err)
 	}
-	s.draw = func(c *canvas, b box) box { return v.paragraph(c, b, text, v.theme.Text) }
+	s.draw = func(c *canvas, b box) box { return v.paragraph(c, v.picture(c, b, how), text, v.theme.Text) }
 	return s
 }
 

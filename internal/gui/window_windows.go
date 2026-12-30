@@ -32,6 +32,7 @@ const (
 	reloadEvery = 20
 	lookEvery   = 5 * time.Second
 	noteFor     = 4 * time.Second
+	errorFor    = 9 * time.Second
 	thinkFor    = 600 * time.Millisecond
 	loopEvery   = 33
 	dragAfter   = 4
@@ -283,6 +284,8 @@ func (w *window) handle(message uint32, wParam, lParam uintptr) (uintptr, bool) 
 		w.modal = true
 	case wmExitSizeMove:
 		w.modal = false
+	case wmSysCommand:
+		return 0, wParam&0xFFF0 == keyMenu && lParam == 0
 	case wmMouseWheel:
 		if w.view.scrollBy(-hiWord(wParam) * w.view.px(64) / 120) {
 			w.dirty = true
@@ -685,7 +688,12 @@ func (w *window) command(id, code int) {
 		w.dirty = true
 		return
 	case id == idCancel:
-		w.view.note, w.view.chosen, w.dirty = "", "", true
+		w.view.note, w.dirty = "", true
+		if w.view.page != screensPage {
+			w.view.open(screensPage)
+			return
+		}
+		w.view.chosen = ""
 		return
 	}
 	for name, b := range w.buttons {
@@ -709,7 +717,11 @@ func (w *window) command(id, code int) {
 
 func (w *window) tell(text string, bad bool) {
 	w.view.note, w.view.noteBad = text, bad
-	w.noteEnds, w.dirty = time.Now().Add(noteFor), true
+	stays := noteFor
+	if bad {
+		stays = errorFor
+	}
+	w.noteEnds, w.dirty = time.Now().Add(stays), true
 }
 
 func (w *window) copied(err error) {
@@ -737,12 +749,13 @@ func (w *window) watch() {
 	if w.ticks%reloadEvery == 0 && v.drag == nil {
 		w.reload()
 	}
-	searching := v.page == connectionPage && !v.state.Server && v.state.Discovers()
+	open := v.page == connectionPage || v.page == screensPage && v.status.Link == Searching
+	searching := open && !v.state.Server && v.state.Discovers()
 	if (searching || v.adding) && time.Since(w.lookedAt) > lookEvery {
 		w.lookedAt = time.Now()
 		w.app.Look()
 	}
-	if w.modal && w.dirty {
+	if w.dirty || w.modal && v.motion.moving {
 		w.render()
 	}
 }

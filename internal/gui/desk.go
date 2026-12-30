@@ -30,9 +30,10 @@ type desk struct {
 }
 
 const (
-	largestZoom = 0.135
+	largestZoom = 0.2
 	barHeight   = 64
 	tileGap     = 3
+	islandWidth = 760
 )
 
 func (v *view) tiles() []setup.Tile {
@@ -122,90 +123,33 @@ func bounds(tiles []setup.Tile) geom.Rect {
 
 func (v *view) drawScreens(c *canvas, b box) {
 	if len(v.status.Others) > 0 {
-		b = v.drawWarning(c, b, fmt.Sprintf(v.words.OtherServer, strings.Join(v.status.Others, ", ")))
+		banner := b.centered(min(b.W, v.px(islandWidth)), b.H)
+		used := v.drawWarning(c, banner, fmt.Sprintf(v.words.OtherServer, strings.Join(v.status.Others, ", "))+"\n"+v.words.OtherServerDetail).Y - b.Y
+		b.Y += used
+		b.H -= used
 	}
-	hint := v.words.ClientHint
-	switch {
-	case v.status.Paused:
-		hint = v.words.PausedHint
-	case v.state.Server:
-		hint = v.words.DeskHint
-	}
-	b = v.drawText(c, b, hint)
-	b.Y += v.px(12)
-	b.H -= v.px(12)
-
-	bar := box{b.X, b.bottom() - v.px(barHeight), b.W, v.px(barHeight)}
-	b.H -= bar.H + v.px(10)
-	v.desk.area = b
 	v.desk.tiles = v.tiles()
-	v.drawTable(c, b)
-	undo := c.within(b.inset(max(1, v.px(1))))
 	if len(v.desk.tiles) == 0 {
-		v.drawNobody(c, b)
-	} else {
-		v.drawDesk(c)
+		v.desk.area = b
+		v.drawTrouble(c, b, v.unlinked())
+		return
 	}
-	undo()
+	bar := box{b.X, b.bottom() - v.px(barHeight), b.W, v.px(barHeight)}
+	b.H -= bar.H + v.px(12)
+	v.desk.area = b
+	v.drawDesk(c)
 	v.drawBar(c, bar)
 }
 
-func (v *view) drawText(c *canvas, b box, text string) box {
-	f, line := v.face(14, false), v.px(20)
-	for _, s := range lines(v.letters, text, f, b.W) {
-		c.write(v.letters, s, f, box{b.X, b.Y, b.W, line}, v.theme.Quiet, left)
-		b.Y += line
-		b.H -= line
-	}
-	return b
-}
-
-func (v *view) drawTable(c *canvas, b box) {
-	want := table{v.behindFor, b}
-	if v.table == nil || v.tableFor != want {
-		t := newCanvas(c.W, c.H)
-		copy(t.Pix, v.behind.Pix)
-		v.drawCard(t, b, v.theme.CardStroke)
-		v.drawDots(t, b)
-		v.table, v.tableFor = t, want
-	}
-	c.paste(v.table, b)
-}
-
 func (v *view) drawDots(c *canvas, b box) {
-	step, size := v.px(22), max(1, v.px(1.5))
+	step, size := v.px(24), max(1, v.px(1.5))
+	cx, cy := float64(b.X)+float64(b.W)/2, float64(b.Y)+float64(b.H)/2
 	for y := b.Y + step; y < b.bottom()-step/2; y += step {
 		for x := b.X + step; x < b.right()-step/2; x += step {
-			c.fill(box{x, y, size, size}, float64(size)/2, v.theme.Dot)
+			away := math.Hypot((float64(x)-cx)/cx, (float64(y)-cy)/cy)
+			c.fill(box{x, y, size, size}, float64(size)/2, v.theme.Dot.faded(1.15-min(away, 1.1)))
 		}
 	}
-}
-
-func (v *view) drawNobody(c *canvas, b box) {
-	hint := v.words.NoServerYet
-	if v.status.Unpaired {
-		hint = v.words.ToBeAddedHint
-	}
-	text := v.face(14, false)
-	parts := lines(v.letters, hint, text, min(b.W-v.px(40), v.px(420)))
-	line, screen, button := v.px(20), min(v.px(120), b.H-v.px(130)), v.px(32)
-	if screen < v.px(48) {
-		screen = 0
-	}
-	y := b.Y + (b.H-screen-len(parts)*line-v.px(32)-button)/2
-	if screen > 0 {
-		at := box{b.X + (b.W-screen*16/10)/2, y, screen * 16 / 10, screen}
-		v.drawMonitor(c, at, orange, 1)
-		c.write(v.letters, v.state.Name, v.face(14, true), box{at.X + v.px(8), at.Y + at.H/2 - v.px(24), at.W - v.px(16), v.px(20)}, 0xFFFFFFFF, center)
-		v.drawWaves(c, at.X+at.W/2, at.Y+at.H/2+v.px(20), 0xFFFFFFFF)
-	}
-	y += screen + v.px(16)
-	for _, s := range parts {
-		c.write(v.letters, s, text, box{b.X, y, b.W, line}, v.theme.Quiet, center)
-		y += line
-	}
-	width := v.buttonWidth(glyphConnection, v.words.SetUp)
-	v.drawButton(c, push{ID: idPages + fmt.Sprint(connectionPage) + ":", Name: v.words.SetUp, Glyph: glyphConnection, Label: v.words.SetUp}, box{b.X + (b.W-width)/2, y + v.px(16), width, button})
 }
 
 func (v *view) drawDemo(c *canvas, b box) {
@@ -248,7 +192,10 @@ func (v *view) drawMonitor(c *canvas, b box, tone colour, share float64) {
 
 func (v *view) target() fit {
 	all := bounds(v.desk.tiles)
-	room := v.desk.area.inset(v.px(28))
+	if v.alone() {
+		all = all.Union(v.vacant())
+	}
+	room := v.desk.area.inset(v.px(12))
 	zoom := min(float64(room.W)/float64(all.W), float64(room.H)/float64(all.H), largestZoom*v.scale)
 	return fit{max(zoom, 0.002), float64(all.X) + float64(all.W)/2, float64(all.Y) + float64(all.H)/2}
 }
@@ -330,6 +277,63 @@ func (v *view) drawDesk(c *canvas) {
 	if lifted != nil {
 		v.drawTile(c, *lifted, places[lifted.Name])
 	}
+	if v.alone() {
+		v.drawVacant(c)
+	}
+	v.drawFlight(c, places)
+}
+
+func (v *view) alone() bool {
+	return v.state.Server && v.status.Link == Linked && len(v.desk.tiles) == 1
+}
+
+func (v *view) vacant() geom.Rect {
+	r := v.desk.tiles[0].Place
+	r.X += r.W
+	return r
+}
+
+func (v *view) drawVacant(c *canvas) {
+	r, gap := v.vacant(), float64(v.px(tileGap))
+	x0, y0 := v.onScreen(float64(r.X), float64(r.Y))
+	x1, y1 := v.onScreen(float64(r.X+r.W), float64(r.Y+r.H))
+	b := box{int(x0 + gap), int(y0 + gap), int(x1 - x0 - 2*gap), int(y1 - y0 - 2*gap)}
+	h := v.add(idAdd, v.words.AddMachine, pushButton, b)
+	radius, over := float64(v.px(7)), v.motion.fade("over "+idAdd, v.hover == idAdd, quick)
+	breath := 0.5 - 0.5*math.Cos(2*math.Pi*v.motion.loop(2.8))
+	c.fill(b, radius, v.theme.Accent.faded(0.05+0.05*breath+0.06*over))
+	c.outline(b, radius, v.px(2), v.theme.Accent.faded(0.35+0.25*breath+0.4*over))
+	size, line := v.px(44)+int(over*float64(v.px(4))), v.px(20)
+	y := b.Y + (b.H-v.px(44)-v.px(10)-line)/2
+	badge := box{b.X + b.W/2, y + v.px(22), 0, 0}.inset(-size / 2)
+	c.fill(badge, float64(badge.W)/2, v.theme.Accent)
+	c.write(v.letters, glyphAdd, v.icon(18), badge, v.theme.OnAccent, center)
+	c.write(v.letters, v.words.AddMachine, v.face(14, true), box{b.X + v.px(6), y + v.px(54), b.W - v.px(12), line}, v.theme.Text, center)
+	v.drawFocus(c, h, radius)
+}
+
+func (v *view) drawFlight(c *canvas, places map[string]box) {
+	going, ok := v.moving()
+	if !ok {
+		return
+	}
+	from, known := places[going.From]
+	to, there := places[going.To]
+	if !known || !there {
+		return
+	}
+	t := v.motion.loop(1.5)
+	if v.motion.still {
+		t = 0.5
+	}
+	way, size := smooth(t), v.px(34)
+	x := float64(from.X+from.W/2) + way*float64(to.X+to.W/2-from.X-from.W/2)
+	y := float64(from.Y+from.H/2) + way*float64(to.Y+to.H/2-from.Y-from.H/2) - math.Sin(way*math.Pi)*float64(v.px(26))
+	share := min(min(t, 1-t)*6, 1)
+	at := box{int(x) - size/2, int(y) - size/2, size, size}
+	c.shadow(at, float64(v.px(9)), v.px(8), 0.3*share)
+	c.fill(at, float64(v.px(9)), colour(0xFFFFFFFF).faded(share))
+	c.write(v.letters, glyphFile, v.icon(17), at, teal.faded(share), center)
 }
 
 func (v *view) drawDoors(c *canvas) {
@@ -350,9 +354,19 @@ func (v *view) drawDoors(c *canvas) {
 			if y1 == y0 {
 				at = box{int(sx + short), int(sy - wide/2), int(ex - sx - 2*short), int(wide)}
 			}
-			if !at.empty() {
-				c.fill(at, wide/2, v.theme.Accent.faded(0.55*share))
+			if at.empty() {
+				continue
 			}
+			flash := 0.0
+			if a.Active || b.Active {
+				who := a.Name
+				if b.Active {
+					who = b.Name
+				}
+				flash = 1 - v.motion.appear("cross "+a.Name+"|"+b.Name+"|"+who, slow)
+			}
+			c.fill(at.inset(-int(flash*float64(v.px(4)))), wide/2+flash*float64(v.px(4)), v.theme.Accent.faded(0.35*flash*share))
+			c.fill(at, wide/2, v.theme.Accent.faded((0.55+0.45*flash)*share))
 		}
 	}
 }
@@ -370,7 +384,7 @@ func (v *view) tileState(t setup.Tile) string {
 		return w.ThisMachine
 	case v.status.Link == NotRunning:
 		return ""
-	case t.Online:
+	case t.Online && v.status.Link == Linked:
 		return w.Online
 	}
 	return w.Offline
@@ -406,7 +420,7 @@ func (v *view) drawTile(c *canvas, t setup.Tile, b box) {
 	if len(monitorsOf(t)) == 1 {
 		c.shadow(b, radius, v.px(6+18*lift), 0.12+0.2*lift)
 	}
-	awake := v.motion.fade("awake "+t.Name, t.Online && !t.Paused && !t.Apart && !(v.status.Paused && !v.mine(t)), calm)
+	awake := v.motion.fade("awake "+t.Name, t.Online && !t.Paused && !t.Apart && (v.mine(t) || !v.status.Paused && v.status.Link == Linked), calm)
 	dim := 1 - 0.45*v.motion.fade("apart "+t.Name, t.Apart, calm)
 	tone := mix(gray.darker(0.8), v.toneOf(t), awake)
 	parts, gap := monitorsOf(t), v.px(3)
@@ -466,25 +480,45 @@ func within(t setup.Tile, b box, m geom.Rect, gap int) box {
 func resolution(r geom.Rect) string { return fmt.Sprintf("%d × %d", r.W, r.H) }
 
 type caption struct {
-	text string
-	face face
-	tall int
+	glyph, text string
+	face        face
+	tall        int
+}
+
+func (v *view) stateGlyph(t setup.Tile) string {
+	switch {
+	case t.Apart:
+		return glyphPower
+	case t.Paused || v.status.Paused && v.mine(t):
+		return glyphPause
+	case t.Active && v.status.Link == Linked:
+		return glyphMouse
+	case v.mine(t):
+		return ""
+	case t.Online && v.status.Link == Linked:
+		return glyphSuccess
+	}
+	return glyphUnplugged
 }
 
 func (v *view) drawTileText(c *canvas, t setup.Tile, m geom.Rect, main bool, b box, share float64) {
 	inside := b.inset(v.px(5))
 	white := colour(0xFFFFFFFF).faded(share)
-	small := v.face(12, false)
-	size := caption{resolution(m), small, v.px(16)}
+	big := 0.0
+	if inside.H > v.px(130) {
+		big = 1
+	}
+	small, low := v.face(12+big, false), v.px(16+2*big)
+	size := caption{"", resolution(m), small, low}
 	all := []caption{size}
 	if main {
-		name := caption{t.Label, v.face(14, true), v.px(20)}
+		name := caption{"", t.Label, v.face(14+3*big, true), v.px(20 + 4*big)}
 		if inside.H < name.tall {
 			name.face = v.face(11, true)
 		}
 		all = []caption{name, size}
 		if state := v.tileState(t); state != "" {
-			all = append(all, caption{state, small, v.px(16)})
+			all = append(all, caption{v.stateGlyph(t), state, small, low})
 		}
 	}
 	fits, tall := 0, 0
@@ -502,16 +536,22 @@ func (v *view) drawTileText(c *canvas, t setup.Tile, m geom.Rect, main bool, b b
 	if main && t.Server && (inside.H-tall)/2 >= mark {
 		v.drawMark(c, inside, glyphKeyboard, v.words.HasInput, share)
 	}
-	if main && t.Apart && !t.Server && (inside.H-tall)/2 >= mark {
-		v.drawMark(c, inside, glyphPower, "", share)
-	}
 	y := inside.Y + (inside.H-tall)/2
 	for i, l := range all[:fits] {
 		col := white
 		if i > 0 {
 			col = white.faded(0.9)
 		}
-		c.write(v.letters, l.text, l.face, box{inside.X, y, inside.W, l.tall}, col, center)
+		at := box{inside.X, y, inside.W, l.tall}
+		if icon := v.px(18); l.glyph != "" {
+			wide, _ := v.letters.size(l.text, l.face)
+			if wide+icon <= inside.W {
+				at.X += (inside.W - wide - icon) / 2
+				c.write(v.letters, l.glyph, v.icon(12), box{at.X, y, v.px(14), l.tall}, col, center)
+				at.X, at.W = at.X+icon, wide+v.px(2)
+			}
+		}
+		c.write(v.letters, l.text, l.face, at, col, center)
 		y += l.tall
 	}
 }
@@ -565,103 +605,211 @@ func (v *view) drawTileProgress(c *canvas, t setup.Tile, b box) {
 	c.fill(track, float64(track.H)/2, colour(0xFFFFFFFF).faded(share))
 }
 
+type fact struct{ glyph, text string }
+
+type island struct {
+	glyph   string
+	tone    colour
+	title   string
+	facts   []fact
+	buttons []push
+	done    float64
+}
+
 func (v *view) drawBar(c *canvas, b box) {
-	v.drawCard(c, b, v.theme.CardStroke)
-	w := v.words
-	if d := v.drag; d != nil && d.Desk.Apart(d.Name) {
-		v.drawBarText(c, b, glyphPower, gray, fmt.Sprintf(w.SwitchedOffHint, v.labelOf(d.Name)), "", nil)
+	if i := v.island(); i != nil {
+		v.drawIsland(c, b, i)
 		return
 	}
+	if v.drag == nil {
+		v.drawHints(c, b)
+	}
+}
+
+func (v *view) island() *island {
+	w := v.words
+	if d := v.drag; d != nil {
+		if !d.Desk.Apart(d.Name) {
+			return nil
+		}
+		return &island{glyph: glyphPower, tone: gray, title: fmt.Sprintf(w.SwitchedOffHint, v.labelOf(d.Name))}
+	}
 	if v.held {
-		text := w.PickHint
+		text := w.DropHint
 		if t := v.tile(v.over); t != nil && v.takesFiles(*t) {
 			text = fmt.Sprintf(w.DropHere, v.labelOf(v.machineOf(t.Name)))
 		}
-		v.drawBarText(c, b, glyphSend, blue, text, "", nil)
-		return
+		return &island{glyph: glyphSend, tone: blue, title: text}
 	}
 	if going, ok := v.moving(); ok {
-		v.drawTransfer(c, b, going)
-		return
+		return v.transferIsland(going)
 	}
 	if t := v.tile(v.chosen); t != nil {
-		v.drawDetails(c, b, *t)
-		return
+		return v.details(*t)
 	}
-	if v.state.Server && len(v.desk.tiles) == 1 {
-		v.drawBarText(c, b, glyphAdd, green, w.AloneHint, "", nil)
-		return
+	if t := v.problem(); t != nil {
+		return &island{glyph: glyphWarning, tone: warningMark, title: t.title, facts: []fact{{"", t.steps[0]}}, buttons: t.buttons}
 	}
-	if len(v.desk.tiles) > 0 && v.asks() {
-		v.drawBarText(c, b, glyphChart, green, w.StatisticsQuestion, "", []push{
+	if !v.state.Server && v.status.Link == Searching {
+		return &island{glyph: glyphSearch, tone: blue, title: w.Searching, facts: []fact{{glyphUpdate, w.Retrying}}, buttons: v.unlinked().buttons}
+	}
+	if v.status.Paused {
+		return &island{glyph: glyphPause, tone: amber, title: w.Paused, facts: []fact{{"", w.PausedHint}}}
+	}
+	if v.alone() {
+		return &island{glyph: glyphInfo, tone: blue, title: w.AloneHint}
+	}
+	if v.asks() {
+		return &island{glyph: glyphChart, tone: green, title: w.StatisticsQuestion, buttons: []push{
 			{ID: idPrivacy, Name: w.StatisticsMore, Label: w.StatisticsMore},
 			{ID: idShareNothing, Name: w.StatisticsNo, Label: w.StatisticsNo},
 			{ID: idShareUse, Name: w.StatisticsYes, Label: w.StatisticsYes},
-		})
-		return
+		}}
 	}
-	if len(v.desk.tiles) > 0 {
-		v.drawBarText(c, b, glyphTouch, blue, w.PickHint, "", nil)
-	} else {
-		text, _ := v.statusText()
-		v.drawBarText(c, b, glyphSearch, blue, text, v.problem(), nil)
-	}
+	return nil
 }
 
-func (v *view) drawBarText(c *canvas, b box, glyph string, tone colour, title, detail string, buttons []push) {
-	side, icon := v.px(14), v.px(36)
-	x := b.right() - side
-	for _, p := range slices.Backward(buttons) {
-		width := v.buttonWidth(p.Glyph, p.Label)
-		x -= width
-		v.drawButton(c, p, box{x, b.Y + (b.H-v.px(32))/2, width, v.px(32)})
-		x -= v.px(8)
+func (v *view) drawHints(c *canvas, b box) {
+	w := v.words
+	hints := []fact{{glyphTouch, w.HintClick}, {glyphFile, w.HintFiles}, {glyphInfo, w.ClientHint}}
+	if v.state.Server {
+		hints = []fact{{glyphMove, w.HintDrag}, {glyphMouse, w.HintRight}, {glyphEdit, w.HintDouble}, {glyphFile, w.HintFiles}}
 	}
-	v.drawBadge(c, box{b.X + side, b.Y + (b.H-icon)/2, icon, icon}, glyph, tone)
-	text := box{b.X + side + icon + v.px(12), b.Y, 0, b.H}
-	text.W = x - text.X
-	if detail == "" {
-		f := v.face(14, false)
-		parts := lines(v.letters, title, f, text.W)
-		parts = parts[:min(len(parts), 2)]
-		y := b.Y + (b.H-len(parts)*v.px(20))/2
-		for i, s := range parts {
-			c.write(v.letters, s, f, box{text.X, y + i*v.px(20), text.W, v.px(20)}, v.theme.Text, left)
+	f, icon, gap := v.face(12, false), v.px(22), v.px(24)
+	all, fits := -gap, 0
+	for _, h := range hints {
+		wide, _ := v.letters.size(h.text, f)
+		if all+gap+icon+wide > b.W {
+			break
 		}
-		return
+		all, fits = all+gap+icon+wide, fits+1
 	}
-	y := b.Y + (b.H-v.px(38))/2
-	c.write(v.letters, title, v.face(14, true), box{text.X, y, text.W, v.px(20)}, v.theme.Text, left)
-	c.write(v.letters, detail, v.face(12, false), box{text.X, y + v.px(21), text.W, v.px(17)}, v.theme.Quiet, left)
+	x := b.X + (b.W-all)/2
+	for _, h := range hints[:fits] {
+		wide, _ := v.letters.size(h.text, f)
+		c.write(v.letters, h.glyph, v.icon(14), box{x, b.Y, v.px(16), b.H}, v.theme.Quiet, center)
+		c.write(v.letters, h.text, f, box{x + icon, b.Y, wide + v.px(2), b.H}, v.theme.Quiet, left)
+		x += icon + wide + gap
+	}
 }
 
-func (v *view) drawDetails(c *canvas, b box, t setup.Tile) {
+func (v *view) islandButton(p push) int {
+	if p.Label == "" {
+		return v.px(34)
+	}
+	return v.buttonWidth(p.Glyph, p.Label)
+}
+
+func (v *view) drawIsland(c *canvas, b box, i *island) {
+	side, icon, gap := v.px(14), v.px(38), v.px(8)
+	title, small := v.face(14, len(i.facts) > 0), v.face(12, false)
+	wide, _ := v.letters.size(i.title, title)
+	second := 0
+	for n, k := range i.facts {
+		one, _ := v.letters.size(k.text, small)
+		if second += one; k.glyph != "" {
+			second += v.px(18)
+		}
+		if n > 0 {
+			second += v.px(14)
+		}
+	}
+	rest := 2*side + icon + v.px(12)
+	for _, p := range i.buttons {
+		rest += v.islandButton(p) + gap
+	}
+	if len(i.buttons) > 0 {
+		rest += v.px(12)
+	}
+	most := min(b.W, max(v.px(islandWidth), rest+v.px(200)))
+	want := min(max(wide, second)+v.px(6)+rest, most)
+	want = int(v.motion.slide("island width", float64(want), calm*1.4))
+	rise := smooth(v.motion.appear("island", calm))
+	at := box{b.X + (b.W-want)/2, b.Y + int((1-rise)*float64(v.px(18))), want, b.H}
+	radius := float64(v.px(14))
+	c.shadow(at, radius, v.px(18), 0.16*rise)
+	c.fill(at, radius, v.theme.Float)
+	c.outline(at, radius, max(1, v.px(1)), v.theme.CardStroke)
+
+	x := at.right() - side
+	for _, p := range slices.Backward(i.buttons) {
+		width, tall := v.islandButton(p), v.px(34)
+		x -= width
+		spot := box{x, at.Y + (at.H-tall)/2, width, tall}
+		if p.Label == "" {
+			v.drawIcon(c, p, spot)
+		} else {
+			v.drawButton(c, p, spot)
+		}
+		x -= gap
+	}
+	v.drawBadge(c, box{at.X + side, at.Y + (at.H-icon)/2, icon, icon}, i.glyph, i.tone)
+	text := box{at.X + side + icon + v.px(12), at.Y, 0, at.H}
+	text.W = x - text.X
+	if len(i.facts) == 0 {
+		parts := lines(v.letters, i.title, title, text.W)
+		parts = parts[:min(len(parts), 2)]
+		y := at.Y + (at.H-len(parts)*v.px(20))/2
+		for n, s := range parts {
+			c.write(v.letters, s, title, box{text.X, y + n*v.px(20), text.W, v.px(20)}, v.theme.Text, left)
+		}
+	} else {
+		y := at.Y + (at.H-v.px(38))/2
+		c.write(v.letters, i.title, title, box{text.X, y, text.W, v.px(20)}, v.theme.Text, left)
+		v.drawFacts(c, box{text.X, y + v.px(21), text.W, v.px(17)}, i.facts)
+	}
+	if i.done > 0 {
+		line := v.px(3)
+		track := box{at.X + side, at.bottom() - line - v.px(3), at.W - 2*side, line}
+		c.fill(track, float64(line)/2, v.theme.Hover)
+		track.W = max(int(float64(track.W)*i.done), line)
+		c.fill(track, float64(line)/2, v.theme.Accent)
+	}
+}
+
+func (v *view) drawFacts(c *canvas, b box, facts []fact) {
+	f, end := v.face(12, false), b.right()
+	for i, k := range facts {
+		wide, _ := v.letters.size(k.text, f)
+		icon := 0
+		if k.glyph != "" {
+			icon = v.px(18)
+		}
+		if i > 0 && b.X+icon+wide > end {
+			return
+		}
+		c.write(v.letters, k.glyph, v.icon(12), box{b.X, b.Y, v.px(14), b.H}, v.theme.Quiet, center)
+		c.write(v.letters, k.text, f, box{b.X + icon, b.Y, min(wide+v.px(2), end-b.X-icon), b.H}, v.theme.Quiet, left)
+		b.X += icon + wide + v.px(14)
+	}
+}
+
+func (v *view) details(t setup.Tile) *island {
 	w, machine := v.words, v.machineOf(t.Name)
-	var facts []string
+	facts := []fact{{v.stateGlyph(t), v.tileState(t)}}
+	if t.Server {
+		facts = append([]fact{{glyphKeyboard, w.HasInput}}, facts...)
+	}
 	for _, m := range v.status.Machines {
 		if m.Name != machine || !t.Online {
 			continue
 		}
 		if m.Delay > 0 {
-			facts = append(facts, fmt.Sprintf("%d ms", max(m.Delay.Round(time.Millisecond).Milliseconds(), 1)))
+			facts = append(facts, fact{glyphSpeed, fmt.Sprintf("%d ms", max(m.Delay.Round(time.Millisecond).Milliseconds(), 1))})
 		}
 		if m.Address != "" {
-			facts = append(facts, m.Address)
+			facts = append(facts, fact{glyphGlobe, m.Address})
 		}
 		if m.Version != "" {
-			facts = append(facts, fmt.Sprintf(w.VersionOf, strings.TrimPrefix(m.Version, "v")))
+			facts = append(facts, fact{glyphInfo, fmt.Sprintf(w.VersionOf, strings.TrimPrefix(m.Version, "v"))})
 		}
 	}
 	if v.mine(t) {
 		if v.facts.Address != "" {
-			facts = append(facts, v.facts.Address)
+			facts = append(facts, fact{glyphGlobe, v.facts.Address})
 		}
-		facts = append(facts, fmt.Sprintf(w.VersionOf, v.facts.Version))
+		facts = append(facts, fact{glyphInfo, fmt.Sprintf(w.VersionOf, v.facts.Version)})
 	}
-	if t.Server {
-		facts = append([]string{w.HasInput}, facts...)
-	}
-	facts = append([]string{v.tileState(t)}, facts...)
 
 	var buttons []push
 	if v.takesFiles(t) {
@@ -677,10 +825,13 @@ func (v *view) drawDetails(c *canvas, b box, t setup.Tile) {
 	if v.state.Server && t.Apart {
 		buttons = append(buttons, push{ID: idSwitch, Name: w.SwitchOn + ": " + t.Label, Glyph: glyphPower, Label: w.SwitchOn})
 	}
-	if v.state.Server && !v.mine(t) {
-		buttons = append(buttons, push{ID: idRemove, Name: fmt.Sprintf(w.RemoveName, v.labelOf(machine)), Glyph: glyphDelete, Label: w.Remove})
+	if v.state.Server {
+		buttons = append(buttons, push{ID: idProps, Name: w.Properties, Glyph: glyphEdit})
 	}
-	v.drawBarText(c, b, glyphScreen, v.toneOf(t), t.Label, strings.Join(facts, "  ·  "), buttons)
+	if v.state.Server && !v.mine(t) {
+		buttons = append(buttons, push{ID: idRemove, Name: fmt.Sprintf(w.RemoveName, v.labelOf(machine)), Glyph: glyphDelete, Tone: red})
+	}
+	return &island{glyph: glyphScreen, tone: v.toneOf(t), title: t.Label, facts: facts, buttons: buttons}
 }
 
 func (v *view) namesOf(t share.Transfer) string {
@@ -693,21 +844,16 @@ func (v *view) namesOf(t share.Transfer) string {
 	return t.Names[0]
 }
 
-func (v *view) drawTransfer(c *canvas, b box, t share.Transfer) {
+func (v *view) transferIsland(t share.Transfer) *island {
 	w := v.words
-	text, glyph, tone := fmt.Sprintf(w.Sending, v.namesOf(t), t.To), glyphSend, blue
-	var buttons []push
+	i := &island{glyph: glyphSend, tone: blue, title: fmt.Sprintf(w.Sending, v.namesOf(t), t.To),
+		buttons: []push{{ID: fmt.Sprint(idCancelSend, t.ID), Name: w.Cancel, Label: w.Cancel}}}
 	if t.Incoming {
-		text, glyph, tone = fmt.Sprintf(w.Receiving, v.namesOf(t), t.From), glyphReceive, teal
-	} else {
-		buttons = []push{{ID: fmt.Sprint(idCancelSend, t.ID), Name: w.Cancel, Label: w.Cancel}}
+		i.glyph, i.tone, i.title, i.buttons = glyphReceive, teal, fmt.Sprintf(w.Receiving, v.namesOf(t), t.From), nil
 	}
-	done := v.motion.glide(fmt.Sprint("transfer ", t.ID), 0, t.Share(), calm, 0.003)
-	v.drawBarText(c, b, glyph, tone, text, fmt.Sprintf("%d%%  ·  %s / %s", int(t.Share()*100), bytesText(t.Moved), bytesText(t.Size)), buttons)
-	line := v.px(3)
-	track := box{b.X + v.px(8), b.bottom() - line - v.px(1), b.W - 2*v.px(8), line}
-	track.W = max(int(float64(track.W)*done), line)
-	c.fill(track, float64(line)/2, v.theme.Accent)
+	i.facts = []fact{{"", fmt.Sprintf("%d%%", int(t.Share()*100))}, {"", bytesText(t.Moved) + " / " + bytesText(t.Size)}}
+	i.done = max(v.motion.glide(fmt.Sprint("transfer ", t.ID), 0, t.Share(), calm, 0.003), 0.001)
+	return i
 }
 
 func bytesText(n int64) string {

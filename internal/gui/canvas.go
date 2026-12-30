@@ -326,13 +326,6 @@ func (c *canvas) shadow(b box, radius float64, size int, strength float64) {
 	}
 }
 
-func (c *canvas) paste(from *canvas, b box) {
-	x0, y0, x1, y1 := c.clip(b)
-	for y := y0; y < y1 && x0 < x1; y++ {
-		copy(c.Pix[y*c.W+x0:y*c.W+x1], from.Pix[y*from.W+x0:y*from.W+x1])
-	}
-}
-
 func (c *canvas) glow(b box, radius float64, height int, col colour, strength float64) {
 	cx, rx, ry := float64(b.X)+0.85*float64(b.W), 0.9*float64(b.W), float64(height)
 	area := b
