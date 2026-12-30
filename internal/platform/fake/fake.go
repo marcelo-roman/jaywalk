@@ -126,6 +126,7 @@ type Call struct {
 	Down   bool
 	DX, DY int32
 	Usage  hid.Usage
+	Text   string
 }
 
 type Injector struct {
@@ -171,5 +172,30 @@ func (i *Injector) record(c Call) {
 	select {
 	case i.Calls <- c:
 	default:
+	}
+}
+
+type Typist struct {
+	*Injector
+	Keys map[hid.Usage]string
+	Dead map[hid.Usage]bool
+}
+
+func (t *Typist) Keyboard() string { return "fake" }
+
+func (t *Typist) Produces(u hid.Usage, _ hid.Modifier) (string, bool) { return t.Keys[u], t.Dead[u] }
+
+func (t *Typist) Locate(text string) (hid.Usage, bool) {
+	for u, s := range t.Keys {
+		if s == text {
+			return u, true
+		}
+	}
+	return hid.None, false
+}
+
+func (t *Typist) Type(text string) {
+	if text != "" {
+		t.record(Call{What: "text", Text: text})
 	}
 }

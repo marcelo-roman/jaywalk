@@ -27,7 +27,7 @@ func (s *Server) measure() {
 }
 
 func (s *Server) queueActive() int {
-	if ses, ok := s.clients[s.active]; ok {
+	if ses := s.sessionOf(s.active); ses != nil {
 		return len(ses.out)
 	}
 	return 0

@@ -13,43 +13,98 @@ func (s *Server) justEntered(side geom.Side) bool {
 }
 
 func (s *Server) dwelled(side geom.Side) bool {
-	if s.opts.EdgeDelay <= 0 {
+	if s.opts.Rules.EdgeDelay <= 0 {
 		return true
 	}
-	if s.edgeSide != side {
-		s.edgeSide, s.edgeSince = side, time.Now()
-		return false
+	now := time.Now()
+	if s.edgeSide != side || now.Sub(s.edgePushed) > grace {
+		s.edgeSide, s.edgeSince = side, now
 	}
-	return time.Since(s.edgeSince) >= s.opts.EdgeDelay
+	s.edgePushed = now
+	return now.Sub(s.edgeSince) >= s.opts.Rules.EdgeDelay
+}
+
+func (s *Server) tapped(side geom.Side) bool {
+	if !s.opts.Rules.DoubleTap {
+		return true
+	}
+	if now := time.Now(); s.tapSide != side || s.tapLeft {
+		s.tapOpen = s.tapSide == side && now.Sub(s.tapAt) < tapWithin
+		s.tapSide, s.tapAt, s.tapLeft = side, now, false
+	}
+	return s.tapOpen
+}
+
+func (s *Server) letGo(b geom.Rect, p geom.Point) {
+	if !onEdge(b, p, s.tapSide) {
+		s.tapLeft = true
+	}
+	if !onEdge(b, p, s.edgeSide) {
+		s.edgeSide = geom.NoSide
+	}
+}
+
+func onEdge(b geom.Rect, p geom.Point, side geom.Side) bool {
+	switch side {
+	case geom.Left:
+		return p.X <= b.X
+	case geom.Right:
+		return p.X >= b.Right()-1
+	case geom.Up:
+		return p.Y <= b.Y
+	case geom.Down:
+		return p.Y >= b.Bottom()-1
+	}
+	return false
 }
 
 func (s *Server) mayCross() bool {
-	if s.locked {
+	if s.locked || s.paused.Load() {
 		return false
 	}
-	return s.opts.SwitchWhileHeld || len(s.held) == 0
+	if s.opts.Rules.WithCtrl && s.mods()&hid.ModCtrl == 0 {
+		return false
+	}
+	return s.opts.Rules.SwitchWhileHeld || len(s.held) == 0
 }
 
 func (s *Server) reachable(name string) bool {
 	if name == s.opts.Name {
 		return true
 	}
-	return s.sessionOf(name) != nil
+	if s.layout.Apart(name) {
+		return false
+	}
+	ses := s.sessionOf(name)
+	return ses != nil && !ses.paused
 }
 
-func (s *Server) nearest(from string, side geom.Side) (string, bool) {
-	passed := map[string]bool{from: true}
-	for {
-		next, ok := s.layout.Neighbor(from, side)
-		if !ok || passed[next] {
-			return "", false
-		}
-		if s.reachable(next) {
-			return next, true
-		}
-		passed[next] = true
-		from = next
+func (s *Server) beyond(side geom.Side, p geom.Point) (string, geom.Point, bool) {
+	here, ok := s.layout.Place(s.active)
+	if !ok {
+		return "", geom.Point{}, false
 	}
+	name, at, ok := s.layout.Next(s.active, side, geom.Project(p, s.activeBounds(), here), s.reachable)
+	if !ok {
+		return "", geom.Point{}, false
+	}
+	there, _ := s.layout.Place(name)
+	to := s.boundsOf(name)
+	return name, geom.Inside(to, geom.Project(at, there, to), side), true
+}
+
+const cornerShare = 20
+
+func (s *Server) inCorner(b geom.Rect, p geom.Point, side geom.Side) bool {
+	if !s.opts.Rules.GuardCorners {
+		return false
+	}
+	along, low, size := p.Y, b.Y, b.H
+	if side == geom.Up || side == geom.Down {
+		along, low, size = p.X, b.X, b.W
+	}
+	guard := size / cornerShare
+	return along < low+guard || along >= low+size-guard
 }
 
 func (s *Server) boundsOf(name string) geom.Rect {
@@ -64,13 +119,13 @@ func (s *Server) boundsOf(name string) geom.Rect {
 
 func touchedEdge(b geom.Rect, p geom.Point, dx, dy int32) geom.Side {
 	switch {
-	case p.X <= b.X && dx < 0:
+	case dx < 0 && onEdge(b, p, geom.Left):
 		return geom.Left
-	case p.X >= b.Right()-1 && dx > 0:
+	case dx > 0 && onEdge(b, p, geom.Right):
 		return geom.Right
-	case p.Y <= b.Y && dy < 0:
+	case dy < 0 && onEdge(b, p, geom.Up):
 		return geom.Up
-	case p.Y >= b.Bottom()-1 && dy > 0:
+	case dy > 0 && onEdge(b, p, geom.Down):
 		return geom.Down
 	}
 	return geom.NoSide
@@ -86,7 +141,8 @@ func (s *Server) crossTo(name string, at geom.Point, inputFrom geom.Side) {
 
 		prev.send(wire.Leave{})
 	}
-	s.edgeSide = geom.NoSide
+	s.edgeSide, s.tapSide, s.spare = geom.NoSide, geom.NoSide, [4]float64{}
+	defer s.arrived(name)
 
 	if name == s.opts.Name {
 		s.active = name
@@ -117,11 +173,21 @@ func (s *Server) crossTo(name string, at geom.Point, inputFrom geom.Side) {
 	s.log.Info("pointer crossed", "from", from, "to", name, "at", at)
 }
 
+func (s *Server) arrived(name string) {
+	if s.active != name {
+		return
+	}
+	s.tellArrangement()
+	if s.opts.Hub != nil {
+		s.opts.Hub.Entered(s.machineOf(name))
+	}
+}
+
 func (s *Server) replayHeld(ses *session) {
 	mods := s.mods()
 	for u := range s.keys {
 		if hid.IsModifier(u) {
-			ses.send(wire.Key{Usage: u, Down: true, Mods: mods})
+			ses.send(s.treated(wire.Key{Usage: u, Down: true, Mods: mods}))
 		}
 	}
 	for b := range s.held {
@@ -133,15 +199,13 @@ func (s *Server) goHome() {
 	if s.atHome() {
 		return
 	}
-	b := s.cap.Bounds()
-	at := geom.Entry(s.activeBounds(), s.pos, geom.NoSide, b)
-	s.crossTo(s.opts.Name, at, geom.NoSide)
+	s.crossTo(s.opts.Name, s.cap.Bounds().Center(), geom.NoSide)
 }
 
 func (s *Server) toActive(m wire.Message) {
 	if ses := s.sessionOf(s.active); ses != nil {
 		s.sent.Add(1)
-		ses.send(m)
+		ses.send(s.treated(m))
 	}
 }
 

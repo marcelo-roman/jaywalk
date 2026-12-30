@@ -14,6 +14,8 @@ var toKeyCode = map[Usage]uint16{
 	Kp1: 79, Kp2: 80, Kp3: 81, Kp4: 75, Kp5: 76, Kp6: 77, Kp7: 71, Kp8: 72, Kp9: 73, Kp0: 82,
 	KpPeriod: 83, NonUSBSlash: 86, Application: 127, KpEqual: 117,
 	F13: 183, F14: 184, F15: 185, F16: 186, F17: 187, F18: 188, F19: 189, F20: 190,
+	KpComma: 121, Intl1: 89, Intl2: 93, Intl3: 124, Intl4: 92, Intl5: 94,
+	MediaPlay: 164, MediaStop: 166, MediaPrevious: 165, MediaNext: 163,
 	Help: 138, Menu: 139, Mute: 113, VolumeUp: 115, VolumeDown: 114,
 	LeftCtrl: 29, LeftShift: 42, LeftAlt: 56, LeftMeta: 125,
 	RightCtrl: 97, RightShift: 54, RightAlt: 100, RightMeta: 126,

@@ -50,6 +50,7 @@ func TestTablesAgree(t *testing.T) {
 
 var macMissing = map[Usage]struct{}{
 	PrintScreen: {}, ScrollLock: {}, Insert: {}, Application: {},
+	Intl4: {}, MediaPlay: {}, MediaStop: {}, MediaPrevious: {}, MediaNext: {},
 }
 
 var windowsMissing = map[Usage]struct{}{
@@ -83,6 +84,16 @@ func TestByName(t *testing.T) {
 			t.Errorf("ByName(%q) = %#x %v, want %#x", name, got, ok, want)
 		}
 	}
+	for u := range toScan {
+		if got, ok := ByName(Name(u)); Name(u) != "" && (!ok || got != u) {
+			t.Errorf("%#x is called %q, which is %#x", u, Name(u), got)
+		}
+	}
+	for _, u := range []Usage{A, L, Z, Num0, F1, F20, Space, Pause, ScrollLock} {
+		if Name(u) == "" {
+			t.Errorf("%#x has no name", u)
+		}
+	}
 	if _, ok := ByName("banana"); ok {
 		t.Error("banana is not a key")
 	}
@@ -107,5 +118,18 @@ func TestEveryKeyReachesLinux(t *testing.T) {
 			t.Errorf("usages %#x and %#x share the key code %d", u, other, c)
 		}
 		seen[c] = u
+	}
+}
+
+func TestTheKeysOfOtherCountriesAreKnown(t *testing.T) {
+	for code, want := range map[uint16]Usage{0x73: Intl1, 0x7E: KpComma, 0x56: NonUSBSlash, 0x7D: Intl3, 0x70: Intl2, 0x79: Intl4, 0x7B: Intl5} {
+		if got, ok := FromScanCode(code, false); !ok || got != want {
+			t.Errorf("scan code %#x is %#x, want %#x", code, got, want)
+		}
+	}
+	for code, u := range soundKeys {
+		if _, ok := ToScanCode(u); !ok || IsModifier(u) {
+			t.Errorf("the sound key %#x cannot be played on Windows", code)
+		}
 	}
 }

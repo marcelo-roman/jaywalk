@@ -28,8 +28,12 @@ const (
 var active atomic.Pointer[winCapture]
 
 type winCapture struct {
-	bounds  geom.Rect
+	area    atomic.Pointer[geom.Rect]
 	grabbed atomic.Bool
+
+	mods   hid.Modifier
+	typing typing
+	reads  atomic.Uintptr
 
 	events chan<- Event
 
@@ -49,8 +53,10 @@ type winCapture struct {
 
 func newCapture() (Capture, error) {
 	markDPIAware()
-	c := &winCapture{bounds: virtualScreen()}
-	if c.bounds.Empty() {
+	c := &winCapture{}
+	bounds := virtualScreen()
+	c.area.Store(&bounds)
+	if bounds.Empty() {
 		return nil, fmt.Errorf("capture: windows reports an empty desktop")
 	}
 	return c, nil
@@ -65,7 +71,17 @@ func virtualScreen() geom.Rect {
 	}
 }
 
-func (c *winCapture) Bounds() geom.Rect { return c.bounds }
+func (c *winCapture) Bounds() geom.Rect { return *c.area.Load() }
+
+func (c *winCapture) follow() {
+	b := virtualScreen()
+	if b.Empty() || b == c.Bounds() {
+		return
+	}
+	c.area.Store(&b)
+	procSetWindowPos.Call(uintptr(c.hwnd), 0, uintptr(b.X), uintptr(b.Y), uintptr(b.W), uintptr(b.H), swpNoZOrder|swpNoActivate)
+	c.anchor = point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+}
 
 func (c *winCapture) Cursor() geom.Point {
 	p := getCursorPos()
@@ -159,7 +175,7 @@ func (c *winCapture) createOverlay() error {
 	if r, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); r == 0 && !alreadyRegistered(err) {
 		return fmt.Errorf("capture: cannot register the overlay class: %w", err)
 	}
-	b := c.bounds
+	b := c.Bounds()
 	hwnd, _, err := procCreateWindowEx.Call(
 		wsExLayered|wsExToolWindow|wsExTopMost|wsExNoActivate,
 		uintptr(unsafe.Pointer(class)),
@@ -180,7 +196,9 @@ func (c *winCapture) createOverlay() error {
 
 func (c *winCapture) setGrab(on bool) {
 	if on {
-		c.anchor = point{X: c.bounds.X + c.bounds.W/2, Y: c.bounds.Y + c.bounds.H/2}
+		b := c.Bounds()
+		c.anchor = point{X: b.X + b.W/2, Y: b.Y + b.H/2}
+		c.typing.dead = nil
 		c.parked = false
 		c.last = getCursorPos()
 		c.overlay = true
@@ -236,6 +254,11 @@ var wndProcCallback = windows.NewCallback(func(hwnd windows.Handle, message uint
 			c.park()
 		}
 		return 0
+	case wmDisplayChange:
+		if c := active.Load(); c != nil {
+			c.follow()
+		}
+		return 0
 	case wmAppSetGrab:
 		if c := active.Load(); c != nil {
 			c.setGrab(wParam != 0)
@@ -273,12 +296,14 @@ var mouseCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr)
 
 	switch wParam {
 	case wmMouseMove:
-		dx, dy := h.Pt.X-c.last.X, h.Pt.Y-c.last.Y
-		c.last = h.Pt
 		if !grabbed {
-			c.emit(Event{Kind: MouseMove, Pos: geom.Point{X: h.Pt.X, Y: h.Pt.Y}, DX: dx, DY: dy})
+			from := getCursorPos()
+			c.last = h.Pt
+			c.emit(Event{Kind: MouseMove, Pos: geom.Point{X: h.Pt.X, Y: h.Pt.Y}, DX: h.Pt.X - from.X, DY: h.Pt.Y - from.Y})
 			break
 		}
+		dx, dy := h.Pt.X-c.last.X, h.Pt.Y-c.last.Y
+		c.last = h.Pt
 
 		if !c.raw && (dx != 0 || dy != 0) {
 			c.emit(Event{Kind: MouseMove, DX: dx, DY: dy})
@@ -332,12 +357,21 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 	usage, ok := hid.None, false
 	if h.VkCode == vkPause {
 		usage, ok = hid.Pause, true
-	} else {
+	} else if usage, ok = hid.FromSoundKey(h.VkCode); !ok {
 		usage, ok = hid.FromScanCode(uint16(h.ScanCode), h.Flags&llkhfExtended != 0)
 	}
 	if ok {
 		down := wParam == wmKeyDown || wParam == wmSysKeyDown
-		c.emit(Event{Kind: KeyStroke, Usage: usage, Down: down})
+		e := Event{Kind: KeyStroke, Usage: usage, Down: down}
+		if bit := hid.ModifierOf(usage); bit != 0 {
+			c.mods &^= bit
+			if down {
+				c.mods |= bit
+			}
+		} else if down && c.grabbed.Load() {
+			e.Text, e.Dead = c.typing.text(c.layout(), usage, c.mods)
+		}
+		c.emit(e)
 	}
 
 	if c.grabbed.Load() {

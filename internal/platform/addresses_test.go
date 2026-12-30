@@ -17,21 +17,22 @@ func TestAddressesAreTakenInsideTheSystemCall(t *testing.T) {
 		t.Skip("the source code is not here")
 	}
 	files := token.NewFileSet()
+	packages := map[string][]*ast.File{}
 	err := filepath.WalkDir(source, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return err
 		}
-		file, err := parser.ParseFile(files, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return err
-		}
-		for _, at := range looseAddresses(file) {
-			t.Errorf("%s: this address goes stale when Go moves the stack; convert it inside the arguments of the system call", files.Position(at))
-		}
-		return nil
+		file, err := parser.ParseFile(files, path, nil, parser.SkipObjectResolution|parser.ParseComments)
+		packages[filepath.Dir(path)] = append(packages[filepath.Dir(path)], file)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, all := range packages {
+		for _, at := range looseAddresses(all...) {
+			t.Errorf("%s: this address goes stale when Go moves the stack; convert it inside the arguments of the system call", files.Position(at))
+		}
 	}
 }
 
@@ -45,9 +46,10 @@ func TestALooseAddressIsFound(t *testing.T) {
 		"x := r{at: uint64(uintptr(unsafe.Pointer(&m)))}; _ = x":   1,
 		"pin.Pin(&m); x := uint64(uintptr(unsafe.Pointer(&m)))":    0,
 		"proc.Call(uintptr(w), uintptr(unsafe.Pointer(&all[0])))":  0,
+		"held(1, uintptr(unsafe.Pointer(&m)))":                     0,
 		"proc.Call(uintptr(1)); at := uintptr(unsafe.Pointer(&m))": 1,
 	} {
-		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\nfunc f() {"+body+"}", parser.SkipObjectResolution)
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n//go:uintptrescapes\nfunc held(a ...uintptr) {}\nfunc f() {"+body+"}", parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,11 +57,37 @@ func TestALooseAddressIsFound(t *testing.T) {
 			t.Errorf("%q: found %d loose addresses, want %d", body, got, loose)
 		}
 	}
+	parse := func(body string) *ast.File {
+		file, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n"+body, parser.SkipObjectResolution|parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	held, use := parse("//go:uintptrescapes\nfunc held(a ...uintptr) {}"), parse("func f() { held(uintptr(unsafe.Pointer(&m))) }")
+	if got := len(looseAddresses(held, use)); got != 0 {
+		t.Errorf("a function that holds its arguments does so in every file of its package, found %d", got)
+	}
+	if got := len(looseAddresses(use)); got != 1 {
+		t.Errorf("without it the address is loose, found %d", got)
+	}
 }
 
-func looseAddresses(file *ast.File) []token.Pos {
+func looseAddresses(files ...*ast.File) []token.Pos {
 	var loose []token.Pos
-	for _, d := range file.Decls {
+	var all []ast.Decl
+	for _, file := range files {
+		all = append(all, file.Decls...)
+	}
+	holds := map[string]bool{"Call": true}
+	for _, d := range all {
+		if f, ok := d.(*ast.FuncDecl); ok && f.Doc != nil {
+			for _, line := range f.Doc.List {
+				holds[f.Name.Name] = holds[f.Name.Name] || line.Text == "//go:uintptrescapes"
+			}
+		}
+	}
+	for _, d := range all {
 		pinned, safe := map[string]bool{}, map[ast.Node]bool{}
 		ast.Inspect(d, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -69,7 +97,7 @@ func looseAddresses(file *ast.File) []token.Pos {
 			switch name := called(call); {
 			case name == "Pin":
 				pinned[root(call.Args[0])] = true
-			case name == "Call" || strings.HasPrefix(name, "Syscall") || strings.HasPrefix(name, "RawSyscall"):
+			case holds[name] || strings.HasPrefix(name, "Syscall") || strings.HasPrefix(name, "RawSyscall"):
 				for _, a := range call.Args {
 					safe[a] = true
 				}

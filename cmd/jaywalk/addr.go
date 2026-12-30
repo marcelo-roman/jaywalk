@@ -5,12 +5,10 @@ import (
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/finder"
 )
 
-const (
-	defaultHomeHotkey = "ctrl+alt+f12"
-	defaultReconnect  = 2 * time.Second
-)
+const defaultReconnect = 2 * time.Second
 
 func listenAddr(flagValue, cfgValue string) string {
 	if flagValue != "" {
@@ -26,7 +24,7 @@ func dialAddr(addr string) string {
 	if addr == "" || strings.EqualFold(addr, "auto") {
 		return addr
 	}
-	return withPort(addr)
+	return strings.Join(finder.Written(addr), ",")
 }
 
 func withPort(addr string) string {
@@ -37,11 +35,4 @@ func withPort(addr string) string {
 		return addr + ":" + config.DefaultPort
 	}
 	return addr
-}
-
-func orElse(v, fallback string) string {
-	if v == "" {
-		return fallback
-	}
-	return v
 }

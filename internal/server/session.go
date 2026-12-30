@@ -1,8 +1,7 @@
 package server
 
 import (
-	"errors"
-	"fmt"
+	"crypto/rand"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -16,7 +15,8 @@ const (
 	sendQueue    = 512
 	pingEvery    = 2 * time.Second
 	pingTimeout  = 8 * time.Second
-	helloTimeout = 5 * time.Second
+	mostArriving = 64
+	acceptAgain  = 100 * time.Millisecond
 )
 
 type session struct {
@@ -24,6 +24,11 @@ type session struct {
 	name     string
 	bounds   geom.Rect
 	monitors []geom.Rect
+	keyboard string
+	version  string
+	ticket   string
+	key      string
+	paused   bool
 	log      *slog.Logger
 
 	out  chan wire.Message
@@ -31,6 +36,7 @@ type session struct {
 	once sync.Once
 
 	lastPong atomic.Int64
+	delay    atomic.Int64
 	dropped  atomic.Uint64
 }
 
@@ -40,6 +46,9 @@ func newSession(conn *wire.Conn, hello wire.Hello, log *slog.Logger) *session {
 		name:     hello.Name,
 		bounds:   geom.Rect{X: hello.X, Y: hello.Y, W: hello.W, H: hello.H},
 		monitors: monitorsOf(hello),
+		keyboard: hello.Keyboard,
+		version:  hello.Version,
+		ticket:   rand.Text(),
 		log:      log.With("screen", hello.Name),
 		out:      make(chan wire.Message, sendQueue),
 		done:     make(chan struct{}),
@@ -58,32 +67,16 @@ func monitorsOf(h wire.Hello) []geom.Rect {
 	return out
 }
 
-func greet(conn *wire.Conn) (wire.Hello, error) {
-	conn.SetReadDeadline(time.Now().Add(helloTimeout))
-	m, err := conn.Read()
-	if err != nil {
-		return wire.Hello{}, err
-	}
-	conn.SetReadDeadline(time.Time{})
-	h, ok := m.(wire.Hello)
-	if !ok {
-		return wire.Hello{}, fmt.Errorf("expected hello, got %s", m.Type())
-	}
-	if h.Name == "" {
-		return wire.Hello{}, errors.New("client sent an empty screen name")
-	}
-	if h.W <= 0 || h.H <= 0 {
-		return wire.Hello{}, fmt.Errorf("client %s reports an empty desktop", h.Name)
-	}
-	return h, nil
-}
-
 func (s *session) send(m wire.Message) {
 	select {
 	case s.out <- m:
 	case <-s.done:
 	default:
 		s.dropped.Add(1)
+		if !isMove(m) {
+			s.log.Warn("the client is not keeping up, its connection starts over", "lost", m.Type().String())
+			s.close()
+		}
 	}
 }
 
@@ -104,6 +97,9 @@ func (s *session) writeLoop() {
 		m, carry = s.freshest(m)
 		if err := s.conn.Write(m); err != nil {
 			s.log.Info("client write failed", "err", err)
+			return
+		}
+		if m == (wire.Removed{}) {
 			return
 		}
 	}
@@ -147,7 +143,7 @@ func join(m, next wire.Message) (wire.Message, bool) {
 	return nil, false
 }
 
-func (s *session) readLoop(bounds chan<- boundsChange, positions chan<- positionOf) {
+func (s *session) readLoop(srv *Server) {
 	defer s.close()
 	for {
 		s.conn.SetReadDeadline(time.Now().Add(pingTimeout))
@@ -159,18 +155,30 @@ func (s *session) readLoop(bounds chan<- boundsChange, positions chan<- position
 		switch v := m.(type) {
 		case wire.Pos:
 			select {
-			case positions <- positionOf{s, geom.Point{X: v.X, Y: v.Y}}:
+			case srv.positions <- positionOf{s, geom.Point{X: v.X, Y: v.Y}}:
 			case <-s.done:
 				return
 			default:
 			}
 		case wire.Pong:
-			s.lastPong.Store(time.Now().UnixNano())
+			now := time.Now().UnixNano()
+			s.lastPong.Store(now)
+			s.delay.Store(max(now-int64(v.Stamp), 1))
 		case wire.Hello:
 			select {
-			case bounds <- boundsChange{s, geom.Rect{X: v.X, Y: v.Y, W: v.W, H: v.H}, monitorsOf(v)}:
+			case srv.sized <- boundsChange{s, v}:
 			case <-s.done:
 				return
+			}
+		case wire.State:
+			srv.order(func() { srv.rest(s, v.Paused) })
+		case wire.Ask:
+			if srv.opts.Asked != nil {
+				srv.opts.Asked(s.name)
+			}
+		case wire.Ready:
+			if srv.opts.Ready != nil {
+				srv.opts.Ready(s.name, v)
 			}
 		case wire.Bye:
 			s.log.Info("client said goodbye")
@@ -180,9 +188,8 @@ func (s *session) readLoop(bounds chan<- boundsChange, positions chan<- position
 }
 
 type boundsChange struct {
-	ses      *session
-	bounds   geom.Rect
-	monitors []geom.Rect
+	ses   *session
+	hello wire.Hello
 }
 
 type positionOf struct {

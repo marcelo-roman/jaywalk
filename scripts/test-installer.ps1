@@ -20,7 +20,7 @@ function Invoke-Setup([string]$Path, [string[]]$Options = @()) {
 
 function Get-Autostart([string]$Name) { (Get-ItemProperty $run).$Name }
 
-function Test-Rule { netsh advfirewall firewall show rule name=jaywalk | Out-Null; $LASTEXITCODE -eq 0 }
+function Test-Rule { netsh advfirewall firewall show rule name='Jaywalk on the local network' | Out-Null; $LASTEXITCODE -eq 0 }
 
 function Uninstall {
     Assert ((Invoke-Setup "$folder\unins000.exe") -eq 0) 'uninstalls'
@@ -58,8 +58,19 @@ Assert ((Get-Content "$settings\secret" -Raw).Trim() -eq $secret) 'the update ke
 Uninstall
 
 '== client'
-Assert ((Invoke-Setup $setup '/ROLE=client') -ne 0) 'refuses a client with no secret'
-Assert (-not (Test-Path "$folder\jaywalk.exe")) 'and installs nothing'
+Assert ((Invoke-Setup $setup '/ROLE=client', '/TASKS=firewall') -eq 0) 'installs'
+Assert ((Get-Content "$settings\jaywalk.yaml" -Raw) -match 'connect: "auto"') 'looks for the server on its own'
+Assert (-not (Test-Path "$settings\secret")) 'needs no secret'
+$app = Start-Process "$folder\jaywalk.exe" -PassThru
+$waiting = $false
+for ($i = 0; $i -lt 30 -and -not $waiting; $i++) { Start-Sleep -Milliseconds 500; $waiting = [bool](Get-Content "$settings\*.log" -ErrorAction SilentlyContinue | Select-String 'waiting to be added') }
+Assert ($waiting -and -not $app.HasExited) 'it opens and waits to be added'
+Assert ((Invoke-Setup $setup) -eq 0) 'updates while it is open'
+Assert (-not (Test-Path "$settings\secret")) 'the update invents no secret'
+Set-Content "$settings\secret" $secret
+Uninstall
+
+'== client by hand'
 $given = Join-Path $env:TEMP 'jaywalk-secret'
 Set-Content $given $secret
 Assert ((Invoke-Setup $setup '/ROLE=client', "/SECRETFILE=`"$given`"", '/CONNECT=192.168.0.10', '/TASKS=firewall') -eq 0) 'installs'

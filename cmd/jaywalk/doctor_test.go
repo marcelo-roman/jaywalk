@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/marcelo-roman/jaywalk/internal/geom"
 )
 
 func TestReportSecretSaysFoundWhenItIsThere(t *testing.T) {
@@ -58,25 +56,5 @@ func TestReportLayoutReportsABrokenOne(t *testing.T) {
 
 	if !strings.Contains(b.String(), "BROKEN") {
 		t.Errorf("a nonsense side should be reported, got %q", b.String())
-	}
-}
-
-func TestSortedLinksAreStable(t *testing.T) {
-	links := map[geom.Side]string{geom.Up: "a", geom.Right: "b", geom.Down: "c", geom.Left: "d"}
-
-	first := sortedLinks(links)
-	for i := 0; i < 20; i++ {
-		again := sortedLinks(links)
-		for j := range first {
-			if first[j] != again[j] {
-				t.Fatalf("doctor output must not depend on map order: %v then %v", first, again)
-			}
-		}
-	}
-}
-
-func TestSortedLinksOfNothingIsEmpty(t *testing.T) {
-	if got := sortedLinks(nil); len(got) != 0 {
-		t.Errorf("wanted nothing, got %v", got)
 	}
 }

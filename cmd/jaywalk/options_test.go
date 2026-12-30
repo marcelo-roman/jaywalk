@@ -13,7 +13,10 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
 	"github.com/marcelo-roman/jaywalk/internal/server"
+	"github.com/marcelo-roman/jaywalk/internal/share"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
@@ -25,7 +28,7 @@ func write(t *testing.T, body string) string {
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "secret"), []byte("shared\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "secret"), []byte("shared by every machine\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return path
@@ -63,45 +66,42 @@ func TestServerOptionsComeFromTheFile(t *testing.T) {
 	if opts.Listen != "0.0.0.0:9000" {
 		t.Errorf("listen is %q", opts.Listen)
 	}
-	if opts.EdgeDelay != 250*time.Millisecond {
-		t.Errorf("edge delay is %v", opts.EdgeDelay)
+	if opts.Rules.EdgeDelay != 250*time.Millisecond {
+		t.Errorf("edge delay is %v", opts.Rules.EdgeDelay)
 	}
-	if !opts.SwitchWhileHeld {
+	if !opts.Rules.SwitchWhileHeld {
 		t.Error("switch_while_held should have been carried over")
 	}
-	if string(opts.Secret) != "shared" {
-		t.Errorf("secret is %q", opts.Secret)
+	if string(opts.Door.Secret) != "shared by every machine" {
+		t.Errorf("secret is %q", opts.Door.Secret)
 	}
 }
 
-func TestHomeHotkeyFallsBackToTheDefault(t *testing.T) {
-	withOut := load(t, "name: srv\nsecret_file: secret\nserver:\n  screens:\n    srv: {}\n")
-	_, home, err := serverHotkeys(withOut)
+func hotkeys(t *testing.T, body string) server.Rules {
+	t.Helper()
+	r, err := serverRules(load(t, body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := config.ParseHotkey(defaultHomeHotkey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(home, want) {
-		t.Errorf("home hotkey is %v, wanted the default %v", home, want)
-	}
+	return r
 }
 
-func TestAnExplicitHomeHotkeyWins(t *testing.T) {
-	_, home, err := serverHotkeys(load(t, serverYAML))
-	if err != nil {
-		t.Fatal(err)
+func TestTheHotkeysHaveDefaults(t *testing.T) {
+	r := hotkeys(t, "name: srv\nsecret_file: secret\nserver:\n  screens:\n    srv: {}\n")
+	if !slices.Contains(r.HomeHotkey, hid.F12) || !slices.Contains(r.PauseHotkey, hid.F11) || r.LockHotkey != nil {
+		t.Errorf("got %+v", r)
 	}
-	if !slices.Contains(home, hid.F9) {
-		t.Errorf("home hotkey is %v, wanted one on F9", home)
+	if r = hotkeys(t, serverYAML); !slices.Contains(r.HomeHotkey, hid.F9) {
+		t.Errorf("home hotkey is %v, wanted one on F9", r.HomeHotkey)
+	}
+	if r = hotkeys(t, "secret_file: secret\nserver:\n  home_hotkey: \"off\"\n  pause_hotkey: \"off\"\n"); r.HomeHotkey != nil || r.PauseHotkey != nil {
+		t.Errorf("they are off, got %+v", r)
 	}
 }
 
 func TestABrokenHotkeyIsReported(t *testing.T) {
 	cfg := load(t, "name: srv\nsecret_file: secret\nserver:\n  lock_hotkey: ctrl+nonsense\n")
-	if _, _, err := serverHotkeys(cfg); err == nil {
+	if _, err := serverRules(cfg); err == nil {
 		t.Fatal("a hotkey nobody can press should be an error")
 	}
 }
@@ -117,8 +117,8 @@ func TestServerFlagsOverrideTheFile(t *testing.T) {
 	if opts.Listen != "127.0.0.1:1" {
 		t.Errorf("listen is %q", opts.Listen)
 	}
-	if opts.EdgeDelay != 5*time.Second {
-		t.Errorf("edge delay is %v", opts.EdgeDelay)
+	if opts.Rules.EdgeDelay != 5*time.Second {
+		t.Errorf("edge delay is %v", opts.Rules.EdgeDelay)
 	}
 }
 
@@ -130,8 +130,8 @@ func TestUnsetEdgeFlagLeavesTheFileAlone(t *testing.T) {
 	}
 	applyServerFlags(&opts, cfg, parseServerFlags(nil))
 
-	if opts.EdgeDelay != 250*time.Millisecond {
-		t.Errorf("edge delay is %v, the file said 250ms", opts.EdgeDelay)
+	if opts.Rules.EdgeDelay != 250*time.Millisecond {
+		t.Errorf("edge delay is %v, the file said 250ms", opts.Rules.EdgeDelay)
 	}
 }
 
@@ -243,37 +243,149 @@ func TestAMissingSecretStopsTheOptions(t *testing.T) {
 	}
 }
 
-func TestOnlyANewArrangementReachesTheRunningServer(t *testing.T) {
-	path := write(t, serverYAML)
-	cfg, err := config.Load(path)
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestTheServerThatRunsTakesWhatItCan(t *testing.T) {
 	log := quiet()
+	cfg := load(t, serverYAML)
 	opts, err := serverOptions(cfg, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &app{path: path, log: log, srv: &server.Server{}, running: opts}
+	l, err := cfg.Layout("srv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := opts
+	live.Listen, live.Capture = "127.0.0.1:0", fake.NewCapture(geom.Rect{W: 1920, H: 1080})
+	srv, err := server.New(l, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go srv.Run(t.Context())
+	node := share.NewNode(share.Options{Name: "srv", Server: true, Temp: t.TempDir(), Log: log})
+	defer node.Close()
+	a := &app{log: log, now: &running{name: "srv", opts: opts, srv: srv, node: node}}
 
-	change := func(from, to string) {
+	changed := func(from, to string) *config.Config {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(strings.Replace(serverYAML, from, to, 1)), 0o600); err != nil {
-			t.Fatal(err)
+		body := strings.Replace(serverYAML, from, to, 1)
+		if body == serverYAML {
+			t.Fatalf("%q is not in the file", from)
+		}
+		next := load(t, body)
+		next.SecretFile = cfg.SecretFile
+		return next
+	}
+	if !a.adopt(changed("right: cli", "left: cli")) {
+		t.Fatal("a new arrangement does not need a restart")
+	}
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		d, _ := deskOf(srv.Arrangement())
+		if r, _ := d.Place("cli"); r.X < 0 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the server still has\n%s", srv.Arrangement())
 		}
 	}
-	change("right: cli", "left: cli")
-	if _, l := a.rearranged(); l == nil {
-		t.Error("a new arrangement should not restart the server")
-	} else if to, _ := l.Neighbor("srv", geom.Left); to != "cli" {
-		t.Errorf("the left of the server is %q", to)
+	if !a.adopt(changed("edge_delay: 250ms", "edge_delay: 1ms")) {
+		t.Error("a new delay does not need a restart")
 	}
-	change("listen: 0.0.0.0:9000", "listen: 0.0.0.0:9001")
-	if srv, _ := a.rearranged(); srv != nil {
+	if a.adopt(changed("0.0.0.0:9000", "0.0.0.0:9001")) {
 		t.Error("a new port needs a restart")
 	}
-	change("server:\n  listen: 0.0.0.0:9000", "client:\n  connect: other:9000\nserver:\n  edge_delay: 1ms")
-	if srv, _ := a.rearranged(); srv != nil {
+	if a.adopt(changed("name: srv", "name: srv\nrole: client")) {
 		t.Error("a new role needs a restart")
+	}
+}
+
+func TestAnAnswerDoesNotDropTheConnection(t *testing.T) {
+	yes := true
+	before := &config.Config{Role: config.RoleClient, Client: config.Client{Connect: "auto", Paired: "desk"}}
+	quiet, louder := *before, *before
+	quiet.Statistics, quiet.Language, quiet.Updates, quiet.Share.Clipboard = &yes, "es", config.UpdatesOff, &yes
+	louder.Client.Connect = "192.168.0.10"
+	if !sameWork(before, &quiet) {
+		t.Error("the language and the statistics need no new connection")
+	}
+	if sameWork(before, &louder) || sameWork(nil, before) {
+		t.Error("another address needs a new connection")
+	}
+}
+
+func TestAKeyGivenLaterOpensTheDoor(t *testing.T) {
+	log := quiet()
+	cfg := load(t, serverYAML)
+	opts, err := serverOptions(cfg, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := cfg.Layout("srv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := opts
+	live.Listen, live.Capture = "127.0.0.1:0", fake.NewCapture(geom.Rect{W: 1920, H: 1080})
+	srv, err := server.New(l, live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.Listen(); err != nil {
+		t.Fatal(err)
+	}
+	go srv.Serve(t.Context())
+	node := share.NewNode(share.Options{Name: "srv", Server: true, Temp: t.TempDir(), Log: log})
+	defer node.Close()
+	r := &running{name: "srv", opts: opts, srv: srv, node: node}
+	r.cfg.Store(cfg)
+	a := &app{log: log, now: r}
+
+	greeted := func(key string) error {
+		conn, err := wire.Dial(srv.Addr(), []byte(key), time.Second)
+		if err != nil {
+			return err
+		}
+		defer conn.Close()
+		if err := conn.Write(wire.Hello{Name: "cli", W: 1280, H: 800}); err != nil {
+			return err
+		}
+		_, err = conn.Read()
+		return err
+	}
+	later := *cfg
+	key, err := later.Welcome("cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if greeted(key) == nil {
+		t.Fatal("the server that runs has not heard of the key yet")
+	}
+	if !a.adopt(&later) {
+		t.Fatal("a new key needs no restart of the server")
+	}
+	if err := greeted(key); err != nil {
+		t.Errorf("the machine that was just added is turned away: %v", err)
+	}
+}
+
+func TestAClientStartsAgainWithANewKey(t *testing.T) {
+	cfg := load(t, "name: cli\nsecret_file: secret\nrole: client\nclient:\n  connect: auto\n  server: srv\n  paired: srv\n")
+	if err := cfg.Follow("srv", config.NewSecret(), "10.0.0.1:24801"); err != nil {
+		t.Fatal(err)
+	}
+	node := share.NewNode(share.Options{Name: "cli", Temp: t.TempDir(), Log: quiet()})
+	defer node.Close()
+	r := &running{name: "cli", node: node}
+	r.secret, _ = cfg.ClientSecret()
+	r.cfg.Store(cfg)
+	a := &app{log: quiet(), now: r}
+	same := *cfg
+	if !a.adopt(&same) {
+		t.Error("nothing changed, the connection stays")
+	}
+	if err := same.Follow("srv", config.NewSecret(), "10.0.0.1:24801"); err != nil {
+		t.Fatal(err)
+	}
+	if a.adopt(&same) {
+		t.Error("with another key the client has to connect again")
 	}
 }

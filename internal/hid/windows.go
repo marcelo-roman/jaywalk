@@ -30,6 +30,8 @@ var toScan = map[Usage]ScanCode{
 	Kp1: {0x4F, false}, Kp2: {0x50, false}, Kp3: {0x51, false}, Kp0: {0x52, false},
 	KpPeriod: {0x53, false}, NonUSBSlash: {0x56, false}, F11: {0x57, false}, F12: {0x58, false},
 	F13: {0x64, false}, F14: {0x65, false}, F15: {0x66, false}, F16: {0x67, false},
+	KpComma: {0x7E, false}, Intl1: {0x73, false}, Intl2: {0x70, false}, Intl3: {0x7D, false},
+	Intl4: {0x79, false}, Intl5: {0x7B, false},
 	F17: {0x68, false}, F18: {0x69, false}, F19: {0x6A, false}, F20: {0x6B, false},
 
 	KpEnter: {0x1C, true}, RightCtrl: {0x1D, true}, KpSlash: {0x35, true},
@@ -37,6 +39,7 @@ var toScan = map[Usage]ScanCode{
 	PageUp: {0x49, true}, Left: {0x4B, true}, Right: {0x4D, true}, End: {0x4F, true},
 	Down: {0x50, true}, PageDown: {0x51, true}, Insert: {0x52, true}, Delete: {0x53, true},
 	LeftMeta: {0x5B, true}, RightMeta: {0x5C, true}, Application: {0x5D, true},
+	MediaPlay: {0x22, true}, MediaStop: {0x24, true}, MediaPrevious: {0x10, true}, MediaNext: {0x19, true},
 	Mute: {0x20, true}, VolumeDown: {0x2E, true}, VolumeUp: {0x30, true},
 }
 
@@ -55,5 +58,15 @@ func ToScanCode(u Usage) (ScanCode, bool) {
 
 func FromScanCode(code uint16, extended bool) (Usage, bool) {
 	u, ok := fromScan[ScanCode{code, extended}]
+	return u, ok
+}
+
+var soundKeys = map[uint32]Usage{
+	0xAD: Mute, 0xAE: VolumeDown, 0xAF: VolumeUp,
+	0xB0: MediaNext, 0xB1: MediaPrevious, 0xB2: MediaStop, 0xB3: MediaPlay,
+}
+
+func FromSoundKey(code uint32) (Usage, bool) {
+	u, ok := soundKeys[code]
 	return u, ok
 }

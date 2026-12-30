@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -19,28 +19,55 @@ import (
 )
 
 type Options struct {
-	Name            string
-	Listen          string
-	Secret          []byte
-	EdgeDelay       time.Duration
-	SwitchWhileHeld bool
-	LockHotkey      config.Hotkey
-	HomeHotkey      config.Hotkey
-	Version         string
-	Log             *slog.Logger
+	Name    string
+	Listen  string
+	Door    Door
+	Rules   Rules
+	Version string
+	Log     *slog.Logger
 
 	Advertise bool
 
 	Capture platform.Capture
+	Hub     Hub
+	Lobby   Lobby
 
-	OnLayout func(map[string]map[string]string)
+	OnLayout func(*layout.Desk)
+	Asked    func(machine string)
+	Ready    func(machine string, answer wire.Ready)
+	Offered  func(screen string, side geom.Side, at geom.Point)
+}
+
+type Lobby interface {
+	Take(ctx context.Context, conn *wire.Conn) error
+}
+
+type Rules struct {
+	EdgeDelay       time.Duration
+	SwitchWhileHeld bool
+	GuardCorners    bool
+	LockHotkey      config.Hotkey
+	HomeHotkey      config.Hotkey
+	PauseHotkey     config.Hotkey
+	DoubleTap       bool
+	WithCtrl        bool
+	Layout          string
+	Jumps           []Jump
+	Machines        map[string]Treatment
+}
+
+type Hub interface {
+	Join(machine string, conn *wire.Conn)
+	Entered(machine string)
 }
 
 type Server struct {
 	opts   Options
-	layout *layout.Layout
+	layout *layout.Desk
 	cap    platform.Capture
 	log    *slog.Logger
+
+	monitors func() []geom.Rect
 
 	ln        net.Listener
 	events    chan platform.Event
@@ -48,7 +75,7 @@ type Server struct {
 	parts     chan *session
 	sized     chan boundsChange
 	positions chan positionOf
-	arranged  chan *layout.Layout
+	orders    chan func()
 	over      chan struct{}
 
 	clients map[string]*session
@@ -59,8 +86,17 @@ type Server struct {
 	keys    map[hid.Usage]bool
 	locked  bool
 
-	edgeSide  geom.Side
-	edgeSince time.Time
+	edgeSide   geom.Side
+	edgeSince  time.Time
+	edgePushed time.Time
+
+	tapSide geom.Side
+	tapAt   time.Time
+	tapLeft bool
+	tapOpen bool
+
+	offeredAt time.Time
+	spare     [4]float64
 
 	enteredBy geom.Side
 	enteredAt time.Time
@@ -70,16 +106,20 @@ type Server struct {
 	seenBefore, sentBefore uint64
 
 	connected atomic.Int32
-	present   atomic.Value
+	members   atomic.Pointer[[]Member]
 	where     atomic.Value
+	told      atomic.Value
+	paused    atomic.Bool
+	door      atomic.Pointer[Door]
 }
 
-func New(l *layout.Layout, opts Options) (*Server, error) {
+func New(l *layout.Desk, opts Options) (*Server, error) {
 	if opts.Log == nil {
 		opts.Log = slog.Default()
 	}
-	c := opts.Capture
+	c, monitors := opts.Capture, func() []geom.Rect { return nil }
 	if c == nil {
+		monitors = platform.Monitors
 		var err error
 		if c, err = platform.NewCapture(); err != nil {
 			return nil, err
@@ -94,12 +134,13 @@ func New(l *layout.Layout, opts Options) (*Server, error) {
 		layout:    l,
 		cap:       c,
 		log:       opts.Log,
+		monitors:  monitors,
 		events:    make(chan platform.Event, 8192),
 		joins:     make(chan *session),
 		parts:     make(chan *session, 8),
 		sized:     make(chan boundsChange, 8),
 		positions: make(chan positionOf, 256),
-		arranged:  make(chan *layout.Layout, 1),
+		orders:    make(chan func(), 16),
 		over:      make(chan struct{}),
 		clients:   map[string]*session{},
 		screens:   map[string]screen{},
@@ -108,6 +149,15 @@ func New(l *layout.Layout, opts Options) (*Server, error) {
 		keys:      map[hid.Usage]bool{},
 	}
 	s.where.Store(opts.Name)
+	s.door.Store(&opts.Door)
+	if !l.Has(opts.Name) {
+		l.Add("", map[string]geom.Rect{opts.Name: {}})
+	}
+	if s.measureDesk() {
+		s.keepDesk()
+	}
+	s.readKeyboard()
+	s.told.Store(s.arrangement())
 	return s, nil
 }
 
@@ -151,9 +201,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		"screens", s.layout.Names())
 
 	if s.opts.Advertise {
-		if a := s.advertise(ln); a != nil {
-			defer a.Close()
-		}
+		defer s.advertise(ctx, ln)()
 	}
 
 	go s.accept(ctx, ln)
@@ -163,29 +211,30 @@ func (s *Server) Serve(ctx context.Context) error {
 	return s.cap.Run(ctx, s.events)
 }
 
-func (s *Server) advertise(ln net.Listener) *mdns.Announcer {
+func (s *Server) advertise(ctx context.Context, ln net.Listener) (stop func()) {
 	addr, ok := ln.Addr().(*net.TCPAddr)
 	if !ok {
-		return nil
+		return func() {}
 	}
-	a, err := mdns.Advertise(mdns.Server{
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	card := mdns.Server{
 		Instance: s.opts.Name,
 		Port:     addr.Port,
 		Text: map[string]string{
 			"screen":  s.opts.Name,
 			"version": s.opts.Version,
-			"screens": strings.Join(s.layout.Names(), ","),
 		},
-	}, s.log)
-	if err != nil {
-		s.log.Warn("not advertising on the network", "err", err)
-		return nil
 	}
-	s.log.Info("advertising", "as", a.Server().String(), "service", mdns.Service)
-	return a
+	go func() {
+		defer close(done)
+		mdns.Keep(ctx, card, s.log)
+	}()
+	return func() { cancel(); <-done }
 }
 
 func (s *Server) accept(ctx context.Context, ln net.Listener) {
+	arriving := make(chan struct{}, mostArriving)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -193,39 +242,91 @@ func (s *Server) accept(ctx context.Context, ln net.Listener) {
 				return
 			}
 			s.log.Warn("accept failed", "err", err)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(acceptAgain):
+			}
 			continue
 		}
-		go s.handshake(ctx, conn)
+		select {
+		case arriving <- struct{}{}:
+			go func() {
+				s.greet(ctx, conn)
+				<-arriving
+			}()
+		default:
+			s.log.Warn("too many machines arriving at once", "peer", conn.RemoteAddr().String())
+			conn.Close()
+		}
 	}
 }
 
-func (s *Server) handshake(ctx context.Context, nc net.Conn) {
-	log := s.log.With("peer", nc.RemoteAddr().String())
-	conn, err := wire.Server(nc, s.opts.Secret)
+func (s *Server) greet(ctx context.Context, nc net.Conn) {
+	v, door, ok := s.meet(nc)
+	if !ok {
+		return
+	}
+	go s.handshake(ctx, v, door, nc.RemoteAddr().String())
+}
+
+func (s *Server) meet(nc net.Conn) (wire.Visitor, *Door, bool) {
+	door := s.door.Load()
+	v, err := wire.Accept(nc, door.known())
 	if err != nil {
-		log.Warn("rejected", "err", err)
+		s.log.Warn("rejected", "peer", nc.RemoteAddr().String(), "err", err)
 		nc.Close()
+		return wire.Visitor{}, nil, false
+	}
+	return v, door, true
+}
+
+func (s *Server) handshake(ctx context.Context, v wire.Visitor, door *Door, peer string) {
+	log := s.log.With("peer", peer)
+	conn := v.Conn
+	if v.Stranger {
+		if s.opts.Lobby == nil {
+			conn.Close()
+		} else if err := s.opts.Lobby.Take(ctx, conn); err != nil {
+			log.Info("cannot be added", "err", err)
+		}
 		return
 	}
-	hello, err := greet(conn)
+	name, err := nameOf(v.First)
+	if err == nil {
+		err = door.lets(name, v.Key)
+	}
+	if err == nil && name == s.opts.Name {
+		err = errors.New("a machine cannot be its own client")
+	}
+	if other := layout.Clash(name, s.known(door)); err == nil && other != "" {
+		err = clash{name, other}
+	}
 	if err != nil {
-		log.Warn("rejected", "err", err)
+		log.Warn("rejected", "machine", name, "err", err)
+		var near clash
+		switch {
+		case errors.Is(err, errRemoved):
+			conn.Write(wire.Removed{})
+		case errors.As(err, &near):
+			conn.Write(wire.Refused{Why: wire.NameClash, With: near.other})
+		}
 		conn.Close()
 		return
 	}
-	if hello.Name == s.opts.Name {
-		log.Warn("rejected", "err", "a machine cannot be its own client")
-		conn.Write(wire.Bye{})
-		conn.Close()
+	if share, ok := v.First.(wire.Share); ok {
+		s.order(func() { s.attach(share, conn) })
 		return
 	}
-	if err := conn.Write(wire.Welcome{Server: s.opts.Name}); err != nil {
-		conn.Close()
-		return
-	}
+	hello := v.First.(wire.Hello)
 	ses := newSession(conn, hello, s.log)
+	ses.key = v.Key
+	if err := conn.Write(wire.Welcome{Server: s.opts.Name, Ticket: ses.ticket}); err != nil {
+		conn.Close()
+		return
+	}
 	go ses.writeLoop()
-	go ses.readLoop(s.sized, s.positions)
+	go ses.readLoop(s)
 	select {
 	case s.joins <- ses:
 	case <-ctx.Done():
@@ -249,13 +350,14 @@ func (s *Server) loop(ctx context.Context) {
 			s.part(ses)
 		case c := <-s.sized:
 			s.resize(c)
-		case l := <-s.arranged:
-			s.arrange(l)
+		case do := <-s.orders:
+			do()
 		case p := <-s.positions:
 			s.wherePointerIs(p)
 		case <-ping.C:
 			s.sweep()
 			s.measure()
+			s.followDesktop()
 		}
 	}
 }
@@ -267,4 +369,7 @@ func (s *Server) end() {
 	}
 }
 
-const grace = 250 * time.Millisecond
+const (
+	grace     = 250 * time.Millisecond
+	tapWithin = 500 * time.Millisecond
+)

@@ -39,23 +39,22 @@ Otherwise the keys simply go nowhere, with no error anywhere.
 attention sequence; the OS handles them before any hook runs. This is a
 security property, not a gap to work around.
 
+The same rule stops files: Windows does not let you drag from Explorer to a
+program that runs as administrator.
+
 ### The lock screen
 
-The lock screen lives on a separate, secure desktop that ordinary processes
-cannot touch. Reaching it needs a service, which is what `jaywalk service install`
-sets up:
+The lock screen and the question that asks for an administrator live on a
+separate, secure desktop that ordinary processes cannot touch. The mouse and
+keyboard of another machine do not get there: unlock a machine with its own
+keyboard, or with Remote Desktop.
 
-```bash
-jaywalk service install     # asks for elevation
-jaywalk service status
-jaywalk service remove
-```
-
-The service itself cannot do the work either — services live in session 0,
-which sees nobody's screen. What it does is create a system process *inside* the
-session of whoever is at the machine, and that process reaches both desktops,
-the ordinary one and the secure one. It is recreated when the user switches or
-when it dies.
+Reaching that desktop takes a process of the system inside the session of
+whoever is at the machine. flit had `jaywalk service install` for it, which ran
+the whole program as the system, window included, from a folder that the person
+can write to: a way for anyone at the machine to become the system. It is out
+until it is a small process of its own, installed where only an administrator
+writes. `jaywalk service remove` takes away one that was installed before.
 
 ## Linux
 

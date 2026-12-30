@@ -34,8 +34,8 @@ func TestEachMonitorBecameAScreen(t *testing.T) {
 	if len(screens) != 2 {
 		t.Fatalf("wanted two screens, got %v", screens)
 	}
-	if area, ok := screens["note-1"]; !ok || area.X != -1920 {
-		t.Errorf("note-1 = %v", area)
+	if area, ok := screens["note"]; !ok || area.X != -1920 {
+		t.Errorf("note = %v", area)
 	}
 	if area, ok := screens["note-2"]; !ok || area.W != 1920 || area.H != 2160 {
 		t.Errorf("note-2 = %v", area)

@@ -4,320 +4,242 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"reflect"
+	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/layout"
 )
 
-const (
-	Cols = 5
-	Rows = 3
-)
-
-type Screen struct {
-	Name string
-	X, Y int
-}
-
 type State struct {
-	Name    string
-	Role    string
-	Connect string
-	Screens []Screen
+	Name      string
+	Server    bool
+	Desk      *layout.Desk
+	Connect   string
+	Wanted    string
+	Paired    string
+	HasSecret bool
+
+	Language  string
+	Updates   string
+	Counts    *bool
+	Clipboard bool
+	Files     bool
+	Folder    string
+
+	Advertise    bool
+	GuardCorners bool
+	EdgeDelay    time.Duration
+	DoubleTap    bool
+	WithCtrl     bool
+	LockTogether bool
+	Layout       string
+	Hotkeys      config.Hotkeys
+	Machines     map[string]config.Machine
+
+	SameCharacters bool
 }
 
-func (s State) Server() bool { return s.Role == "server" }
-
-func (s State) At(x, y int) *Screen {
-	for i := range s.Screens {
-		if s.Screens[i].X == x && s.Screens[i].Y == y {
-			return &s.Screens[i]
-		}
-	}
-	return nil
-}
-
-func (s State) Has(name string) bool {
-	for _, e := range s.Screens {
-		if e.Name == name {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *State) Move(name string, x, y int) {
-	var moving *Screen
-	for i := range s.Screens {
-		if s.Screens[i].Name == name {
-			moving = &s.Screens[i]
-		}
-	}
-	if moving == nil {
-		return
-	}
-	if other := s.At(x, y); other != nil && other.Name != name {
-		other.X, other.Y = moving.X, moving.Y
-	}
-	moving.X, moving.Y = x, y
-}
-
-func (s *State) Add(name string) bool {
-	for _, e := range s.Screens {
-		if e.Name == name {
-			return false
-		}
-	}
-	for y := 0; y < Rows; y++ {
-		for x := 0; x < Cols; x++ {
-			if s.At(x, y) == nil {
-				s.Screens = append(s.Screens, Screen{Name: name, X: x, Y: y})
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (s *State) Remove(name string) {
-	out := s.Screens[:0]
-	for _, e := range s.Screens {
-		if e.Name != name {
-			out = append(out, e)
-		}
-	}
-	s.Screens = out
-}
-
-func (s State) Joined() bool {
-	if len(s.Screens) < 2 {
-		return true
-	}
-	seen := map[string]bool{s.Screens[0].Name: true}
-	queue := []Screen{s.Screens[0]}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		for _, d := range [][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
-			if next := s.At(cur.X+d[0], cur.Y+d[1]); next != nil && !seen[next.Name] {
-				seen[next.Name] = true
-				queue = append(queue, *next)
-			}
-		}
-	}
-	return len(seen) == len(s.Screens)
-}
-
-func (s *State) Gather() {
-	loose := s.Screens
-	sort.SliceStable(loose, func(i, j int) bool {
-		if loose[i].Y != loose[j].Y {
-			return loose[i].Y < loose[j].Y
-		}
-		return loose[i].X < loose[j].X
-	})
-	s.Screens = nil
-	for _, e := range loose {
-		s.Screens = append(s.Screens, e)
-		if s.Joined() {
-			continue
-		}
-		s.Screens = s.Screens[:len(s.Screens)-1]
-		s.Screens = append(s.Screens, s.beside(e))
-	}
-}
-
-func (s *State) beside(e Screen) Screen {
-	best, distance := e, Cols*Cols+Rows*Rows
-	for y := range Rows {
-		for x := range Cols {
-			if s.At(x, y) != nil {
-				continue
-			}
-			d := (x-e.X)*(x-e.X) + (y-e.Y)*(y-e.Y)
-			next := State{Screens: append(slices.Clone(s.Screens), Screen{e.Name, x, y})}
-			if d < distance && next.Joined() {
-				best, distance = Screen{e.Name, x, y}, d
-			}
-		}
-	}
-	return best
-}
-
-func Center(screens []Screen) []Screen {
-	if len(screens) == 0 {
-		return screens
-	}
-	minX, minY, maxX, maxY := screens[0].X, screens[0].Y, screens[0].X, screens[0].Y
-	for _, e := range screens {
-		minX, maxX = min(minX, e.X), max(maxX, e.X)
-		minY, maxY = min(minY, e.Y), max(maxY, e.Y)
-	}
-	dx := max(0, (Cols-(maxX-minX+1))/2) - minX
-	dy := max(0, (Rows-(maxY-minY+1))/2) - minY
-	out := make([]Screen, len(screens))
-	for i, e := range screens {
-		out[i] = Screen{Name: e.Name, X: e.X + dx, Y: e.Y + dy}
-	}
-	return out
-}
-
-func SameArrangement(a, b []Screen) bool {
-	return reflect.DeepEqual(links(a), links(b))
-}
-
-func OfText(text, start string) []Screen {
-	l := layout.New()
-	for _, line := range strings.Split(text, "\n") {
-		parts := strings.Split(strings.TrimSpace(line), ">")
-		if len(parts) != 3 || parts[0] == "" {
-			continue
-		}
-		l.Declare(parts[0])
-		if parts[1] == "" || parts[2] == "" {
-			continue
-		}
-		if side, ok := geom.ParseSide(parts[1]); ok {
-			l.Link(parts[0], side, parts[2])
-		}
-	}
-	names := l.Names()
-	if len(names) == 0 {
-		return nil
-	}
-	if start == "" || !l.Has(start) {
-		start = names[0]
-	}
-	return arrange(l, start)
-}
+func (s State) Discovers() bool { return s.Connect == "" || strings.EqualFold(s.Connect, "auto") }
 
 func Load(path string) (*State, error) {
-	cfg, err := config.Load(path)
+	cfg, err := loadOrEmpty(path)
 	if err != nil {
 		return nil, err
 	}
 	s := &State{
-		Name:    cfg.ScreenName(),
-		Role:    "client",
-		Connect: cfg.Client.Connect,
+		Name: cfg.ScreenName(), Server: cfg.IsServer(),
+		Connect: cfg.Client.Connect, Wanted: cfg.Client.Server, Paired: cfg.Client.Paired,
+		Language: cfg.Language, Updates: cfg.UpdateMode(), Counts: cfg.Statistics,
+		Clipboard: cfg.Share.SharesClipboard(), Files: cfg.Share.TakesFiles(), Folder: cfg.Share.Folder,
+		Advertise: cfg.Server.Advertises(), GuardCorners: cfg.Server.GuardCorners,
+		EdgeDelay: cfg.Server.EdgeDelay.Or(0), Hotkeys: cfg.Server.Hotkeys(),
+		DoubleTap: cfg.Server.DoubleTap, WithCtrl: cfg.Server.CrossWithCtrl, LockTogether: cfg.Server.LockTogether,
+		Layout: cfg.Server.KeyboardLayout, Machines: cfg.Server.Machines,
+		SameCharacters: cfg.Client.SameCharacters(),
 	}
-	if cfg.IsServer() {
-		s.Role = "server"
+	if _, err = cfg.ResolveSecret(); !s.Server {
+		_, err = cfg.ClientSecret()
 	}
-	l, err := cfg.Layout(s.Name)
-	if err != nil {
-
-		l = layout.New()
-		l.Declare(s.Name)
+	s.HasSecret = err == nil
+	if s.Desk, err = cfg.Layout(s.Name); err != nil {
+		s.Desk = layout.New()
 	}
-	s.Screens = arrange(l, s.Name)
+	if !s.Desk.Has(s.Name) {
+		s.Desk.Add("", map[string]geom.Rect{s.Name: {}})
+	}
 	return s, nil
-}
-
-func arrange(l *layout.Layout, start string) []Screen {
-	step := map[geom.Side][2]int{
-		geom.Left: {-1, 0}, geom.Right: {1, 0}, geom.Up: {0, -1}, geom.Down: {0, 1},
-	}
-	at := map[string][2]int{start: {0, 0}}
-	taken := map[[2]int]bool{{0, 0}: true}
-	queue := []string{start}
-	for len(queue) > 0 {
-		cur := queue[0]
-		queue = queue[1:]
-		for side, to := range l.Links(cur) {
-			if _, seen := at[to]; seen {
-				continue
-			}
-			d := step[side]
-			spot := [2]int{at[cur][0] + d[0], at[cur][1] + d[1]}
-			for taken[spot] {
-				spot[0]++
-			}
-			at[to], taken[spot] = spot, true
-			queue = append(queue, to)
-		}
-	}
-	for _, n := range l.Names() {
-		if _, seen := at[n]; seen {
-			continue
-		}
-		spot := [2]int{0, 0}
-		for taken[spot] {
-			spot[0]++
-		}
-		at[n], taken[spot] = spot, true
-	}
-
-	out := make([]Screen, 0, len(at))
-	for _, n := range l.Names() {
-		out = append(out, Screen{Name: n, X: at[n][0], Y: at[n][1]})
-	}
-	return Center(out)
 }
 
 func loadOrEmpty(path string) (*config.Config, error) {
 	cfg, err := config.Load(path)
-	if err == nil {
-		return cfg, nil
-	}
 	if errors.Is(err, os.ErrNotExist) {
 		return &config.Config{}, nil
 	}
-	return nil, err
+	return cfg, err
 }
 
-func Save(path string, s State) error {
-	if s.Name == "" {
-		return fmt.Errorf("this machine needs a name")
-	}
+var writing sync.Mutex
+
+func Change(path string, change func(*config.Config) error) error {
+	writing.Lock()
+	defer writing.Unlock()
 	cfg, err := loadOrEmpty(path)
 	if err != nil {
 		return err
 	}
-
-	if s.Role == "server" {
-
-		cfg.Server.Screens = links(s.Screens)
-		if len(cfg.Server.Screens) == 0 {
-			cfg.Server.Screens = map[string]map[string]string{s.Name: {}}
-		}
-		if cfg.Server.Listen == "" {
-			cfg.Server.Listen = "0.0.0.0:" + config.DefaultPort
-		}
-		if cfg.Server.HomeHotkey == "" {
-			cfg.Server.HomeHotkey = "ctrl+alt+f12"
-		}
-	} else {
-		cfg.Server.Screens = nil
-		cfg.Client.Connect = s.Connect
+	if err := change(cfg); err != nil {
+		return err
 	}
 	if path == "" {
-		path = config.DefaultConfigFile()
+		path = config.Find()
 	}
 	return cfg.Save(path)
 }
 
-func links(screens []Screen) map[string]map[string]string {
-	at := map[[2]int]string{}
-	for _, s := range screens {
-		at[[2]int{s.X, s.Y}] = s.Name
-	}
-	out := map[string]map[string]string{}
-	for _, s := range screens {
-		sides := map[string]string{}
-		for name, d := range map[string][2]int{
-			"left": {-1, 0}, "right": {1, 0}, "up": {0, -1}, "down": {0, 1},
-		} {
-			if to, ok := at[[2]int{s.X + d[0], s.Y + d[1]}]; ok {
-				sides[name] = to
+func Draw(path string, d *layout.Desk) error {
+	return Change(path, func(c *config.Config) error {
+		c.Draw(d)
+		return nil
+	})
+}
+
+func Become(path, role string) error {
+	return Change(path, func(c *config.Config) error {
+		c.Role = role
+		if role == config.RoleServer && c.Server.Listen == "" {
+			c.Server.Listen = "0.0.0.0:" + config.DefaultPort
+		}
+		if role == config.RoleClient && c.Client.Connect == "" {
+			c.Client.Connect = "auto"
+		}
+		if _, err := c.ResolveSecret(); err != nil && role == config.RoleServer {
+			return c.SaveSecret(config.NewSecret())
+		}
+		return nil
+	})
+}
+
+func Remove(path, machine string) error {
+	return Change(path, func(c *config.Config) error {
+		d, err := c.Layout(c.ScreenName())
+		if err != nil {
+			return err
+		}
+		all := d.Clone()
+		for _, name := range all.Names() {
+			if MachineOf(name, all.Has) == machine {
+				d.Remove(name)
 			}
 		}
-		out[s.Name] = sides
+		if d.Has(c.ScreenName()) {
+			d.Gather(c.ScreenName())
+		}
+		c.Draw(d)
+		return c.Forget(machine)
+	})
+}
+
+func Use(path, server string) error {
+	return Change(path, func(c *config.Config) error {
+		keys, err := c.Keys()
+		if err != nil {
+			return err
+		}
+		c.Client.Connect, c.Client.Server, c.Client.Paired, c.Client.Last = "auto", server, "", ""
+		if keys[server] != "" {
+			c.Client.Paired = server
+		}
+		return nil
+	})
+}
+
+const answerFile = "statistics-answer"
+
+func TakeAnswer(path string) error {
+	file := filepath.Join(filepath.Dir(config.Expand(path)), answerFile)
+	body, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	yes := strings.TrimSpace(string(body)) == "yes"
+	if err := Change(path, func(c *config.Config) error {
+		c.Statistics = &yes
+		return nil
+	}); err != nil {
+		return err
+	}
+	return os.Remove(file)
+}
+
+func MachineOf(screen string, exists func(string) bool) string {
+	if machine, part := layout.WholeOf(screen); part && exists(machine) {
+		return machine
+	}
+	return screen
+}
+
+type Tile struct {
+	Name     string
+	Label    string
+	Place    geom.Rect
+	Active   bool
+	Online   bool
+	Paused   bool
+	Server   bool
+	Apart    bool
+	Monitors []geom.Rect
+}
+
+func OfText(text string) []Tile {
+	var out []Tile
+	labels := map[string]string{}
+	for line := range strings.Lines(text) {
+		var marks string
+		var r geom.Rect
+		line = strings.TrimSpace(line)
+		if named, ok := strings.CutPrefix(line, "n "); ok {
+			label, name, _ := strings.Cut(named, "\t")
+			labels[name] = label
+			continue
+		}
+		if n, err := fmt.Sscanf(line, "%s %d %d %d %d", &marks, &r.X, &r.Y, &r.W, &r.H); n != 5 || err != nil || r.Empty() {
+			continue
+		}
+		parts := strings.SplitN(line, " ", 6)
+		if len(parts) < 6 || parts[5] == "" {
+			continue
+		}
+		if marks == "m" {
+			if i := slices.IndexFunc(out, func(t Tile) bool { return t.Name == parts[5] }); i >= 0 {
+				out[i].Monitors = append(out[i].Monitors, r)
+			}
+			continue
+		}
+		has := func(mark string) bool { return strings.Contains(marks, mark) }
+		out = append(out, Tile{Name: parts[5], Place: r, Active: has("a"), Online: has("o"), Paused: has("p"), Server: has("s"), Apart: has("x")})
+	}
+	for i, t := range out {
+		out[i].Label = Called(t.Name, labels, func(name string) bool { return slices.ContainsFunc(out, func(o Tile) bool { return o.Name == name }) })
 	}
 	return out
+}
+
+func Called(screen string, labels map[string]string, exists func(string) bool) string {
+	machine := MachineOf(screen, exists)
+	label := labels[machine]
+	if label == "" {
+		return screen
+	}
+	if part := strings.TrimPrefix(screen, machine+"-"); part != screen {
+		return label + " " + part
+	}
+	return label
 }

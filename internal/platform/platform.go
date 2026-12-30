@@ -48,6 +48,8 @@ type Event struct {
 	WheelX, WheelY int32
 
 	Usage hid.Usage
+	Text  string
+	Dead  bool
 }
 
 type Capture interface {
@@ -68,6 +70,10 @@ type Counted interface {
 	Dropped() uint64
 }
 
+type Reader interface {
+	ReadAs(layout string)
+}
+
 type Announcer interface {
 	Explain(func(string, ...any))
 }
@@ -85,4 +91,11 @@ type Injector interface {
 
 	Reset()
 	Close() error
+}
+
+type Typist interface {
+	Keyboard() string
+	Produces(u hid.Usage, mods hid.Modifier) (text string, dead bool)
+	Locate(text string) (hid.Usage, bool)
+	Type(text string)
 }

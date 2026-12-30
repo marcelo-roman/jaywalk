@@ -5,47 +5,104 @@ import (
 
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/layout"
+	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
+	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
-func TestArrangementTextIsSorted(t *testing.T) {
-	got := arrangementText(map[string]map[string]string{
-		"studio": {"up": "dell"},
-		"dell":   {"left": "mba", "down": "studio"},
-		"mba":    {"right": "dell"},
-	})
-	want := "dell>down>studio\ndell>left>mba\nmba>right>dell\nstudio>up>dell\n"
-	if got != want {
-		t.Errorf("arrangementText =\n%q\nwant\n%q", got, want)
+func lone(t *testing.T) *Server {
+	t.Helper()
+	s, err := New(layout.New(), Options{Name: "srv", Capture: fake.NewCapture(geom.Rect{W: 1920, H: 1080})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func note(monitors ...geom.Rect) *session {
+	return &session{name: "note", bounds: geom.Rect{W: 1920, H: 1080}, monitors: monitors, out: make(chan wire.Message, sendQueue)}
+}
+
+func TestTheArrangementSaysWhereEverybodyIs(t *testing.T) {
+	s := lone(t)
+	ses := note(geom.Rect{W: 1920, H: 1080})
+	s.clients["note"] = ses
+	s.takeScreens(ses)
+	s.layout.Add("srv", map[string]geom.Rect{"away": {W: 100, H: 100}})
+	r, _ := s.layout.Place("away")
+	if r.Empty() {
+		t.Fatal("away has no place")
+	}
+	s.layout.Move("away", geom.Rect{X: -100, Y: 0, W: 100, H: 100}, "srv")
+	want := "- -100 0 100 100 away\no 1920 0 1920 1080 note\naos 0 0 1920 1080 srv\n"
+	if got := s.arrangement(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	ses.paused = true
+	s.paused.Store(true)
+	want = "- -100 0 100 100 away\nop 1920 0 1920 1080 note\naosp 0 0 1920 1080 srv\n"
+	if got := s.arrangement(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
 
-func TestArrangementTextMarksALoneScreen(t *testing.T) {
-	got := arrangementText(map[string]map[string]string{"mba": {}})
-	if got != "mba>>\n" {
-		t.Errorf("a screen with no neighbour should still appear, got %q", got)
+func TestANotebookKeepsItsPlaceOnTheDock(t *testing.T) {
+	s := lone(t)
+	own := geom.Rect{W: 1920, H: 1080}
+	big := geom.Rect{X: 1920, W: 2560, H: 1440}
+	ses := note(own)
+	s.clients["note"] = ses
+	s.takeScreens(ses)
+	before, _ := s.layout.Place("note")
+
+	ses.monitors = []geom.Rect{own, big}
+	s.takeScreens(ses)
+	if after, _ := s.layout.Place("note"); after != before {
+		t.Errorf("note went from %v to %v", before, after)
+	}
+	if !s.layout.Has("note-2") || s.sessionOf("note-2") != ses {
+		t.Error("the new monitor has no place")
+	}
+
+	s.active = "note-2"
+	ses.monitors = []geom.Rect{own}
+	s.takeScreens(ses)
+	if _, there := s.screens["note-2"]; there || s.active != "srv" {
+		t.Errorf("the monitor is gone, the pointer is on %s", s.active)
 	}
 }
 
-func TestArrangementTextOfNothingIsEmpty(t *testing.T) {
-	if got := arrangementText(nil); got != "" {
-		t.Errorf("want empty, got %q", got)
+func TestTheCornersCanBeGuarded(t *testing.T) {
+	s := lone(t)
+	b := geom.Rect{W: 1920, H: 1080}
+	if s.inCorner(b, geom.Point{X: 1919, Y: 0}, geom.Right) {
+		t.Error("nobody asked to guard the corners")
+	}
+	s.opts.Rules.GuardCorners = true
+	for p, want := range map[geom.Point]bool{{X: 1919, Y: 0}: true, {X: 1919, Y: 1079}: true, {X: 1919, Y: 500}: false} {
+		if got := s.inCorner(b, p, geom.Right); got != want {
+			t.Errorf("%v: got %v", p, got)
+		}
 	}
 }
 
-func TestNewScreenFindsAPlaceWhenTheSidesOfTheServerAreTaken(t *testing.T) {
-	l := layout.New()
-	for i, side := range geom.Sides {
-		l.Link("srv", side, string(rune('a'+i)))
+func TestTheRealSizeOfTheServerIsKeptAtOnce(t *testing.T) {
+	kept := make(chan *layout.Desk, 1)
+	_, err := New(layout.New(), Options{Name: "srv", Capture: fake.NewCapture(geom.Rect{W: 1280, H: 800}), OnLayout: func(d *layout.Desk) { kept <- d }})
+	if err != nil {
+		t.Fatal(err)
 	}
-	l.Mirror()
-	s := &Server{opts: Options{Name: "srv"}, layout: l}
-	beside, side, ok := s.freePlace()
-	if !ok || beside == "srv" {
-		t.Fatalf("got %q %v %v", beside, side, ok)
+	if r, _ := (<-kept).Place("srv"); r.W != 1280 || r.H != 800 {
+		t.Errorf("got %v", r)
 	}
-	l.Link(beside, side, "new")
-	l.Mirror()
-	if err := l.Validate("srv"); err != nil {
-		t.Error(err)
+}
+
+func TestAServerWithTwoMonitorsSaysWhereEachOneIs(t *testing.T) {
+	s := lone(t)
+	s.monitors = func() []geom.Rect { return []geom.Rect{{W: 1920, H: 1080}, {X: -2560, Y: -360, W: 2560, H: 1440}} }
+	s.cap = fake.NewCapture(geom.Rect{X: -2560, Y: -360, W: 4480, H: 1440})
+	s.measureDesk()
+	want := "aos 0 0 4480 1440 srv\nm 2560 360 1920 1080 srv\nm 0 0 2560 1440 srv\n"
+	if got := s.arrangement(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }

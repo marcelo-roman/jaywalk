@@ -3,7 +3,7 @@ DIST := dist
 
 VERSION := $(shell date +%Y.%m.%d-%H%M)
 
-.PHONY: build dev mac windows test vet check dist clean
+.PHONY: build dev mac windows test vet lint check sbom dist clean
 
 build:
 	go build -o $(BIN) ./cmd/jaywalk
@@ -53,7 +53,21 @@ vet:
 	go vet ./...
 	GOOS=windows go vet -unsafeptr=false ./...
 
-check: vet test
+# The same checks as the CI. The tools come from:
+#   go install honnef.co/go/tools/cmd/staticcheck@latest
+#   go install golang.org/x/vuln/cmd/govulncheck@latest
+#   go install github.com/CycloneDX/cyclonedx-gomod/cmd/cyclonedx-gomod@latest
+lint:
+	@left=$$(gofmt -l cmd internal); [ -z "$$left" ] || { echo "$$left"; exit 1; }
+	for os in linux windows darwin; do GOOS=$$os CGO_ENABLED=0 staticcheck ./... || exit 1; done
+	for os in linux windows darwin; do GOOS=$$os CGO_ENABLED=0 govulncheck ./... || exit 1; done
+
+check: vet lint test
+
+# What the program for Windows is made of, in CycloneDX.
+sbom:
+	mkdir -p $(DIST)
+	GOOS=windows GOARCH=amd64 cyclonedx-gomod app -json -licenses -assert-licenses -std -main cmd/jaywalk -output $(DIST)/sbom.cdx.json .
 
 dist:
 	mkdir -p $(DIST)

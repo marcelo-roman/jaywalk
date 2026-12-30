@@ -9,26 +9,40 @@ var (
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
 	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	dwmapi   = windows.NewLazySystemDLL("dwmapi.dll")
+	ole32    = windows.NewLazySystemDLL("ole32.dll")
 
 	procRegisterClassEx         = user32.NewProc("RegisterClassExW")
 	procCreateWindowEx          = user32.NewProc("CreateWindowExW")
 	procDefWindowProc           = user32.NewProc("DefWindowProcW")
 	procCallWindowProc          = user32.NewProc("CallWindowProcW")
 	procSetWindowLongPtr        = user32.NewProc("SetWindowLongPtrW")
-	procGetDlgCtrlID            = user32.NewProc("GetDlgCtrlID")
 	procDestroyWindow           = user32.NewProc("DestroyWindow")
 	procShowWindow              = user32.NewProc("ShowWindow")
 	procUpdateWindow            = user32.NewProc("UpdateWindow")
-	procRedrawWindow            = user32.NewProc("RedrawWindow")
 	procIsIconic                = user32.NewProc("IsIconic")
 	procIsDialogMessage         = user32.NewProc("IsDialogMessageW")
+	procPeekMessage             = user32.NewProc("PeekMessageW")
+	procWaitMessage             = user32.NewProc("WaitMessage")
+	procMsgWait                 = user32.NewProc("MsgWaitForMultipleObjects")
+	procGetForegroundWindow     = user32.NewProc("GetForegroundWindow")
+	procGetDC                   = user32.NewProc("GetDC")
+	procReleaseDC               = user32.NewProc("ReleaseDC")
+	procSendMessage             = user32.NewProc("SendMessageW")
+	procGetWindowText           = user32.NewProc("GetWindowTextW")
+	procScreenToClient          = user32.NewProc("ScreenToClient")
+	procClientToScreen          = user32.NewProc("ClientToScreen")
+	procSetLayeredAttributes    = user32.NewProc("SetLayeredWindowAttributes")
+	procMonitorFromPoint        = user32.NewProc("MonitorFromPoint")
+	procGetMonitorInfo          = user32.NewProc("GetMonitorInfoW")
 	procGetMessage              = user32.NewProc("GetMessageW")
+	procInvalidateRect          = user32.NewProc("InvalidateRect")
+	procGetClientRect           = user32.NewProc("GetClientRect")
+	procGetDpiForMonitor        = windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
 	procTranslateMessage        = user32.NewProc("TranslateMessage")
 	procDispatchMessage         = user32.NewProc("DispatchMessageW")
 	procPostQuitMessage         = user32.NewProc("PostQuitMessage")
 	procPostMessage             = user32.NewProc("PostMessageW")
 	procSetWindowText           = user32.NewProc("SetWindowTextW")
-	procGetClientRect           = user32.NewProc("GetClientRect")
 	procBeginPaint              = user32.NewProc("BeginPaint")
 	procEndPaint                = user32.NewProc("EndPaint")
 	procSetCapture              = user32.NewProc("SetCapture")
@@ -62,6 +76,9 @@ var (
 	procGetTextFace        = gdi32.NewProc("GetTextFaceW")
 	procGetTextExtent      = gdi32.NewProc("GetTextExtentPoint32W")
 	procTextOut            = gdi32.NewProc("TextOutW")
+	procExcludeClipRect    = gdi32.NewProc("ExcludeClipRect")
+	procSetBkColor         = gdi32.NewProc("SetBkColor")
+	procCreateSolidBrush   = gdi32.NewProc("CreateSolidBrush")
 
 	procGetModuleHandle = kernel32.NewProc("GetModuleHandleW")
 	procGlobalAlloc     = kernel32.NewProc("GlobalAlloc")
@@ -70,23 +87,48 @@ var (
 	procMoveMemory      = kernel32.NewProc("RtlMoveMemory")
 
 	procDwmSetWindowAttribute = dwmapi.NewProc("DwmSetWindowAttribute")
+	procDwmFlush              = dwmapi.NewProc("DwmFlush")
+
+	procOleInitialize    = ole32.NewProc("OleInitialize")
+	procOleUninitialize  = ole32.NewProc("OleUninitialize")
+	procRegisterDragDrop = ole32.NewProc("RegisterDragDrop")
+	procRevokeDragDrop   = ole32.NewProc("RevokeDragDrop")
+	procReleaseMedium    = ole32.NewProc("ReleaseStgMedium")
+	procCoCreateInstance = ole32.NewProc("CoCreateInstance")
+	procCoTaskMemFree    = ole32.NewProc("CoTaskMemFree")
 )
 
 const (
 	wsOverlappedWindow = 0x00CF0000
-	wsClipChildren     = 0x02000000
 	wsClipSiblings     = 0x04000000
 	wsChild            = 0x40000000
 	wsVisible          = 0x10000000
 	wsTabStop          = 0x00010000
 	bsOwnerDraw        = 0x000B
+	esPassword         = 0x0020
+	esAutoHScroll      = 0x0080
 
 	wmCreate         = 0x0001
 	wmDestroy        = 0x0002
 	wmSize           = 0x0005
 	wmSetFocus       = 0x0007
 	wmKillFocus      = 0x0008
+	wmActivate       = 0x0006
 	wmPaint          = 0x000F
+	wmQuit           = 0x0012
+	wmSetFont        = 0x0030
+	wmKeyUp          = 0x0101
+	wmSysKeyDown     = 0x0104
+	wmSysKeyUp       = 0x0105
+	wmCtlColorEdit   = 0x0133
+	wmContextMenu    = 0x007B
+	emSetSel         = 0x00B1
+	wmMouseWheel     = 0x020A
+	wmEnterSizeMove  = 0x0231
+	wmExitSizeMove   = 0x0232
+	emSetCueBanner   = 0x1501
+	enSetFocus       = 0x0100
+	enKillFocus      = 0x0200
 	wmClose          = 0x0010
 	wmEraseBkgnd     = 0x0014
 	wmSysColorChange = 0x0015
@@ -111,27 +153,31 @@ const (
 	idCancel       = 2
 
 	vkTab    = 0x09
+	vkPrior  = 0x21
+	vkNext   = 0x22
 	vkLeft   = 0x25
 	vkUp     = 0x26
 	vkRight  = 0x27
 	vkDown   = 0x28
 	vkDelete = 0x2E
+	vkF2     = 0x71
 
 	swShow    = 5
 	swRestore = 9
 
-	swpNoSize      = 0x0001
-	swpNoMove      = 0x0002
-	swpNoZOrder    = 0x0004
-	swpNoRedraw    = 0x0008
-	swpNoActivate  = 0x0010
-	swpNoCopyBits  = 0x0100
-	rdwInvalidate  = 0x0001
-	rdwNoErase     = 0x0020
-	rdwAllChildren = 0x0080
-	rdwUpdateNow   = 0x0100
+	topmost    = ^uintptr(0)
+	notTopmost = ^uintptr(1)
+
+	swpNoSize     = 0x0001
+	swpNoMove     = 0x0002
+	swpNoZOrder   = 0x0004
+	swpNoRedraw   = 0x0008
+	swpNoActivate = 0x0010
+	swpNoCopyBits = 0x0100
 
 	tmeLeave    = 0x0002
+	pmRemove    = 0x0001
+	qsAllInput  = 0x04FF
 	srcCopy     = 0x00CC0020
 	transparent = 1
 
@@ -141,6 +187,7 @@ const (
 	colorHighlightText = 14
 
 	spiGetWorkArea     = 0x0030
+	spiGetAnimation    = 0x1042
 	spiGetHighContrast = 0x0042
 	hcfOn              = 0x0001
 

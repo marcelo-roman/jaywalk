@@ -16,6 +16,28 @@ const (
 	glyphRemove     = "\uE711"
 	glyphGlobe      = "\uE774"
 	glyphMachine    = "\uE977"
+	glyphPause      = "\uE769"
+	glyphResume     = "\uE768"
+	glyphSend       = "\uE898"
+	glyphReceive    = "\uE896"
+	glyphSearch     = "\uE721"
+	glyphLanguage   = "\uF2B7"
+	glyphClipboard  = "\uE77F"
+	glyphEdge       = "\uE90D"
+	glyphCorner     = "\uE72E"
+	glyphHome       = "\uE72B"
+	glyphLock       = "\uE72E"
+	glyphUpdate     = "\uE895"
+	glyphReport     = "\uED15"
+	glyphLicense    = "\uE8D4"
+	glyphCode       = "\uE943"
+	glyphFile       = "\uE8A5"
+	glyphTouch      = "\uE815"
+	glyphLetters    = "\uE8D2"
+	glyphAdd        = "\uE710"
+	glyphDelete     = "\uE74D"
+	glyphChart      = "\uE9D2"
+	glyphShield     = "\uE83D"
 )
 
 const (
@@ -26,6 +48,7 @@ const (
 	orange = colour(0xFFD8661C)
 	purple = colour(0xFF936AE8)
 	gray   = colour(0xFF788290)
+	red    = colour(0xFFC93C37)
 
 	activeDot   = colour(0xFF3FB950)
 	warningMark = colour(0xFFE8852B)
@@ -44,7 +67,27 @@ var tones = map[string]colour{
 	glyphWarning:    orange,
 	glyphMouse:      teal,
 	glyphGlobe:      blue,
+	glyphPause:      amber,
+	glyphResume:     green,
+	glyphSend:       blue,
+	glyphReceive:    teal,
+	glyphSearch:     blue,
+	glyphLanguage:   purple,
+	glyphClipboard:  teal,
+	glyphEdge:       orange,
+	glyphHome:       green,
+	glyphLock:       purple,
+	glyphUpdate:     green,
+	glyphReport:     orange,
+	glyphLicense:    amber,
+	glyphCode:       blue,
+	glyphFile:       teal,
+	glyphLetters:    purple,
+	glyphChart:      green,
+	glyphShield:     teal,
 }
+
+var machineTones = []colour{blue, teal, purple, green, amber}
 
 func toneOf(glyph string) colour {
 	if c, ok := tones[glyph]; ok {
@@ -66,7 +109,8 @@ type theme struct {
 	ButtonStroke, ButtonLip colour
 	Slot, SwitchStroke      colour
 	Accent, OnAccent        colour
-	Float                   colour
+	Float, Field            colour
+	Dot                     colour
 }
 
 func lightTheme(accent colour) theme {
@@ -80,7 +124,8 @@ func lightTheme(accent colour) theme {
 		ButtonStroke: 0x0F000000, ButtonLip: 0x29000000,
 		Slot: 0x08000000, SwitchStroke: 0x9C000000,
 		Accent: accent, OnAccent: 0xFFFFFFFF,
-		Float: 0xFFFFFFFF,
+		Float: 0xFFFFFFFF, Field: 0xFFFFFFFF,
+		Dot: 0x1F000000,
 	}
 }
 
@@ -96,7 +141,8 @@ func darkTheme(accent colour) theme {
 		ButtonStroke: 0x12FFFFFF, ButtonLip: 0x18FFFFFF,
 		Slot: 0x06FFFFFF, SwitchStroke: 0x9AFFFFFF,
 		Accent: accent, OnAccent: 0xFF000000,
-		Float: 0xFF2C2C2C,
+		Float: 0xFF2C2C2C, Field: 0xFF1F1F1F,
+		Dot: 0x1CFFFFFF,
 	}
 }
 

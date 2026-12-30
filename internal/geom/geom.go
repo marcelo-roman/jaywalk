@@ -31,6 +31,17 @@ func (r Rect) Clamp(p Point) Point {
 	return p
 }
 
+func (r Rect) Union(o Rect) Rect {
+	if r.Empty() {
+		return o
+	}
+	if o.Empty() {
+		return r
+	}
+	x, y := min(r.X, o.X), min(r.Y, o.Y)
+	return Rect{x, y, max(r.Right(), o.Right()) - x, max(r.Bottom(), o.Bottom()) - y}
+}
+
 func (r Rect) Center() Point { return Point{r.X + r.W/2, r.Y + r.H/2} }
 
 type Side int
@@ -87,42 +98,23 @@ func ParseSide(s string) (Side, bool) {
 
 var Sides = []Side{Left, Right, Up, Down}
 
-func Exit(r Rect, p Point) (Side, int32) {
-	var side Side
-	var over int32
-	if d := r.X - p.X; d > 0 {
-		side, over = Left, d
-	} else if d := p.X - (r.Right() - 1); d > 0 {
-		side, over = Right, d
-	}
-	if d := r.Y - p.Y; d > over {
-		side, over = Up, d
-	} else if d := p.Y - (r.Bottom() - 1); d > over {
-		side, over = Down, d
-	}
-	return side, over
-}
-
-func Entry(from Rect, p Point, side Side, to Rect) Point {
-
-	inset := min(to.W, to.H) / 100
-	if inset < 8 {
-		inset = 8
-	}
-	var out Point
+func Inside(r Rect, p Point, side Side) Point {
+	inset := max(min(r.W, r.H)/100, 8)
 	switch side {
 	case Left:
-		out = Point{to.Right() - inset - 1, project(p.Y, from.Y, from.H, to.Y, to.H)}
+		p.X = r.Right() - inset - 1
 	case Right:
-		out = Point{to.X + inset, project(p.Y, from.Y, from.H, to.Y, to.H)}
+		p.X = r.X + inset
 	case Up:
-		out = Point{project(p.X, from.X, from.W, to.X, to.W), to.Bottom() - inset - 1}
+		p.Y = r.Bottom() - inset - 1
 	case Down:
-		out = Point{project(p.X, from.X, from.W, to.X, to.W), to.Y + inset}
-	default:
-		out = to.Center()
+		p.Y = r.Y + inset
 	}
-	return to.Clamp(out)
+	return r.Clamp(p)
+}
+
+func Project(p Point, from, to Rect) Point {
+	return Point{project(p.X, from.X, from.W, to.X, to.W), project(p.Y, from.Y, from.H, to.Y, to.H)}
 }
 
 func project(v, fromOrigin, fromSize, toOrigin, toSize int32) int32 {

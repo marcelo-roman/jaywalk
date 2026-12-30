@@ -25,6 +25,25 @@ const (
 	TypeLayout
 	TypeMouseRel
 	TypePos
+	TypeState
+	TypeShare
+	TypeOffer
+	TypeAnswer
+	TypeChunk
+	TypeDone
+	TypeRemoved
+	TypeHere
+	TypeInvite
+	TypeNonce
+	TypeConsent
+	TypeGrant
+	TypeKept
+	TypeLead
+	TypeReady
+	TypeMoved
+	TypeAsk
+	TypeLock
+	TypeRefused
 )
 
 type Message interface {
@@ -38,10 +57,12 @@ type Hello struct {
 	W, H     int32
 	Version  string
 	Monitors [][4]int32
+	Keyboard string
 }
 
 type Welcome struct {
 	Server string
+	Ticket string
 }
 
 type Enter struct {
@@ -71,6 +92,8 @@ type Key struct {
 	Usage hid.Usage
 	Down  bool
 	Mods  hid.Modifier
+	Dead  bool
+	Text  string
 }
 
 type Reset struct{}
@@ -85,6 +108,75 @@ type MouseRel struct{ DX, DY int32 }
 type Pos struct{ X, Y int32 }
 
 type Layout struct{ Text string }
+
+type State struct{ Paused bool }
+
+type Share struct{ Name, Ticket string }
+
+type Offer struct {
+	ID     uint32
+	Header []byte
+}
+
+type Answer struct {
+	ID    uint32
+	Final bool
+	Error string
+}
+
+type Chunk struct {
+	ID   uint32
+	Data []byte
+}
+
+type Done struct {
+	ID    uint32
+	Error string
+}
+
+type Removed struct{}
+
+type Here struct {
+	Name, Version string
+	Server        bool
+}
+
+type Invite struct{ Commit []byte }
+
+type Nonce struct{ Value []byte }
+
+type Consent struct{ Yes bool }
+
+type Grant struct {
+	Key  string
+	Port uint16
+}
+
+type Kept struct{}
+
+type Lead struct{ Plan []byte }
+
+type Ready struct {
+	Port  uint16
+	Error string
+}
+
+type Moved struct{ Server, Address string }
+
+type Ask struct{}
+
+type Lock struct{}
+
+type Why uint8
+
+const NameClash Why = 1
+
+type Refused struct {
+	Why  Why
+	With string
+}
+
+type Unknown struct{ Kind Type }
 
 func (Hello) Type() Type    { return TypeHello }
 func (Welcome) Type() Type  { return TypeWelcome }
@@ -101,6 +193,27 @@ func (Bye) Type() Type      { return TypeBye }
 func (Layout) Type() Type   { return TypeLayout }
 func (MouseRel) Type() Type { return TypeMouseRel }
 func (Pos) Type() Type      { return TypePos }
+func (State) Type() Type    { return TypeState }
+func (Share) Type() Type    { return TypeShare }
+func (Offer) Type() Type    { return TypeOffer }
+func (Answer) Type() Type   { return TypeAnswer }
+func (Chunk) Type() Type    { return TypeChunk }
+func (Done) Type() Type     { return TypeDone }
+func (Removed) Type() Type  { return TypeRemoved }
+func (Here) Type() Type     { return TypeHere }
+func (Invite) Type() Type   { return TypeInvite }
+func (Nonce) Type() Type    { return TypeNonce }
+func (Consent) Type() Type  { return TypeConsent }
+func (Grant) Type() Type    { return TypeGrant }
+func (Kept) Type() Type     { return TypeKept }
+func (Lead) Type() Type     { return TypeLead }
+func (Ready) Type() Type    { return TypeReady }
+func (Moved) Type() Type    { return TypeMoved }
+func (Ask) Type() Type      { return TypeAsk }
+func (Lock) Type() Type     { return TypeLock }
+func (Refused) Type() Type  { return TypeRefused }
+
+func (m Unknown) Type() Type { return m.Kind }
 
 func Encode(m Message) []byte {
 	b := m.encode()
@@ -120,14 +233,68 @@ func (m Hello) encode() []byte {
 	for _, t := range m.Monitors {
 		b = p32(b, t[0], t[1], t[2], t[3])
 	}
+	b = append(b, byte(len(m.Keyboard)))
+	return append(b, m.Keyboard...)
+}
+
+func (m Welcome) encode() []byte { return prefixed(m.Server, m.Ticket) }
+
+func (m Share) encode() []byte { return prefixed(m.Name, m.Ticket) }
+
+func prefixed(parts ...string) []byte {
+	var b []byte
+	for _, s := range parts {
+		b = append(b, byte(len(s)))
+		b = append(b, s...)
+	}
 	return b
 }
 
-func (m Welcome) encode() []byte {
-	b := make([]byte, 0, 1+len(m.Server))
-	b = append(b, byte(len(m.Server)))
-	return append(b, m.Server...)
+func (m State) encode() []byte { return []byte{b2b(m.Paused)} }
+
+func numbered(id uint32, rest ...byte) []byte {
+	b := make([]byte, 0, 4+len(rest))
+	b = binary.BigEndian.AppendUint32(b, id)
+	return append(b, rest...)
 }
+
+func (m Offer) encode() []byte { return numbered(m.ID, m.Header...) }
+
+func (m Answer) encode() []byte { return append(numbered(m.ID, b2b(m.Final)), m.Error...) }
+
+func (m Chunk) encode() []byte { return numbered(m.ID, m.Data...) }
+
+func (m Done) encode() []byte { return numbered(m.ID, []byte(m.Error)...) }
+
+func (Removed) encode() []byte { return nil }
+
+func (m Here) encode() []byte { return append([]byte{b2b(m.Server)}, prefixed(m.Name, m.Version)...) }
+
+func (m Invite) encode() []byte { return m.Commit }
+
+func (m Nonce) encode() []byte { return m.Value }
+
+func (m Consent) encode() []byte { return []byte{b2b(m.Yes)} }
+
+func (m Grant) encode() []byte { return append(binary.BigEndian.AppendUint16(nil, m.Port), m.Key...) }
+
+func (Kept) encode() []byte { return nil }
+
+func (m Lead) encode() []byte { return m.Plan }
+
+func (m Ready) encode() []byte {
+	return append(binary.BigEndian.AppendUint16(nil, m.Port), m.Error...)
+}
+
+func (m Moved) encode() []byte { return prefixed(m.Server, m.Address) }
+
+func (Ask) encode() []byte { return nil }
+
+func (Lock) encode() []byte { return nil }
+
+func (m Refused) encode() []byte { return append([]byte{byte(m.Why)}, m.With...) }
+
+func (Unknown) encode() []byte { return nil }
 
 func (m Enter) encode() []byte {
 	return p32(nil, m.X, m.Y, m.AreaX, m.AreaY, m.AreaW, m.AreaH)
@@ -139,11 +306,11 @@ func (m Button) encode() []byte { return []byte{m.Button, b2b(m.Down)} }
 func (m Wheel) encode() []byte  { return p32(nil, m.DX, m.DY) }
 
 func (m Key) encode() []byte {
-	b := make([]byte, 4)
+	b := make([]byte, 4, 4+len(m.Text))
 	binary.BigEndian.PutUint16(b, uint16(m.Usage))
-	b[2] = b2b(m.Down)
+	b[2] = b2b(m.Down) | b2b(m.Dead)<<1
 	b[3] = byte(m.Mods)
-	return b
+	return append(b, m.Text...)
 }
 
 func (Reset) encode() []byte      { return nil }
@@ -175,38 +342,18 @@ func b2b(v bool) byte {
 
 func short(t Type) error { return fmt.Errorf("wire: truncated message type %d", t) }
 
+var typeNames = [...]string{
+	TypeHello: "hello", TypeWelcome: "welcome", TypeEnter: "enter", TypeLeave: "leave", TypeMouse: "mouse",
+	TypeButton: "button", TypeWheel: "wheel", TypeKey: "key", TypeReset: "reset", TypePing: "ping", TypePong: "pong",
+	TypeBye: "bye", TypeLayout: "layout", TypeMouseRel: "mouserel", TypePos: "pos", TypeState: "state",
+	TypeShare: "share", TypeOffer: "offer", TypeAnswer: "answer", TypeChunk: "chunk", TypeDone: "done",
+	TypeRemoved: "removed", TypeHere: "here", TypeInvite: "invite", TypeNonce: "nonce", TypeConsent: "consent",
+	TypeGrant: "grant", TypeKept: "kept", TypeLead: "lead", TypeReady: "ready", TypeMoved: "moved", TypeAsk: "ask", TypeLock: "lock", TypeRefused: "refused",
+}
+
 func (t Type) String() string {
-	switch t {
-	case TypeHello:
-		return "hello"
-	case TypeWelcome:
-		return "welcome"
-	case TypeEnter:
-		return "enter"
-	case TypeLeave:
-		return "leave"
-	case TypeMouse:
-		return "mouse"
-	case TypeButton:
-		return "button"
-	case TypeWheel:
-		return "wheel"
-	case TypeKey:
-		return "key"
-	case TypeReset:
-		return "reset"
-	case TypePing:
-		return "ping"
-	case TypePong:
-		return "pong"
-	case TypeBye:
-		return "bye"
-	case TypeLayout:
-		return "layout"
-	case TypeMouseRel:
-		return "mouserel"
-	case TypePos:
-		return "pos"
+	if int(t) < len(typeNames) && typeNames[t] != "" {
+		return typeNames[t]
 	}
 	return fmt.Sprintf("type(%d)", uint8(t))
 }

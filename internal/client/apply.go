@@ -23,7 +23,7 @@ func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {
 	case wire.Reset:
 		c.reset()
 	case wire.Ping:
-		conn.Write(wire.Pong{Stamp: v.Stamp})
+		conn.Write(wire.Pong(v))
 	case wire.Bye:
 		c.log.Info("the server said goodbye")
 		return true
@@ -34,10 +34,15 @@ func (c *Client) apply(conn *wire.Conn, m wire.Message) bool {
 }
 
 func (c *Client) enter(conn *wire.Conn, v wire.Enter) {
+	if c.paused.Load() {
+		return
+	}
 	c.here = true
 	c.pointer.Store(true)
 	if v.AreaW > 0 && v.AreaH > 0 {
 		c.area = geom.Rect{X: v.AreaX, Y: v.AreaY, W: v.AreaW, H: v.AreaH}
+		area := c.area
+		c.allowed.Store(&area)
 	}
 	c.freeTheCursor()
 	c.in.Move(geom.Point{X: v.X, Y: v.Y})
@@ -55,7 +60,7 @@ func (c *Client) freeTheCursor() {
 }
 
 func (c *Client) replay(conn *wire.Conn, m wire.Message) {
-	if !c.here {
+	if !c.here || c.paused.Load() {
 		return
 	}
 	switch v := m.(type) {
@@ -66,11 +71,13 @@ func (c *Client) replay(conn *wire.Conn, m wire.Message) {
 		c.moveBy(conn, v)
 	case wire.Button:
 		c.in.Button(v.Button, v.Down)
+		if v.Button == platform.ButtonLeft {
+			c.pulling = v.Down
+		}
 	case wire.Wheel:
 		c.in.Wheel(v.DX, v.DY)
 	case wire.Key:
-		c.syncMods(v.Mods, v.Usage)
-		c.key(v.Usage, v.Down)
+		c.stroke(v)
 	}
 }
 
@@ -139,7 +146,25 @@ func (c *Client) tellWhere(conn *wire.Conn, p geom.Point) {
 		return
 	}
 	c.toldAt = time.Now()
+	c.offer(p)
 	conn.Write(wire.Pos{X: p.X, Y: p.Y})
+}
+
+func (c *Client) offer(p geom.Point) {
+	if !c.pulling || c.opts.Offered == nil || !onEdge(c.area, p) || time.Since(c.offeredAt) < offerEvery {
+		return
+	}
+	c.offeredAt = time.Now()
+	side := geom.Down
+	switch {
+	case p.X <= c.area.X:
+		side = geom.Left
+	case p.X >= c.area.Right()-1:
+		side = geom.Right
+	case p.Y <= c.area.Y:
+		side = geom.Up
+	}
+	c.opts.Offered(side, p)
 }
 
 func onEdge(b geom.Rect, p geom.Point) bool {
@@ -156,6 +181,9 @@ func (c *Client) leave() {
 }
 
 func (c *Client) reset() {
+	c.pulling = false
 	c.in.Reset()
-	c.mods = 0
+	clear(c.typed)
+	c.composing = false
+	c.mods, c.concealed = 0, 0
 }

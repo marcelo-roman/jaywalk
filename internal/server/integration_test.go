@@ -11,7 +11,6 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/client"
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
-	"github.com/marcelo-roman/jaywalk/internal/layout"
 	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
 	"github.com/marcelo-roman/jaywalk/internal/server"
 )
@@ -24,20 +23,16 @@ type pair struct {
 
 func newPair(t *testing.T, clientOpts client.Options) *pair {
 	t.Helper()
+	t.Parallel()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	l := layout.New()
-	l.Link("srv", geom.Right, "cli")
-	l.Mirror()
-	if err := l.Validate("srv"); err != nil {
-		t.Fatal(err)
-	}
+	l := linked(t, map[string]map[string]string{"srv": {"right": "cli"}})
 
 	cap := fake.NewCapture(serverDesktop)
 	srv, err := server.New(l, server.Options{
 		Name:    "srv",
 		Listen:  "127.0.0.1:0",
-		Secret:  []byte("test-secret"),
+		Door:    server.Door{Secret: []byte("test-secret")},
 		Capture: cap,
 		Log:     quiet,
 	})
@@ -106,6 +101,15 @@ func (p *pair) waitFor(t *testing.T, what string) fake.Call {
 	return fake.Call{}
 }
 
+func screensNear(srv *server.Server) []string {
+	out := []string{"srv"}
+	for _, m := range srv.Members() {
+		out = append(out, m.Screens...)
+	}
+	slices.Sort(out)
+	return out
+}
+
 func waitUntil(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -121,7 +125,7 @@ func waitUntil(t *testing.T, what string, ok func() bool) {
 func TestAClientWithTheRightSecretJoins(t *testing.T) {
 	p := newPair(t, client.Options{})
 	waitUntil(t, "the client never joined", func() bool {
-		return slices.Contains(p.srv.Connected(), "cli")
+		return slices.Contains(screensNear(p.srv), "cli")
 	})
 }
 
@@ -130,8 +134,8 @@ func TestAClientWithTheWrongSecretNeverJoins(t *testing.T) {
 
 	deadline := time.Now().Add(1500 * time.Millisecond)
 	for time.Now().Before(deadline) {
-		if slices.Contains(p.srv.Connected(), "cli") {
-			t.Fatalf("a client without the secret got in: %v", p.srv.Connected())
+		if slices.Contains(screensNear(p.srv), "cli") {
+			t.Fatalf("a client without the secret got in: %v", screensNear(p.srv))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -153,7 +157,7 @@ func TestNothingIsInjectedForAClientThatCannotJoin(t *testing.T) {
 
 func TestNobodyIsListedUntilSomebodyJoins(t *testing.T) {
 	p := newPair(t, client.Options{Secret: []byte("not-the-secret")})
-	if got := p.srv.Connected(); len(got) != 0 {
+	if got := p.srv.Members(); len(got) != 0 {
 		t.Errorf("the list only fills in once a client joins, got %v", got)
 	}
 }
@@ -161,9 +165,9 @@ func TestNobodyIsListedUntilSomebodyJoins(t *testing.T) {
 func TestTheServerIsListedAlongsideTheClient(t *testing.T) {
 	p := newPair(t, client.Options{})
 	waitUntil(t, "the client never joined", func() bool {
-		return slices.Contains(p.srv.Connected(), "cli")
+		return slices.Contains(screensNear(p.srv), "cli")
 	})
-	if got := p.srv.Connected(); !slices.Contains(got, "srv") {
+	if got := screensNear(p.srv); !slices.Contains(got, "srv") {
 		t.Errorf("the server should list itself too, got %v", got)
 	}
 }
@@ -199,9 +203,9 @@ func TestKeysWithoutASwapArriveAsThemselves(t *testing.T) {
 func TestTheServerCountsTheClientAsConnected(t *testing.T) {
 	p := newPair(t, client.Options{})
 	waitUntil(t, "the client never joined", func() bool {
-		return slices.Contains(p.srv.Connected(), "cli")
+		return slices.Contains(screensNear(p.srv), "cli")
 	})
-	if got := p.srv.Connected(); len(got) != 2 {
+	if got := screensNear(p.srv); len(got) != 2 {
 		t.Errorf("wanted the server and one client, got %v", got)
 	}
 }

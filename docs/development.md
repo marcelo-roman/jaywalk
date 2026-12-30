@@ -6,8 +6,15 @@
 make build      # this machine
 make windows    # jaywalk.exe, cross-compiled from anywhere
 make mac        # on the Mac itself: needs cgo
-make check      # vet on linux and windows, then the tests
+make check      # vet, the linters and the tests
+make sbom       # what the program is made of, in CycloneDX
 ```
+
+`make check` needs [staticcheck](https://staticcheck.dev) and
+[govulncheck](https://go.dev/doc/security/vuln/). The CI runs the same, and once a
+week with no change at all, so a weakness found later in Go or in a dependency
+does not wait for the next commit. `go.mod` names the version of Go that builds
+the releases: raise it when govulncheck asks.
 
 Windows cross-compiles from anywhere because it is all `syscall` with no C.
 macOS does not: `internal/platform/mac.c` is real C against CoreGraphics, so
@@ -40,7 +47,7 @@ against it, both wired to fakes. They cross the pointer by moving into an edge
 and assert what lands on the other side: crossings, typing, drags, the home and
 lock hotkeys, a client that dies, a client with the wrong secret, discovery.
 
-**The window.** `internal/gui/view_test.go` draws every page in both languages, in
+**The window.** `internal/gui/view_test.go` draws every page in every language, in
 several sizes and scales, and checks that nothing leaves the window or covers
 something else. To see it with the fonts of Windows, without opening a window:
 
@@ -48,6 +55,9 @@ something else. To see it with the fonts of Windows, without opening a window:
 $env:JAYWALK_LOOK = "$env:TEMP"
 go test ./internal/gui -run TestLook
 ```
+
+**The clipboard of Windows** has a test that replaces what you copied, so it only
+runs when asked: `$env:JAYWALK_CLIPBOARD = 1`.
 
 What has no test is what cannot have one here: `internal/platform` proper, the
 host of the window and the tray. Those are the OS.

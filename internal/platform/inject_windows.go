@@ -57,15 +57,14 @@ func (i *winInjector) build(f func()) {
 	<-done
 }
 
-func (i *winInjector) Desktop() string { return i.desktop }
-
 func (i *winInjector) Bounds() geom.Rect { return virtualScreen() }
 
 func (i *winInjector) Move(p geom.Point) {
-	b := virtualScreen()
-
-	sendInputs(mouseEvent(mouseEventFMove|mouseEventFAbsolute|mouseEventFVirtualDsk|mouseEventFNoCoalesce,
-		normalize(p.X-b.X, b.W), normalize(p.Y-b.Y, b.H), 0))
+	i.build(func() {
+		b := virtualScreen()
+		sendInputs(mouseEvent(mouseEventFMove|mouseEventFAbsolute|mouseEventFVirtualDsk|mouseEventFNoCoalesce,
+			normalize(p.X-b.X, b.W), normalize(p.Y-b.Y, b.H), 0))
+	})
 }
 
 func normalize(v, size int32) int32 {

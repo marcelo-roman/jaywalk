@@ -1,9 +1,9 @@
 package wire
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 )
@@ -26,6 +26,25 @@ var decoders = map[Type]decoder{
 	TypeLayout:   func(p []byte) (Message, error) { return Layout{Text: string(p)}, nil },
 	TypeMouseRel: decodeMouseRel,
 	TypePos:      decodePos,
+	TypeState:    decodeState,
+	TypeShare:    decodeShare,
+	TypeOffer:    decodeOffer,
+	TypeAnswer:   decodeAnswer,
+	TypeChunk:    decodeChunk,
+	TypeDone:     decodeDone,
+	TypeRemoved:  func([]byte) (Message, error) { return Removed{}, nil },
+	TypeHere:     decodeHere,
+	TypeInvite:   func(p []byte) (Message, error) { return Invite{Commit: bytes.Clone(p)}, nil },
+	TypeNonce:    func(p []byte) (Message, error) { return Nonce{Value: bytes.Clone(p)}, nil },
+	TypeConsent:  decodeConsent,
+	TypeGrant:    decodeGrant,
+	TypeKept:     func([]byte) (Message, error) { return Kept{}, nil },
+	TypeLead:     func(p []byte) (Message, error) { return Lead{Plan: bytes.Clone(p)}, nil },
+	TypeReady:    decodeReady,
+	TypeMoved:    decodeMoved,
+	TypeAsk:      func([]byte) (Message, error) { return Ask{}, nil },
+	TypeLock:     func([]byte) (Message, error) { return Lock{}, nil },
+	TypeRefused:  decodeRefused,
 }
 
 func Decode(b []byte) (Message, error) {
@@ -35,7 +54,7 @@ func Decode(b []byte) (Message, error) {
 	t := Type(b[0])
 	decode, ok := decoders[t]
 	if !ok {
-		return nil, fmt.Errorf("wire: unknown message type %d", t)
+		return Unknown{Kind: t}, nil
 	}
 	return decode(b[1:])
 }
@@ -58,11 +77,14 @@ func decodeHello(p []byte) (Message, error) {
 	}
 	h.Version = version
 
-	monitors, err := decodeMonitors(rest)
-	if err != nil {
+	if h.Monitors, rest, err = decodeMonitors(rest); err != nil {
 		return nil, err
 	}
-	h.Monitors = monitors
+	if len(rest) > 0 {
+		if h.Keyboard, _, err = lenPrefixed(rest, TypeHello); err != nil {
+			return nil, err
+		}
+	}
 	return h, nil
 }
 
@@ -77,28 +99,74 @@ func lenPrefixed(p []byte, t Type) (string, []byte, error) {
 	return string(p[1 : 1+n]), p[1+n:], nil
 }
 
-func decodeMonitors(p []byte) ([][4]int32, error) {
-	if len(p) == 0 {
-		return nil, nil
+func decodeMonitors(p []byte) ([][4]int32, []byte, error) {
+	if len(p) == 0 || p[0] == 0 {
+		return nil, p[min(len(p), 1):], nil
 	}
 	howMany, rest := int(p[0]), p[1:]
 	if len(rest) < howMany*16 {
-		return nil, short(TypeHello)
+		return nil, nil, short(TypeHello)
 	}
 	out := make([][4]int32, 0, howMany)
-	for i := 0; i < howMany; i++ {
+	for range howMany {
 		out = append(out, [4]int32{i32(rest), i32(rest[4:]), i32(rest[8:]), i32(rest[12:])})
 		rest = rest[16:]
 	}
-	return out, nil
+	return out, rest, nil
 }
 
 func decodeWelcome(p []byte) (Message, error) {
-	name, _, err := lenPrefixed(p, TypeWelcome)
-	if err != nil {
-		return nil, err
+	name, ticket, err := twoNames(p, TypeWelcome)
+	return Welcome{Server: name, Ticket: ticket}, err
+}
+
+func decodeShare(p []byte) (Message, error) {
+	name, ticket, err := twoNames(p, TypeShare)
+	return Share{Name: name, Ticket: ticket}, err
+}
+
+func twoNames(p []byte, t Type) (first, second string, err error) {
+	first, rest, err := lenPrefixed(p, t)
+	if err != nil || len(rest) == 0 {
+		return first, "", err
 	}
-	return Welcome{Server: name}, nil
+	second, _, err = lenPrefixed(rest, t)
+	return first, second, err
+}
+
+func decodeState(p []byte) (Message, error) {
+	if len(p) < 1 {
+		return nil, short(TypeState)
+	}
+	return State{Paused: p[0]&1 != 0}, nil
+}
+
+func decodeOffer(p []byte) (Message, error) {
+	if len(p) < 4 {
+		return nil, short(TypeOffer)
+	}
+	return Offer{ID: binary.BigEndian.Uint32(p), Header: bytes.Clone(p[4:])}, nil
+}
+
+func decodeAnswer(p []byte) (Message, error) {
+	if len(p) < 5 {
+		return nil, short(TypeAnswer)
+	}
+	return Answer{ID: binary.BigEndian.Uint32(p), Final: p[4] != 0, Error: string(p[5:])}, nil
+}
+
+func decodeChunk(p []byte) (Message, error) {
+	if len(p) < 4 {
+		return nil, short(TypeChunk)
+	}
+	return Chunk{ID: binary.BigEndian.Uint32(p), Data: p[4:]}, nil
+}
+
+func decodeDone(p []byte) (Message, error) {
+	if len(p) < 4 {
+		return nil, short(TypeDone)
+	}
+	return Done{ID: binary.BigEndian.Uint32(p), Error: string(p[4:])}, nil
 }
 
 func decodeEnter(p []byte) (Message, error) {
@@ -141,8 +209,10 @@ func decodeKey(p []byte) (Message, error) {
 	}
 	return Key{
 		Usage: hid.Usage(binary.BigEndian.Uint16(p)),
-		Down:  p[2] != 0,
+		Down:  p[2]&1 != 0,
+		Dead:  p[2]&2 != 0,
 		Mods:  hid.Modifier(p[3]),
+		Text:  string(p[4:]),
 	}, nil
 }
 
@@ -172,4 +242,52 @@ func decodePos(p []byte) (Message, error) {
 		return nil, short(TypePos)
 	}
 	return Pos{X: i32(p), Y: i32(p[4:])}, nil
+}
+
+func decodeHere(p []byte) (Message, error) {
+	if len(p) < 1 {
+		return nil, short(TypeHere)
+	}
+	name, version, err := twoNames(p[1:], TypeHere)
+	return Here{Name: name, Version: version, Server: p[0]&1 != 0}, err
+}
+
+func decodeConsent(p []byte) (Message, error) {
+	if len(p) < 1 {
+		return nil, short(TypeConsent)
+	}
+	return Consent{Yes: p[0] == 1}, nil
+}
+
+func decodeGrant(p []byte) (Message, error) {
+	if len(p) < 2 {
+		return nil, short(TypeGrant)
+	}
+	return Grant{Port: binary.BigEndian.Uint16(p), Key: string(p[2:])}, nil
+}
+
+func decodeReady(p []byte) (Message, error) {
+	if len(p) < 2 {
+		return nil, short(TypeReady)
+	}
+	return Ready{Port: binary.BigEndian.Uint16(p), Error: string(p[2:])}, nil
+}
+
+func decodeRefused(p []byte) (Message, error) {
+	if len(p) < 1 {
+		return nil, short(TypeRefused)
+	}
+	return Refused{Why: Why(p[0]), With: string(p[1:])}, nil
+}
+
+func decodeMoved(p []byte) (Message, error) {
+	server, rest, err := lenPrefixed(p, TypeMoved)
+	if err != nil {
+		return nil, err
+	}
+	address, _, err := lenPrefixed(rest, TypeMoved)
+	if err != nil {
+		return nil, err
+	}
+	return Moved{Server: server, Address: address}, nil
 }

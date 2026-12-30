@@ -1,10 +1,17 @@
 package tray
 
-import "context"
+import (
+	"context"
 
-type Item struct {
-	Label string
-	Do    func()
+	"github.com/marcelo-roman/jaywalk/internal/menu"
+)
+
+func Run(ctx context.Context, tip string, open func(), items func() []menu.Item) error {
+	return run(ctx, tip, open, items)
 }
 
-func Run(ctx context.Context, tip string, items ...Item) error { return run(ctx, tip, items) }
+func OnLock(locked func()) { onLock(locked) }
+
+func Tip(text string) { retitle(text) }
+
+func Say(title, text string, open func()) { say(title, text, open) }

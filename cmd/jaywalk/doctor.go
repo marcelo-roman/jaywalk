@@ -7,13 +7,12 @@ import (
 	"io"
 	"os"
 	"runtime"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/finder"
 	"github.com/marcelo-roman/jaywalk/internal/geom"
-	"github.com/marcelo-roman/jaywalk/internal/mdns"
 	"github.com/marcelo-roman/jaywalk/internal/platform"
 )
 
@@ -57,7 +56,7 @@ func reportSecret(w io.Writer, cfg *config.Config) {
 }
 
 func reportLayout(w io.Writer, cfg *config.Config) {
-	if len(cfg.Server.Screens) == 0 {
+	if len(cfg.Server.Screens) == 0 && len(cfg.Server.Desk) == 0 {
 		return
 	}
 	l, err := cfg.Layout(cfg.ScreenName())
@@ -66,22 +65,15 @@ func reportLayout(w io.Writer, cfg *config.Config) {
 		return
 	}
 	fmt.Fprintln(w, "layout ", strings.Join(l.Names(), " "))
+	everybody := func(string) bool { return true }
 	for _, n := range l.Names() {
-		for _, link := range sortedLinks(l.Links(n)) {
-			fmt.Fprintf(w, "        %s %s of %s\n", link.to, link.side, n)
+		here, _ := l.Place(n)
+		for _, side := range []geom.Side{geom.Left, geom.Right, geom.Up, geom.Down} {
+			if to, _, ok := l.Next(n, side, here.Center(), everybody); ok {
+				fmt.Fprintf(w, "        %s %s of %s\n", to, side, n)
+			}
 		}
 	}
-}
-
-type link struct{ side, to string }
-
-func sortedLinks(links map[geom.Side]string) []link {
-	out := make([]link, 0, len(links))
-	for side, to := range links {
-		out = append(out, link{side: side.String(), to: to})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].side < out[j].side })
-	return out
 }
 
 func reportInput(w io.Writer) bool {
@@ -120,8 +112,8 @@ func reportConfinement(w io.Writer) {
 }
 
 func reportNetwork(ctx context.Context, w io.Writer) {
-	found, err := mdns.Browse(ctx, 2*time.Second, nil)
-	if err != nil || len(found) == 0 {
+	found := finder.Find(ctx, 2*time.Second, nil)
+	if len(found) == 0 {
 		fmt.Fprintln(w, "network no Jaywalk server answered")
 		return
 	}
