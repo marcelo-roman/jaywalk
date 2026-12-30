@@ -42,8 +42,9 @@ El código está en [internal/stats](../internal/stats). Una prueba falla si fal
 | Red local | Con Jaywalk en ejecución | El servidor anuncia su nombre para el descubrimiento. Para desactivarlo: **Configuración > Conexión > Detección en la red** |
 | DNS de tu red | Cuando un cliente busca el servidor | Encontrar un servidor registrado en el DNS |
 | GitHub | Cada 12 horas, si las actualizaciones están activadas. Nunca en el paquete de Microsoft Store | Encontrar y descargar nuevas versiones |
+| `marceloroman.com.br` y GitHub | Cuando ejecutas el comando de instalación | Descargar el script y el programa |
 
-GitHub publica el número de descargas de cada instalador, sin datos de quién lo descargó. Microsoft informa al autor del número de instalaciones y errores de la tienda, según la [declaración de privacidad de Microsoft](https://privacy.microsoft.com/privacystatement).
+GitHub publica el número de descargas de cada archivo, sin datos de quién lo descargó. Cada script de instalación descarga su propia lista de hashes, así que ese número muestra cuántas veces se usó el script. Los scripts no envían otros datos. Microsoft informa al autor del número de instalaciones y errores de la tienda, según la [declaración de privacidad de Microsoft](https://privacy.microsoft.com/privacystatement).
 
 ## Preguntas
 

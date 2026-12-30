@@ -42,8 +42,9 @@ O código está em [internal/stats](../internal/stats). Um teste falha se um eve
 | Rede local | Com o Jaywalk em execução | O servidor anuncia o nome dele para a descoberta. Para desativar: **Configurações > Conexão > Descoberta na rede** |
 | DNS da sua rede | Quando um cliente procura o servidor | Encontrar um servidor registrado no DNS |
 | GitHub | A cada 12 horas, se as atualizações estiverem ativadas. Nunca no pacote da Microsoft Store | Encontrar e baixar novas versões |
+| `marceloroman.com.br` e GitHub | Quando você executa o comando de instalação | Baixar o script e o programa |
 
-O GitHub publica o número de downloads de cada instalador, sem dados de quem baixou. A Microsoft informa ao autor o número de instalações e falhas da loja, conforme a [política de privacidade da Microsoft](https://privacy.microsoft.com/privacystatement).
+O GitHub publica o número de downloads de cada arquivo, sem dados de quem baixou. Cada script de instalação baixa a própria lista de hashes, então esse número mostra quantas vezes o script foi usado. Os scripts não enviam outros dados. A Microsoft informa ao autor o número de instalações e falhas da loja, conforme a [política de privacidade da Microsoft](https://privacy.microsoft.com/privacystatement).
 
 ## Dúvidas
 

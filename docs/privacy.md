@@ -42,8 +42,9 @@ The code is in [internal/stats](../internal/stats). A test fails if an event is 
 | Local network | While Jaywalk is running | The server announces its name for discovery. To disable: **Settings > Connection > Network discovery** |
 | DNS of your network | When a client searches for the server | Find a server registered in the DNS |
 | GitHub | Every 12 hours, if updates are enabled. Never in the Microsoft Store package | Find and download new versions |
+| `marceloroman.com.br` and GitHub | When you run the install command | Download the script and the program |
 
-GitHub publishes the number of downloads of each installer, without data about who downloaded it. Microsoft provides the author with the number of installs and failures from the Store, under the [Microsoft privacy statement](https://privacy.microsoft.com/privacystatement).
+GitHub publishes the number of downloads of each file, without data about who downloaded it. Each install script downloads its own list of hashes, so this number shows how many times the script was used. The scripts send no other data. Microsoft provides the author with the number of installs and failures from the Store, under the [Microsoft privacy statement](https://privacy.microsoft.com/privacystatement).
 
 ## Questions
 
