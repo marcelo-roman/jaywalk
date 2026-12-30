@@ -15,6 +15,7 @@ type Capture struct {
 	mu      sync.Mutex
 	cursor  geom.Point
 	grabbed bool
+	locks   platform.Locks
 
 	out   chan<- platform.Event
 	ready chan struct{}
@@ -68,6 +69,18 @@ func (c *Capture) Grabbed() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.grabbed
+}
+
+func (c *Capture) Locks() platform.Locks {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.locks
+}
+
+func (c *Capture) SetLocks(want platform.Locks) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.locks = want
 }
 
 func (c *Capture) Close() error {
@@ -199,3 +212,12 @@ func (t *Typist) Type(text string) {
 		t.record(Call{What: "text", Text: text})
 	}
 }
+
+type LockInjector struct {
+	*Injector
+	On platform.Locks
+}
+
+func (l *LockInjector) Locks() platform.Locks { return l.On }
+
+func (l *LockInjector) SetLocks(want platform.Locks) { l.On = want }

@@ -31,6 +31,7 @@ func (s *Server) handle(e platform.Event) {
 }
 
 func (s *Server) onKey(e platform.Event) {
+	repeated := s.keys[e.Usage]
 	if e.Down {
 		s.keys[e.Usage] = true
 	} else {
@@ -56,7 +57,18 @@ func (s *Server) onKey(e platform.Event) {
 		return
 	}
 	if !s.atHome() {
-		s.toActive(wire.Key{Usage: e.Usage, Down: e.Down, Mods: s.mods(), Text: e.Text, Dead: e.Dead})
+		k := wire.Key{Usage: e.Usage, Down: e.Down, Mods: s.mods(nil), Text: e.Text, Dead: e.Dead}
+		s.toActive(k)
+		if e.Down && !repeated {
+			s.followLock(s.treated(k).(wire.Key).Usage)
+		}
+	}
+}
+
+func (s *Server) followLock(u hid.Usage) {
+	lock := platform.LockOf(u)
+	if l, ok := s.cap.(platform.Locker); ok && lock != 0 {
+		l.SetLocks(l.Locks() ^ lock)
 	}
 }
 
@@ -89,9 +101,12 @@ func (s *Server) hotkey(h config.Hotkey) bool {
 	return true
 }
 
-func (s *Server) mods() hid.Modifier {
+func (s *Server) mods(swaps map[hid.Usage]hid.Usage) hid.Modifier {
 	var m hid.Modifier
 	for u := range s.keys {
+		if to, ok := swaps[u]; ok {
+			u = to
+		}
 		m |= hid.ModifierOf(u)
 	}
 	return m

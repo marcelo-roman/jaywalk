@@ -74,6 +74,31 @@ type Reader interface {
 	ReadAs(layout string)
 }
 
+type Locks uint8
+
+const (
+	CapsLock Locks = 1 << iota
+	NumLock
+	ScrollLock
+)
+
+func LockOf(u hid.Usage) Locks {
+	switch u {
+	case hid.CapsLock:
+		return CapsLock
+	case hid.NumLock:
+		return NumLock
+	case hid.ScrollLock:
+		return ScrollLock
+	}
+	return 0
+}
+
+type Locker interface {
+	Locks() Locks
+	SetLocks(Locks)
+}
+
 type Announcer interface {
 	Explain(func(string, ...any))
 }

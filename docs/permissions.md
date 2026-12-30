@@ -31,13 +31,16 @@ See [Development](development.md) for how that fits the debug loop.
 
 Nothing to grant, but two limits are structural:
 
-**A low-level hook in an ordinary process does not see elevated windows.** If
-the server has to send keys to an elevated window, run Jaywalk elevated too.
-Otherwise the keys simply go nowhere, with no error anywhere.
+**Windows does not deliver mouse and keyboard events to an ordinary process while
+an elevated window has the focus.** On the server, with Task Manager or a program
+opened as administrator in front, the pointer does not cross and the keys are not
+sent. On a client, an elevated window does not accept the keys. To use Jaywalk
+with these windows, run it as administrator on that machine.
 
 **`ctrl+alt+del` and `win+l` can never be intercepted.** They are the secure
 attention sequence; the OS handles them before any hook runs. This is a
-security property, not a gap to work around.
+security property, not a gap to work around. The keys held at that moment are
+released on the other machine.
 
 The same rule stops files: Windows does not let you drag from Explorer to a
 program that runs as administrator.

@@ -10,11 +10,12 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 )
 
-const vkPauseInject = 0x13
+const scanBreak = 0x46
 
 type winInjector struct {
 	keys    map[hid.Usage]bool
 	buttons map[uint8]bool
+	breaks  bool
 
 	orders  chan func()
 	desktop string
@@ -148,7 +149,7 @@ func (i *winInjector) Key(u hid.Usage, down bool) {
 
 func (i *winInjector) key(u hid.Usage, down bool) {
 	if u == hid.Pause {
-		sendInputs(keyEvent(vkPauseInject, 0, pick(down, 0, keyEventFKeyUp)))
+		i.pause(down)
 		i.track(u, down)
 		return
 	}
@@ -165,6 +166,18 @@ func (i *winInjector) key(u hid.Usage, down bool) {
 	}
 	sendInputs(keyEvent(0, sc.Code, flags))
 	i.track(u, down)
+}
+
+func (i *winInjector) pause(down bool) {
+	if down {
+		i.breaks = i.keys[hid.LeftCtrl] || i.keys[hid.RightCtrl]
+	}
+	up := pick(down, 0, keyEventFKeyUp)
+	if i.breaks {
+		sendInputs(keyEvent(0, scanBreak, keyEventFScanCode|keyEventFExtended|up))
+		return
+	}
+	sendInputs(keyEvent(vkPause, 0, up))
 }
 
 func (i *winInjector) track(u hid.Usage, down bool) {

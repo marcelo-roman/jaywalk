@@ -44,6 +44,9 @@ func (c *Client) enter(conn *wire.Conn, v wire.Enter) {
 		area := c.area
 		c.allowed.Store(&area)
 	}
+	if l, ok := c.in.(platform.Locker); ok && v.HasLocks {
+		l.SetLocks(platform.Locks(v.Locks))
+	}
 	c.freeTheCursor()
 	c.in.Move(geom.Point{X: v.X, Y: v.Y})
 	c.toldAt = time.Time{}

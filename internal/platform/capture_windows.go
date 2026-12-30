@@ -32,6 +32,8 @@ type winCapture struct {
 	grabbed atomic.Bool
 
 	mods   hid.Modifier
+	held   map[hid.Usage]uint32
+	noted  map[hid.Usage]bool
 	typing typing
 	reads  atomic.Uintptr
 
@@ -53,7 +55,7 @@ type winCapture struct {
 
 func newCapture() (Capture, error) {
 	markDPIAware()
-	c := &winCapture{}
+	c := &winCapture{held: map[hid.Usage]uint32{}, noted: map[hid.Usage]bool{}}
 	bounds := virtualScreen()
 	c.area.Store(&bounds)
 	if bounds.Empty() {
@@ -141,6 +143,11 @@ func (c *winCapture) Run(ctx context.Context, events chan<- Event) error {
 	}
 	defer procUnhookWindowsHookEx.Call(keyHook)
 
+	desktopHook, _, _ := procSetWinEventHook.Call(eventDesktopSwitch, eventDesktopSwitch, 0, desktopCallback, 0, 0, 0)
+	if desktopHook != 0 {
+		defer procUnhookWinEvent.Call(desktopHook)
+	}
+
 	stop := make(chan struct{})
 	defer close(stop)
 	go func() {
@@ -196,6 +203,7 @@ func (c *winCapture) createOverlay() error {
 
 func (c *winCapture) setGrab(on bool) {
 	if on {
+		c.liftLost(0)
 		b := c.Bounds()
 		c.anchor = point{X: b.X + b.W/2, Y: b.Y + b.H/2}
 		c.typing.dead = nil
@@ -354,25 +362,7 @@ var keyCallback = windows.NewCallback(func(code int32, wParam, lParam uintptr) u
 		return r
 	}
 
-	usage, ok := hid.None, false
-	if h.VkCode == vkPause {
-		usage, ok = hid.Pause, true
-	} else if usage, ok = hid.FromSoundKey(h.VkCode); !ok {
-		usage, ok = hid.FromScanCode(uint16(h.ScanCode), h.Flags&llkhfExtended != 0)
-	}
-	if ok {
-		down := wParam == wmKeyDown || wParam == wmSysKeyDown
-		e := Event{Kind: KeyStroke, Usage: usage, Down: down}
-		if bit := hid.ModifierOf(usage); bit != 0 {
-			c.mods &^= bit
-			if down {
-				c.mods |= bit
-			}
-		} else if down && c.grabbed.Load() {
-			e.Text, e.Dead = c.typing.text(c.layout(), usage, c.mods)
-		}
-		c.emit(e)
-	}
+	c.strike(h, wParam == wmKeyDown || wParam == wmSysKeyDown)
 
 	if c.grabbed.Load() {
 		return 1

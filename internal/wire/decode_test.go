@@ -112,6 +112,14 @@ func TestHelloSurvivesWithNoMonitors(t *testing.T) {
 	}
 }
 
+func TestEnterCarriesTheLockKeysOnlyWhenTheyAreKnown(t *testing.T) {
+	for _, want := range []Enter{{X: 1, AreaW: 2}, {X: 1, AreaW: 2, HasLocks: true}, {X: 1, AreaW: 2, HasLocks: true, Locks: 5}} {
+		if got, err := decodeEnter(want.encode()); err != nil || got != want {
+			t.Errorf("got %+v, %v, want %+v", got, err, want)
+		}
+	}
+}
+
 func TestEnterRejectsLessThanAPosition(t *testing.T) {
 	full := Encode(Enter{X: 1, Y: 2})
 	for cut := 1; cut < 9; cut++ {

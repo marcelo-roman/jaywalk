@@ -667,7 +667,7 @@ func (w *window) command(id, code int) {
 			w.activate(idConnect)
 		case idSecretField:
 			w.activate(idSaveSecret)
-		case idNameField, idReachField:
+		case idNameField, idReachField, idRemapField:
 			w.activate(idSaveProps)
 		default:
 			w.activate(w.view.focus)

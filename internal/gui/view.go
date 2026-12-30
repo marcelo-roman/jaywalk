@@ -90,6 +90,7 @@ const (
 	idSwitch       = "switch"
 	idNameField    = "name field"
 	idReachField   = "reach field"
+	idRemapField   = "remap field"
 	idSaveProps    = "save properties"
 	idCloseProps   = "close properties"
 	idReverse      = "reverse wheel"

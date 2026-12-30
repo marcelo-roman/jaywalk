@@ -71,6 +71,9 @@ type Enter struct {
 	AreaY int32
 	AreaW int32
 	AreaH int32
+
+	Locks    uint8
+	HasLocks bool
 }
 
 type Leave struct{}
@@ -297,7 +300,11 @@ func (m Refused) encode() []byte { return append([]byte{byte(m.Why)}, m.With...)
 func (Unknown) encode() []byte { return nil }
 
 func (m Enter) encode() []byte {
-	return p32(nil, m.X, m.Y, m.AreaX, m.AreaY, m.AreaW, m.AreaH)
+	b := p32(nil, m.X, m.Y, m.AreaX, m.AreaY, m.AreaW, m.AreaH)
+	if m.HasLocks {
+		b = append(b, m.Locks)
+	}
+	return b
 }
 func (Leave) encode() []byte   { return nil }
 func (m Mouse) encode() []byte { return p32(nil, m.X, m.Y) }

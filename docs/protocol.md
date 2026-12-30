@@ -129,12 +129,12 @@ The first byte of the plaintext is the type.
 |---|---|---|---|
 | 1 | `Hello` | client → server | name, desktop rect, version, one rect per monitor, keyboard layout |
 | 2 | `Welcome` | server → client | the server's name, and a ticket for the second connection |
-| 3 | `Enter` | server → client | absolute landing point, and the rect the pointer may walk in |
+| 3 | `Enter` | server → client | absolute landing point, the rect the pointer may walk in, and the state of Caps Lock, Num Lock and Scroll Lock when the server knows it |
 | 4 | `Leave` | server → client | nothing; the pointer is going home |
 | 5 | `Mouse` | server → client | absolute X, Y |
 | 6 | `Button` | server → client | button number, up or down |
 | 7 | `Wheel` | server → client | DX, DY |
-| 8 | `Key` | server → client | HID usage, up or down, modifier state, the character and whether it is a dead key |
+| 8 | `Key` | server → client | HID usage, or `0x8000` + scan code (`0x0100` for extended) for a key without one, up or down, modifier state, the character and whether it is a dead key |
 | 9 | `Reset` | server → client | release everything held |
 | 10 | `Ping` | server → client | a stamp |
 | 11 | `Pong` | client → server | the same stamp |

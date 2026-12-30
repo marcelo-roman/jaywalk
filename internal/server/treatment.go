@@ -24,7 +24,10 @@ type Treatment struct {
 	Swaps    map[hid.Usage]hid.Usage
 }
 
-const offerEvery = 150 * time.Millisecond
+const (
+	offerEvery     = 150 * time.Millisecond
+	charactersNeed = hid.ModShift | hid.ModRightAlt
+)
 
 func (s *Server) readKeyboard() {
 	if r, ok := s.cap.(platform.Reader); ok {
@@ -43,11 +46,14 @@ func (s *Server) treated(m wire.Message) wire.Message {
 	case wire.Wheel:
 		return wire.Wheel{DX: s.scaled(v.DX, t.Wheel, 2), DY: s.scaled(v.DY, t.Wheel, 3)}
 	case wire.Key:
-		if v.Mods = swapMods(v.Mods, t.Swaps); t.Physical {
-			v.Text, v.Dead = "", false
-		}
-		if to, ok := t.Swaps[v.Usage]; ok {
+		before := v.Mods
+		v.Mods = s.mods(t.Swaps)
+		to, swapped := t.Swaps[v.Usage]
+		if swapped {
 			v.Usage = to
+		}
+		if t.Physical || swapped || (v.Mods^before)&charactersNeed != 0 {
+			v.Text, v.Dead = "", false
 		}
 		return v
 	}
@@ -62,24 +68,6 @@ func (s *Server) scaled(by int32, speed float64, spare int) int32 {
 	whole := math.Trunc(all)
 	s.spare[spare] = all - whole
 	return int32(whole)
-}
-
-func swapMods(mods hid.Modifier, swaps map[hid.Usage]hid.Usage) hid.Modifier {
-	if len(swaps) == 0 {
-		return mods
-	}
-	var out hid.Modifier
-	for u := hid.LeftCtrl; u <= hid.RightMeta; u++ {
-		if mods&hid.ModifierOf(u) == 0 {
-			continue
-		}
-		if to, ok := swaps[u]; ok {
-			out |= hid.ModifierOf(to)
-		} else {
-			out |= hid.ModifierOf(u)
-		}
-	}
-	return out
 }
 
 func (s *Server) jumped() bool {

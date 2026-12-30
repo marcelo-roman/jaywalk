@@ -179,6 +179,9 @@ func decodeEnter(p []byte) (Message, error) {
 	}
 	e.AreaX, e.AreaY = i32(p[8:]), i32(p[12:])
 	e.AreaW, e.AreaH = i32(p[16:]), i32(p[20:])
+	if len(p) > 24 {
+		e.Locks, e.HasLocks = p[24], true
+	}
 	return e, nil
 }
 

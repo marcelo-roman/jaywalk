@@ -26,7 +26,8 @@ var (
 
 const (
 	vkShift, vkControl, vkMenu    = 0x10, 0x11, 0x12
-	vkCapital                     = 0x14
+	vkCapital, vkNumLock          = 0x14, 0x90
+	vkScroll                      = 0x91
 	vkLShift, vkLControl, vkRMenu = 0xA0, 0xA2, 0xA5
 	vkNothing                     = 0xE8
 
