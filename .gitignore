@@ -1,0 +1,10 @@
+/jaywalk
+/jaywalk-dev
+/jaywalk.yaml
+/*.exe
+/*.secret
+/dist/
+/publish/
+/signing/
+*.syso
+/.vscode/*.local.json

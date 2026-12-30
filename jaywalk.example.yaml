@@ -1,0 +1,95 @@
+# Example. Reference: docs/configuration.md
+# The same file can be copied to all machines. The server uses the server section and
+# each client uses the client section.
+
+# Name of this machine in the layout. Default: hostname.
+name: mba
+
+# Shared secret, for manual setup. Create it with "jaywalk keygen" and copy the file to
+# each machine. Not required for machines added in the window or with "jaywalk pair".
+# The environment variable JAYWALK_SECRET has priority.
+secret_file: ~/.config/jaywalk/secret
+
+# server or client. Default: server if the file has screens or a listen address.
+# role: server
+
+# en, pt-BR or es. Default: system language.
+# language: en
+
+# auto, notify or off. Windows only, with the installer.
+updates: auto
+
+# Windows only.
+share:
+  clipboard: true
+  files: true
+  # Destination of the received files. Default: downloads folder.
+  # folder: ~/Downloads
+
+server:
+  listen: 0.0.0.0:24801
+
+  # Announces the server on the network. With false, each client needs an address.
+  advertise: true
+
+  # Time that the pointer must stay at the edge before it crosses.
+  edge_delay: 0ms
+
+  # Allows the pointer to cross with a mouse button pressed.
+  switch_while_held: false
+
+  # Locks the pointer to the current screen. Default: disabled.
+  lock_hotkey: ctrl+shift+f11
+
+  # Returns the pointer to the server. "off" disables it.
+  home_hotkey: ctrl+alt+f12
+
+  # Pauses and resumes sharing. "off" disables it.
+  pause_hotkey: ctrl+alt+f11
+
+  # Blocks the crossing at the corners of the screen.
+  guard_corners: false
+
+  # Crosses only when the pointer touches the edge twice.
+  double_tap: false
+
+  # Crosses only with Ctrl pressed.
+  cross_with_ctrl: false
+
+  # Locks all machines when this one is locked.
+  lock_together: false
+
+  # Settings of each machine. The window writes this section.
+  # machines:
+  #   studio:
+  #     label: Living room
+  #     hotkey: ctrl+alt+2
+  #     pointer_speed: 1.5
+  #     swap: ctrl-win
+  #     remap: capslock = escape
+
+  # Position of the screens. Declare each connection once. The window writes "desk"
+  # with the exact positions.
+  screens:
+    mba:
+      right: dell
+    dell:
+      down: studio
+
+client:
+  # Address of the server: host or host:port. "auto" searches the network.
+  connect: auto
+
+  # Name of the server, when more than one answers.
+  server: mba
+
+  # Interval between connection attempts.
+  reconnect: 2s
+
+  # physical sends the key instead of the character, for different layouts.
+  # keyboard: physical
+
+  # Swaps keys on this client. For a Mac keyboard that controls a Windows machine.
+  swap_keys:
+    meta: ctrl
+    ctrl: meta

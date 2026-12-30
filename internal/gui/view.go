@@ -1,0 +1,611 @@
+package gui
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/marcelo-roman/jaywalk/internal/i18n"
+	"github.com/marcelo-roman/jaywalk/internal/setup"
+	"github.com/marcelo-roman/jaywalk/internal/stats"
+)
+
+type page uint8
+
+const (
+	screensPage page = iota
+	connectionPage
+	settingsPage
+	aboutPage
+)
+
+var pageNames = [...]stats.Page{stats.Screens, stats.Connection, stats.Settings, stats.About}
+
+type kind uint8
+
+const (
+	pushButton kind = iota
+	screenTile
+	textField
+)
+
+type hot struct {
+	ID     string
+	Name   string
+	Kind   kind
+	Box    box
+	Shown  box
+	Rolls  bool
+	Secret bool
+	Text   string
+	Tip    string
+}
+
+const (
+	idPages        = "page:"
+	idScreen       = "screen:"
+	idUse          = "use:"
+	idCancelSend   = "cancel:"
+	idRecord       = "record:"
+	idChoose       = "choose:"
+	idPause        = "pause"
+	idRemove       = "remove"
+	idSend         = "send"
+	idVisit        = "visit"
+	idCopySecret   = "copy secret"
+	idCopyAddress  = "copy address"
+	idServerRole   = "server role"
+	idClientRole   = "client role"
+	idAdvertise    = "advertise"
+	idAutoFind     = "auto find"
+	idAddressField = "address field"
+	idConnect      = "connect"
+	idSecretField  = "secret field"
+	idSaveSecret   = "save secret"
+	idAutostart    = "autostart"
+	idLanguage     = "language"
+	idClipboard    = "clipboard"
+	idTakeFiles    = "take files"
+	idPickFolder   = "pick folder"
+	idOpenFiles    = "open files"
+	idDelay        = "delay"
+	idCorners      = "corners"
+	idCharacters   = "characters"
+	idFolder       = "folder"
+	idUpdates      = "updates"
+	idStatistics   = "statistics"
+	idShareUse     = "share use"
+	idShareNothing = "share nothing"
+	idPrivacy      = "privacy"
+	idCheck        = "check"
+	idInstall      = "install"
+	idSeeVersion   = "see version"
+	idSite         = "site"
+	idReport       = "report"
+	idLicense      = "license"
+	idThumb        = "thumb"
+	idProps        = "properties"
+	idDoubleTap    = "double tap"
+	idWithCtrl     = "with ctrl"
+	idLockTogether = "lock together"
+	idLayout       = "layout"
+	idSwitch       = "switch"
+	idNameField    = "name field"
+	idReachField   = "reach field"
+	idRemapField   = "remap field"
+	idSaveProps    = "save properties"
+	idCloseProps   = "close properties"
+	idReverse      = "reverse wheel"
+	idTab          = "tab"
+	idPointer      = "pointer speed"
+	idWheel        = "wheel speed"
+	idTyping       = "typing"
+	idSwap         = "swap"
+	idJump         = "jump"
+	idLeadYes      = "lead yes"
+	idLeadNo       = "lead no"
+)
+
+type facts struct {
+	Autostart bool
+	Packaged  bool
+	Address   string
+	Host      string
+	Version   string
+	Downloads string
+	Keyboards []keyboard
+}
+
+type keyboard struct{ ID, Name string }
+
+type view struct {
+	words   *i18n.Words
+	theme   theme
+	letters letters
+	scale   float64
+
+	state  setup.State
+	status Status
+	facts  facts
+
+	page      page
+	hover     string
+	pressed   string
+	focus     string
+	keyboard  bool
+	recording string
+
+	desk   desk
+	chosen string
+	drag   *drag
+	held   bool
+	over   string
+
+	adding   bool
+	removing string
+	editing  *properties
+	listAt   int
+	tall     int
+
+	body   box
+	scroll [aboutPage + 1]int
+	reach  [aboutPage + 1]int
+	shift  int
+
+	note     string
+	noteBad  bool
+	lastNote string
+
+	motion motion
+	hots   []hot
+	limit  box
+
+	behind    *canvas
+	behindFor behind
+}
+
+type behind struct {
+	w, h  int
+	page  page
+	theme theme
+	scale float64
+}
+
+func (v *view) px(dip float64) int { return int(math.Round(dip * v.scale)) }
+
+func (v *view) face(size float64, bold bool) face {
+	return face{Family: textFamily, Size: size * v.scale, Bold: bold}
+}
+
+func (v *view) icon(size float64) face { return face{Family: iconFamily, Size: size * v.scale} }
+
+func (v *view) add(id, name string, k kind, b box) hot {
+	h := hot{ID: id, Name: name, Kind: k, Box: b, Shown: b.meet(v.limit), Rolls: v.limit.Y > 0}
+	v.hots = append(v.hots, h)
+	return h
+}
+
+func (v *view) draw(c *canvas, now float64) {
+	v.motion.begin(now)
+	defer v.motion.end()
+	v.hots = v.hots[:0]
+	v.limit, v.tall = box{0, 0, c.W, c.H}, c.H
+	v.drawBehind(c)
+	top := v.px(topHeight)
+	enter := 1 - v.motion.appear("page "+fmt.Sprint(v.page), quick*0.7)
+	if v.page == screensPage {
+		v.body = box{v.px(topMargin), top, c.W - 2*v.px(topMargin), c.H - top - v.px(topMargin)}
+		v.drawScreens(c, v.body)
+	} else {
+		width := min(c.W-2*v.px(28), v.px(columnWidth))
+		v.body = box{(c.W - width) / 2, top + v.px(8), width, c.H - top - v.px(8)}
+		v.drawScrolled(c, enter)
+	}
+	if enter > 0 {
+		c.veil(box{0, top, c.W, c.H - top}, v.behind, 1-enter)
+	}
+	under := len(v.hots)
+	v.drawTop(c)
+	v.hots = append(append([]hot{}, v.hots[under:]...), v.hots[:under]...)
+	v.drawSheet(c)
+	v.drawTip(c)
+	v.drawNote(c, box{0, 0, c.W, c.H})
+}
+
+func (v *view) bodyTop() int { return v.body.Y - v.shift }
+
+func (v *view) drawScrolled(c *canvas, enter float64) {
+	p := v.page
+	v.scroll[p] = min(max(v.scroll[p], 0), max(v.reach[p]-v.body.H, 0))
+	v.shift = int(math.Round(v.motion.slide(fmt.Sprint("scroll ", p), float64(v.scroll[p]), quick)))
+	frame := box{v.body.X - v.px(6), v.body.Y - v.px(4), v.body.W + v.px(12), v.body.H + v.px(4)}
+	undo := c.within(frame)
+	v.limit = frame
+	b := box{v.body.X, v.body.Y - v.shift + int(enter*float64(v.px(14))), v.body.W, v.body.H}
+	top := b.Y
+	switch p {
+	case connectionPage:
+		b = v.drawConnection(c, b)
+	case settingsPage:
+		b = v.drawSettings(c, b)
+	case aboutPage:
+		b = v.drawAbout(c, b)
+	}
+	v.reach[p] = b.Y - top + v.px(18)
+	undo()
+	v.limit = box{0, 0, c.W, c.H}
+	v.drawThumb(c)
+}
+
+func (v *view) thumb() (track, thumb box) {
+	reach := v.reach[v.page]
+	if v.page == screensPage || reach <= v.body.H {
+		return
+	}
+	track = box{v.body.right() + v.px(12), v.body.Y, v.px(12), v.body.H - v.px(12)}
+	h := max(track.H*v.body.H/reach, v.px(28))
+	thumb = box{track.X, track.Y + (track.H-h)*v.shift/max(reach-v.body.H, 1), track.W, h}
+	return track, thumb
+}
+
+func (v *view) drawThumb(c *canvas) {
+	track, thumb := v.thumb()
+	if track.empty() {
+		return
+	}
+	wide := float64(v.px(3)) + float64(v.px(3))*v.motion.fade("thumb", v.hover == idThumb || v.pressed == idThumb, quick)
+	bar := box{thumb.right() - v.px(3) - int(wide), thumb.Y, int(wide), thumb.H}
+	c.fill(bar, wide/2, v.theme.SwitchStroke.faded(0.6))
+}
+
+func (v *view) scrollBy(px int) bool {
+	if v.busy() {
+		v.listAt += min(max(px, -1), 1)
+		return true
+	}
+	before := v.scroll[v.page]
+	v.scroll[v.page] = min(max(before+px, 0), max(v.reach[v.page]-v.body.H, 0))
+	return v.scroll[v.page] != before
+}
+
+func (v *view) reveal(id string) {
+	for _, h := range v.hots {
+		if h.ID != id || !h.Rolls {
+			continue
+		}
+		if low := h.Box.bottom() + v.px(24) - v.body.bottom(); low > 0 {
+			v.scrollBy(low)
+		} else if high := v.body.Y + v.px(24) - h.Box.Y; high > 0 {
+			v.scrollBy(-high)
+		}
+	}
+}
+
+func (v *view) drawBehind(c *canvas) {
+	want := behind{c.W, c.H, v.page, v.theme, v.scale}
+	if v.behind == nil || v.behindFor != want {
+		b, all := newCanvas(c.W, c.H), box{0, 0, c.W, c.H}
+		b.clear(v.theme.Window)
+		b.fill(all, 0, v.theme.Page)
+		b.glow(all, 0, v.px(300), toneOf(v.pageGlyph(v.page)), 0.14)
+		if v.page == screensPage {
+			v.drawDots(b, all)
+		}
+		v.behind, v.behindFor = b, want
+	}
+	copy(c.Pix, v.behind.Pix)
+}
+
+func (v *view) pageGlyph(p page) string {
+	return [...]string{glyphScreen, glyphConnection, glyphSettings, glyphInfo}[p]
+}
+
+func (v *view) pageName(p page) string {
+	return [...]string{v.words.Screens, v.words.Connection, v.words.Settings, v.words.About}[p]
+}
+
+func (v *view) statusText() (string, bool) {
+	s := v.status
+	switch {
+	case s.Link == NotRunning:
+		return v.words.NotRunning, false
+	case s.Paused:
+		return v.words.Paused, false
+	case s.Link == Starting:
+		return v.words.Starting, false
+	case s.Unpaired:
+		return v.words.ToBeAdded, false
+	case v.state.Server:
+		return v.machines(), len(s.Machines) > 0
+	case s.Link == Linked:
+		return v.linkedTo(), true
+	}
+	return v.words.Searching, false
+}
+
+func (v *view) asks() bool { return v.status.CanCount && v.state.Counts == nil }
+
+func (v *view) counts() bool { return v.status.CanCount && v.state.Counts != nil && *v.state.Counts }
+
+func (v *view) machines() string {
+	switch n := len(v.status.Machines); n {
+	case 0:
+		return v.words.Waiting
+	case 1:
+		return v.words.OneMachine
+	default:
+		return fmt.Sprintf(v.words.ManyMachines, n)
+	}
+}
+
+func (v *view) linkedTo() string {
+	if v.status.Server == "" {
+		return v.words.LinkedToSome
+	}
+	return fmt.Sprintf(v.words.LinkedTo, v.status.Server)
+}
+
+func (v *view) drawTinted(c *canvas, b box, glyph string, share float64) {
+	v.drawBadge(c, b, glyph, toneOf(glyph).faded(share))
+}
+
+func (v *view) drawBadge(c *canvas, b box, glyph string, tone colour) {
+	c.fill(b, 0.24*float64(b.W), tone.faded(0.14))
+	c.write(v.letters, glyph, face{Family: iconFamily, Size: float64(b.W) / 2}, b, tone, center)
+}
+
+func (v *view) drawCard(c *canvas, b box, stroke colour) {
+	radius := float64(v.px(8))
+	c.fill(b, radius, v.theme.Card)
+	c.outline(b, radius, max(1, v.px(1)), stroke)
+}
+
+func (v *view) drawWarning(c *canvas, b box, message string) box {
+	head, body := headAndBody(message)
+	f, icon := v.face(13, false), v.px(36)
+	inside := b.W - icon - v.px(42)
+	parts := lines(v.letters, body, f, inside)
+	card := box{b.X, b.Y, b.W, v.px(20) + len(parts)*v.px(18) + v.px(26)}
+	radius := float64(v.px(12))
+	c.shadow(card, radius, v.px(12), 0.1)
+	c.fill(card, radius, v.theme.Float)
+	c.outline(card, radius, max(1, v.px(1)), warningMark.faded(0.6))
+	v.drawBadge(c, box{card.X + v.px(14), card.Y + (card.H-icon)/2, icon, icon}, glyphWarning, warningMark)
+	at := box{card.X + v.px(28) + icon, card.Y + v.px(13), inside, v.px(20)}
+	c.write(v.letters, head, v.face(14, true), at, v.theme.Text, left)
+	for i, s := range parts {
+		c.write(v.letters, s, f, box{at.X, at.bottom() + i*v.px(18), inside, v.px(18)}, v.theme.Quiet, left)
+	}
+	used := card.H + v.px(12)
+	return box{b.X, b.Y + used, b.W, b.H - used}
+}
+
+func (v *view) drawFocus(c *canvas, h hot, radius float64) {
+	if v.keyboard && v.focus == h.ID {
+		c.outline(h.Box, radius, v.px(2), v.theme.Text)
+	}
+}
+
+type push struct {
+	ID, Name, Glyph, Label string
+	Primary                bool
+	Tone                   colour
+}
+
+func (v *view) buttonWidth(glyph, label string) int {
+	w, _ := v.letters.size(label, v.face(14, false))
+	w += v.px(24)
+	if glyph != "" {
+		w += v.px(22)
+	}
+	return w
+}
+
+func (v *view) drawButton(c *canvas, p push, b box) {
+	h := v.add(p.ID, p.Name, pushButton, b)
+	radius := float64(v.px(4))
+	over := v.motion.fade("over "+p.ID, v.hover == p.ID, quick)
+	down := v.motion.fade("down "+p.ID, v.pressed == p.ID && v.hover == p.ID, quick)
+	main := v.motion.fade("main "+p.ID, p.Primary, calm)
+	text, tone := mix(v.theme.Text, v.theme.OnAccent, main), v.theme.Accent
+	if p.Tone != 0 {
+		text, tone = 0xFFFFFFFF, p.Tone
+	}
+
+	c.fill(b, radius, v.theme.Button.faded(1-main))
+	c.fill(b, radius, v.theme.Hover.faded(over*(1-main)))
+	c.fill(b, radius, tone.faded(main*(1-0.1*over-0.12*down)))
+	thin := max(1, v.px(1))
+	c.outline(b, radius, thin, v.theme.ButtonStroke)
+	c.fill(box{b.X + v.px(3), b.bottom() - thin, b.W - 2*v.px(3), thin}, 0, v.theme.ButtonLip.faded(1-down))
+	spare := max(b.W-v.buttonWidth(p.Glyph, p.Label), 0) / 2
+	inside := box{b.X + v.px(12) + spare, b.Y, b.W - 2*v.px(12) - spare, b.H}
+	text = text.faded(1 - 0.25*down)
+	if p.Glyph != "" {
+		c.write(v.letters, p.Glyph, v.icon(14), box{inside.X, inside.Y, v.px(16), inside.H}, text, left)
+		inside.X += v.px(22)
+		inside.W -= v.px(22)
+	}
+	c.write(v.letters, p.Label, v.face(14, false), inside, text, left)
+	v.drawFocus(c, h, radius)
+}
+
+func (v *view) drawSwitch(c *canvas, id, name string, on bool, b box) {
+	word := v.words.Off
+	if on {
+		word = v.words.On
+	}
+	h := v.add(id, name+": "+word, pushButton, b)
+	track := box{b.right() - v.px(40) - v.px(4), b.Y + (b.H-v.px(20))/2, v.px(40), v.px(20)}
+	c.write(v.letters, word, v.face(14, false), box{b.X + v.px(4), b.Y, track.X - b.X - v.px(14), b.H}, v.theme.Text, right)
+
+	share := v.motion.fade("switch "+id, on, calm*1.3)
+	size, round := v.px(12+2*v.motion.fade("over "+id, v.hover == id, quick)), float64(track.H)/2
+	c.fill(track, round, v.theme.Hover.faded(1-share))
+	c.outline(track, round, max(1, v.px(1)), v.theme.SwitchStroke.faded(1-share))
+	c.fill(track, round, v.theme.Accent.faded(share))
+	edge := (track.H - size) / 2
+	x := float64(track.X+edge) + share*float64(track.W-2*edge-size)
+	c.fill(box{int(math.Round(x)), track.Y + edge, size, size}, float64(size)/2, mix(v.theme.Quiet, v.theme.OnAccent, share))
+	v.drawFocus(c, h, float64(v.px(4)))
+}
+
+func (v *view) optionWidth(text string) int {
+	w, _ := v.letters.size(text, v.face(13, false))
+	return w + v.px(22)
+}
+
+func (v *view) choiceWidth(options []string) int {
+	all := v.px(6)
+	for _, o := range options {
+		all += v.optionWidth(o)
+	}
+	return all
+}
+
+func (v *view) drawChoice(c *canvas, id, name string, options []string, chosen int, b box) {
+	radius := float64(v.px(6))
+	c.fill(b, radius, v.theme.Hover)
+	c.outline(b, radius, max(1, v.px(1)), v.theme.CardStroke)
+	edge := v.px(3)
+	x := b.X + edge
+	var spots []box
+	for _, o := range options {
+		width := v.optionWidth(o)
+		spots = append(spots, box{x, b.Y + edge, width, b.H - 2*edge})
+		x += width
+	}
+	if chosen >= 0 && chosen < len(spots) {
+		at := spots[chosen]
+		at.X = b.X + int(v.motion.slide("choice "+id, float64(at.X-b.X), calm*1.2))
+		at.W = int(v.motion.slide("choice width "+id, float64(at.W), calm*1.2))
+		c.fill(at, float64(v.px(4)), v.theme.Accent)
+	}
+	for i, o := range options {
+		hotID := fmt.Sprint(idChoose, id, ":", i)
+		title := name + ": " + o
+		if i == chosen {
+			title += ", " + v.words.On
+		}
+		h := v.add(hotID, title, pushButton, spots[i])
+		on := v.motion.fade("chosen "+hotID, i == chosen, calm*1.2)
+		c.fill(spots[i], float64(v.px(4)), v.theme.Hover.faded(v.motion.fade("over "+hotID, v.hover == hotID && i != chosen, quick)))
+		c.write(v.letters, o, v.face(13, false), spots[i], mix(v.theme.Text, v.theme.OnAccent, on), center)
+		v.drawFocus(c, h, float64(v.px(4)))
+	}
+}
+
+func (v *view) drawFilled(c *canvas, id, name, text string, b box) {
+	v.drawField(c, id, name, false, b)
+	v.hots[len(v.hots)-1].Text = text
+}
+
+func (v *view) drawField(c *canvas, id, name string, secret bool, b box) {
+	radius := float64(v.px(4))
+	on := v.motion.fade("field "+id, v.focus == id, quick)
+	c.fill(b, radius, v.theme.Field)
+	c.outline(b, radius, max(1, v.px(1)), v.theme.ButtonLip)
+	thick := max(1, v.px(1)) + int(math.Round(on*float64(v.px(1))))
+	c.fill(box{b.X + v.px(2), b.bottom() - thick, b.W - 2*v.px(2), thick}, 0, mix(v.theme.SwitchStroke, v.theme.Accent, on))
+	line := v.px(20)
+	h := v.add(id, name, textField, box{b.X + v.px(9), b.Y + (b.H-line)/2, b.W - 2*v.px(9), line})
+	v.hots[len(v.hots)-1].Secret = secret
+	if h.Shown != h.Box {
+		v.hots[len(v.hots)-1].Shown = box{}
+	}
+}
+
+func (v *view) pillWidth(text string) int {
+	w, _ := v.letters.size(text, v.face(12, false))
+	return w + v.px(18)
+}
+
+func (v *view) drawPill(c *canvas, text string, b box) {
+	c.fill(b, float64(v.px(4)), v.theme.Hover)
+	c.write(v.letters, text, v.face(12, false), b.inset(v.px(2)), v.theme.Quiet, center)
+}
+
+func (v *view) drawNote(c *canvas, b box) {
+	if v.note != "" {
+		v.lastNote = v.note
+	}
+	share := v.motion.glide("note", 0, map[bool]float64{true: 1}[v.note != ""], calm, 0.004)
+	if share == 0 || v.lastNote == "" {
+		return
+	}
+	head, body := headAndBody(v.lastNote)
+	first, second := v.face(14, body != ""), v.face(13, false)
+	longest := min(v.px(560), b.W-v.px(40)) - v.px(84)
+	title, detail := lines(v.letters, head, first, longest), []string(nil)
+	if body != "" {
+		detail = lines(v.letters, body, second, longest)
+		detail = detail[:min(len(detail), 5)]
+	}
+	widest := 0
+	for _, s := range title {
+		w, _ := v.letters.size(s, first)
+		widest = max(widest, w)
+	}
+	for _, s := range detail {
+		w, _ := v.letters.size(s, second)
+		widest = max(widest, w)
+	}
+	line, thin, icon := v.px(20), v.px(18), v.px(34)
+	text := len(title)*line + len(detail)*thin
+	size := box{W: min(widest, longest) + v.px(84), H: max(text, icon) + v.px(26)}
+	low := v.px(20)
+	if v.page == screensPage && !v.busy() {
+		low += v.px(barHeight) + v.px(8)
+	}
+	at := box{b.X + (b.W-size.W)/2, b.bottom() - size.H - low + int((1-smooth(share))*float64(v.px(24))), size.W, size.H}
+	radius := float64(v.px(12))
+	glyph, tone := glyphSuccess, green
+	if v.noteBad {
+		glyph, tone = glyphWarning, red
+	}
+	c.shadow(at, radius, v.px(20), 0.24*share)
+	c.fill(at, radius, v.theme.Float.faded(share))
+	c.outline(at, radius, max(1, v.px(1)), tone.faded(0.45*share))
+	pop := int(float64(v.px(8)) * (1 - smooth(v.motion.appear("note "+v.lastNote, calm))))
+	badge := box{at.X + v.px(14), at.Y + (at.H-icon)/2, icon, icon}
+	v.drawBadge(c, badge.inset(pop), glyph, tone.faded(share))
+	y := at.Y + (at.H-text)/2
+	for _, s := range title {
+		c.write(v.letters, s, first, box{at.X + v.px(62), y, longest, line}, v.theme.Text.faded(share), left)
+		y += line
+	}
+	for _, s := range detail {
+		c.write(v.letters, s, second, box{at.X + v.px(62), y, longest, thin}, v.theme.Quiet.faded(share), left)
+		y += thin
+	}
+}
+
+func (v *view) hotAt(x, y int) *hot {
+	for i := len(v.hots) - 1; i >= 0; i-- {
+		if v.hots[i].Shown.contains(x, y) {
+			return &v.hots[i]
+		}
+	}
+	return nil
+}
+
+func (v *view) overThumb(x, y int) bool {
+	_, thumb := v.thumb()
+	return !v.busy() && thumb.contains(x, y)
+}
+
+func (v *view) open(p page) {
+	if p != v.page {
+		v.page, v.recording = p, ""
+	}
+}
+
+func choiceOf(id string) (what string, option int, ok bool) {
+	rest, ok := strings.CutPrefix(id, idChoose)
+	if !ok {
+		return "", 0, false
+	}
+	i := strings.LastIndex(rest, ":")
+	_, err := fmt.Sscan(rest[i+1:], &option)
+	return rest[:i], option, err == nil
+}

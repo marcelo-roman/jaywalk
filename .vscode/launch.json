@@ -1,0 +1,42 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "client (Windows)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/jaywalk",
+      "args": ["client", "-c", "${workspaceFolder}/jaywalk.yaml", "-v"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "server (Windows)",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/jaywalk",
+      "args": ["server", "-c", "${workspaceFolder}/jaywalk.yaml", "-v"],
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "client (macOS, signed binary)",
+      "type": "go",
+      "request": "launch",
+      "mode": "exec",
+      "program": "${workspaceFolder}/jaywalk-dev",
+      "args": ["client", "-c", "${workspaceFolder}/jaywalk.yaml", "-v"],
+      "console": "integratedTerminal",
+      "preLaunchTask": "jaywalk: build dev (mac)"
+    },
+    {
+      "name": "doctor",
+      "type": "go",
+      "request": "launch",
+      "mode": "debug",
+      "program": "${workspaceFolder}/cmd/jaywalk",
+      "args": ["doctor", "-c", "${workspaceFolder}/jaywalk.yaml"],
+      "console": "integratedTerminal"
+    }
+  ]
+}

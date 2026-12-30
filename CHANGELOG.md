@@ -1,0 +1,58 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-29
+
+First version. Replaces flit, the previous name of the project. The two are not compatible: update all machines.
+
+### Mouse and keyboard
+
+- One mouse and keyboard for several machines. Server on Windows and macOS. Client on Windows, macOS and Linux (Wayland and X11).
+- The pointer crosses at the edge of the screen. Optional: delay, second touch, or Ctrl.
+- Same characters on Windows machines with different keyboard layouts, including accents and AltGr.
+- Media, browser, application and language keys, and `F13` to `F24`. Between Windows machines, unknown keys are sent by their scan code.
+- Caps Lock, Num Lock and Scroll Lock have the same state on all Windows machines.
+- Keys held during Ctrl+Alt+Del, Win+L or a change to a window running as administrator are released on the other machine.
+- Settings for each machine: pointer and wheel speed, scroll direction, swap of Ctrl, Alt and Cmd, key mapping, and a hotkey to go to it.
+- Pause with a button, in the menu, or with `Ctrl+Alt+F11`. `Ctrl+Alt+F12` returns the pointer to the server.
+
+### Window
+
+- Screens in scale, with the resolution of each monitor. Drag a screen to its position. The change takes effect without disconnecting.
+- A disconnected machine keeps its position. A screen dragged far from the others is disabled.
+- Context menu for each screen: position, properties, name, lock, set as server, disable and delete.
+- Connection problems show the cause, the steps to fix them and the related buttons.
+- Light and dark themes. English, Portuguese and Spanish. Keyboard navigation and screen reader support.
+- Notification area menu: go to a machine, return, pause and lock all.
+
+### Machines
+
+- **Add machine** lists the machines on the network. Both screens show the same code, and each machine receives its own key. On macOS and Linux, use `jaywalk pair`.
+- **Delete** revokes the key of a machine.
+- Change of server without a new pairing. A client can request it.
+- Discovery with mDNS or DNS, or a fixed address.
+- Remote Desktop, shared folders, SSH and Wake-on-LAN. Lock one or all machines.
+
+### Clipboard and files (Windows)
+
+- Text, images and files up to 200 MB. Content marked as private is not sent.
+- Files dropped on a screen in the window, or dragged to the edge of the screen, go to the other machine, with progress and cancel.
+
+### Security
+
+- AES-256-GCM encryption, with temporary X25519 keys for each connection.
+- Shared secret for manual setup, with at least 16 characters.
+- No system service. `jaywalk service remove` removes the one installed by flit.
+- Anonymous usage statistics, off by default. See [Privacy](docs/privacy.md).
+
+### Installation
+
+- Windows installers for x64 and ARM64, which copy the settings of flit. Microsoft Store package.
+- Automatic updates on Windows, verified with `SHA256SUMS.txt`. Options: automatic, notify or off.
+- List of components of each release, in [CycloneDX](https://cyclonedx.org) format.
+
+[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/marcelo-roman/jaywalk/releases/tag/v1.0.0

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Jaywalk">
+  <rect width="256" height="256" rx="58" fill="#3350d4"/>
+  <g fill="none" stroke="#fff" stroke-width="14">
+    <rect x="32" y="68" width="88" height="104" rx="17" stroke-opacity=".55"/>
+    <rect x="136" y="68" width="88" height="104" rx="17"/>
+  </g>
+  <path d="M113 107v70l22-21 17 39 8-3-16-38h24z" fill="#fff" stroke="#3350d4" stroke-width="20" stroke-linejoin="miter" paint-order="stroke"/>
+</svg>
