@@ -96,6 +96,7 @@ type Words struct {
 	PointerSpeed, WheelSpeed, ReverseWheel               string
 	Typing, TypingDetail, SameKeys, KeyboardThere        string
 	SwapKeys, SwapKeysDetail, JumpKey, JumpKeyDetail     string
+	Remap, RemapDetail, RemapUnknown, RemapInvalid       string
 	AddressOf, AddressOfDetail, Saved                    string
 	Crossing, KeysSection                                string
 	KeyboardLayout, KeyboardLayoutDetail                 string
@@ -230,7 +231,9 @@ var english = Words{
 	PointerSpeed: "Mouse speed there", WheelSpeed: "Scroll speed there", ReverseWheel: "Reverse the scroll",
 	Typing: "Typing", TypingDetail: "Same characters types what is printed on your keys. Same keys presses the same key there, which is better for games.",
 	SameKeys: "Same keys", KeyboardThere: "Keyboard there: %s",
-	SwapKeys: "Swap keys", SwapKeysDetail: "For a Mac, where the shortcuts use another key.",
+	SwapKeys: "Swap keys", SwapKeysDetail: "For a Mac. Cmd is the Windows key: with Ctrl ↔ Cmd, Ctrl+C copies on the Mac.",
+	Remap: "Key mapping", RemapDetail: "Format: key = key, separated by commas.",
+	RemapUnknown: "Unknown key: %s.", RemapInvalid: "Invalid key mapping. Example: capslock = escape.",
 	JumpKey: "Shortcut to go there", JumpKeyDetail: "The mouse goes straight to this machine.",
 	AddressOf: "Address for the shortcuts", AddressOfDetail: "For Remote Desktop, folders and SSH. Empty uses the address it connected from.", Saved: "Saved",
 	Crossing: "Going from one screen to another", KeysSection: "Keyboard and shortcuts",
@@ -367,7 +370,9 @@ var portuguese = Words{
 	PointerSpeed: "Velocidade do mouse nela", WheelSpeed: "Velocidade da rolagem nela", ReverseWheel: "Inverter a rolagem",
 	Typing: "Digitação", TypingDetail: "Mesmos caracteres digita o que está impresso nas suas teclas. Mesmas teclas aperta a mesma tecla lá, o que é melhor para jogos.",
 	SameKeys: "Mesmas teclas", KeyboardThere: "Teclado dela: %s",
-	SwapKeys: "Trocar teclas", SwapKeysDetail: "Para um Mac, onde os atalhos usam outra tecla.",
+	SwapKeys: "Trocar teclas", SwapKeysDetail: "Para um Mac. Cmd é a tecla Windows: com Ctrl ↔ Cmd, Ctrl+C copia no Mac.",
+	Remap: "Mapeamento de teclas", RemapDetail: "Formato: tecla = tecla, separadas por vírgula.",
+	RemapUnknown: "Tecla desconhecida: %s.", RemapInvalid: "Mapeamento inválido. Exemplo: capslock = escape.",
 	JumpKey: "Atalho para ir até ela", JumpKeyDetail: "O mouse vai direto para esta máquina.",
 	AddressOf: "Endereço para os atalhos", AddressOfDetail: "Para Área de Trabalho Remota, pastas e SSH. Vazio usa o endereço de onde ela conectou.", Saved: "Salvo",
 	Crossing: "Passagem de uma tela para outra", KeysSection: "Teclado e atalhos",
@@ -504,7 +509,9 @@ var spanish = Words{
 	PointerSpeed: "Velocidad del ratón en ella", WheelSpeed: "Velocidad del desplazamiento en ella", ReverseWheel: "Invertir el desplazamiento",
 	Typing: "Escritura", TypingDetail: "Mismos caracteres escribe lo que está impreso en tus teclas. Mismas teclas pulsa la misma tecla allí, lo que es mejor para juegos.",
 	SameKeys: "Mismas teclas", KeyboardThere: "Su teclado: %s",
-	SwapKeys: "Intercambiar teclas", SwapKeysDetail: "Para un Mac, donde los atajos usan otra tecla.",
+	SwapKeys: "Intercambiar teclas", SwapKeysDetail: "Para un Mac. Cmd es la tecla Windows: con Ctrl ↔ Cmd, Ctrl+C copia en el Mac.",
+	Remap: "Asignación de teclas", RemapDetail: "Formato: tecla = tecla, separadas por comas.",
+	RemapUnknown: "Tecla desconocida: %s.", RemapInvalid: "Asignación no válida. Ejemplo: capslock = escape.",
 	JumpKey: "Atajo para ir a ella", JumpKeyDetail: "El ratón va directo a esta máquina.",
 	AddressOf: "Dirección para los accesos directos", AddressOfDetail: "Para Escritorio remoto, carpetas y SSH. Vacío usa la dirección desde la que se conectó.", Saved: "Guardado",
 	Crossing: "Paso de una pantalla a otra", KeysSection: "Teclado y atajos",

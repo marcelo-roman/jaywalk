@@ -8,6 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/menu"
 	"github.com/marcelo-roman/jaywalk/internal/reach"
 	"github.com/marcelo-roman/jaywalk/internal/setup"
@@ -179,7 +180,7 @@ func (w *window) reach(machine string, way reach.Way) {
 }
 
 func (w *window) properties(screen string, rename bool) {
-	w.forget(idNameField, idReachField)
+	w.forget(idNameField, idReachField, idRemapField)
 	if !w.view.edit(screen) {
 		return
 	}
@@ -210,6 +211,9 @@ func (w *window) keep() {
 	if w.buttons[idReachField] != nil {
 		e.Draft.Address = w.textOf(idReachField)
 	}
+	if w.buttons[idRemapField] != nil {
+		e.Draft.Remap = strings.TrimSpace(w.textOf(idRemapField))
+	}
 }
 
 func (w *window) alter(what string, option int) bool {
@@ -235,6 +239,13 @@ func (w *window) alter(what string, option int) bool {
 	return true
 }
 
+func remapProblem(words *i18n.Words, err error) string {
+	if unknown := (*config.UnknownKeyError)(nil); errors.As(err, &unknown) {
+		return fmt.Sprintf(words.RemapUnknown, unknown.Name)
+	}
+	return words.RemapInvalid
+}
+
 func (w *window) saveProperties() {
 	v := w.view
 	w.keep()
@@ -245,6 +256,11 @@ func (w *window) saveProperties() {
 	if e.Draft.Address != "" && !reach.Usable(e.Draft.Address) {
 		w.tell(v.words.AddressInvalid, true)
 		e.Tab, w.wants = generalTab, idReachField
+		return
+	}
+	if _, err := config.ParseRemap(e.Draft.Remap); err != nil {
+		w.tell(remapProblem(v.words, err), true)
+		e.Tab, w.wants = keyboardTab, idRemapField
 		return
 	}
 	v.editing = nil

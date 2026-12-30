@@ -118,6 +118,10 @@ const (
 	F18 Usage = 0x6D
 	F19 Usage = 0x6E
 	F20 Usage = 0x6F
+	F21 Usage = 0x70
+	F22 Usage = 0x71
+	F23 Usage = 0x72
+	F24 Usage = 0x73
 
 	KpComma Usage = 0x85
 	Intl1   Usage = 0x87
@@ -125,11 +129,27 @@ const (
 	Intl3   Usage = 0x89
 	Intl4   Usage = 0x8A
 	Intl5   Usage = 0x8B
+	Lang1   Usage = 0x90
+	Lang2   Usage = 0x91
+	Lang3   Usage = 0x92
+	Lang4   Usage = 0x93
 
 	MediaPlay     Usage = 0xE8
 	MediaStop     Usage = 0xE9
 	MediaPrevious Usage = 0xEA
 	MediaNext     Usage = 0xEB
+
+	BrowserHome      Usage = 0xF0
+	BrowserBack      Usage = 0xF1
+	BrowserForward   Usage = 0xF2
+	BrowserStop      Usage = 0xF3
+	BrowserSearch    Usage = 0xF4
+	BrowserRefresh   Usage = 0xFA
+	Calculator       Usage = 0xFB
+	BrowserFavorites Usage = 0xFC
+	Mail             Usage = 0xFD
+	MediaSelect      Usage = 0xFE
+	Computer         Usage = 0xFF
 
 	Help       Usage = 0x75
 	Menu       Usage = 0x76
@@ -187,18 +207,29 @@ var names = func() map[Usage]string {
 		End: "end", PageDown: "pagedown", Right: "right", Left: "left", Down: "down", Up: "up",
 		LeftCtrl: "ctrl", LeftShift: "shift", LeftAlt: "alt", LeftMeta: "meta",
 		RightCtrl: "rightctrl", RightShift: "rightshift", RightAlt: "rightalt", RightMeta: "rightmeta",
+		Application: "menu", NumLock: "numlock", NonUSBSlash: "iso", Help: "help",
+		KpSlash: "kpslash", KpAsterisk: "kpasterisk", KpMinus: "kpminus", KpPlus: "kpplus",
+		KpEnter: "kpenter", KpPeriod: "kpperiod", KpComma: "kpcomma", KpEqual: "kpequal", Kp0: "kp0",
+		Intl1: "intl1", Intl2: "intl2", Intl3: "intl3", Intl4: "intl4", Intl5: "intl5",
+		Lang1: "lang1", Lang2: "lang2", Lang3: "lang3", Lang4: "lang4",
+		Mute: "mute", VolumeUp: "volumeup", VolumeDown: "volumedown",
+		MediaPlay: "play", MediaStop: "stop", MediaPrevious: "previous", MediaNext: "next", MediaSelect: "media",
+		BrowserHome: "browserhome", BrowserBack: "browserback", BrowserForward: "browserforward",
+		BrowserStop: "browserstop", BrowserSearch: "browsersearch", BrowserRefresh: "browserrefresh",
+		BrowserFavorites: "browserfavorites", Mail: "mail", Computer: "computer", Calculator: "calculator",
 	}
 	for i := Usage(0); i < 26; i++ {
 		m[A+i] = string(rune('a' + i))
 	}
 	for i := Usage(0); i < 9; i++ {
 		m[Num1+i] = string(rune('1' + i))
+		m[Kp1+i] = "kp" + string(rune('1'+i))
 	}
 	m[Num0] = "0"
 	for i := Usage(0); i < 12; i++ {
 		m[F1+i] = "f" + itoa(int(i)+1)
 	}
-	for i := Usage(0); i < 8; i++ {
+	for i := Usage(0); i < 12; i++ {
 		m[F13+i] = "f" + itoa(int(i)+13)
 	}
 	return m
@@ -221,11 +252,18 @@ var byName = func() map[string]Usage {
 }()
 
 func ByName(s string) (Usage, bool) {
-	u, ok := byName[s]
-	return u, ok
+	if u, ok := byName[s]; ok {
+		return u, true
+	}
+	return byScanName(s)
 }
 
-func Name(u Usage) string { return names[u] }
+func Name(u Usage) string {
+	if sc, ok := u.raw(); ok {
+		return sc.name()
+	}
+	return names[u]
+}
 
 func itoa(n int) string {
 	if n < 10 {

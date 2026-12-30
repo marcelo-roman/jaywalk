@@ -125,10 +125,12 @@ func (v *view) drawTab(c *canvas, b box, tab int) box {
 		if !e.Draft.SameCharacters() {
 			physical = 1
 		}
-		pairs := []string{w.NoSwap, "Ctrl ↔ Win", "Alt ↔ Win", "Ctrl ↔ Alt"}
+		pairs := []string{w.NoSwap, "Ctrl ↔ Cmd", "Alt ↔ Cmd", "Ctrl ↔ Alt"}
+		keys := part(v.px(300), func(at box) { v.drawFilled(c, idRemapField, "capslock = escape", e.Draft.Remap, at) })
 		return v.drawLines(c, b,
 			v.choice(idTyping, "", w.Typing, detail, []string{w.SameCharacters, w.SameKeys}, physical, c),
 			v.choice(idSwap, "", w.SwapKeys, w.SwapKeysDetail, pairs, max(slices.Index(swaps, strings.ToLower(e.Draft.Swap)), 0), c),
+			card{Title: w.Remap, Detail: w.RemapDetail, Width: keys.width, Draw: keys.draw},
 		)
 	}
 	cue := w.AddressOf

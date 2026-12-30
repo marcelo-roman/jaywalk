@@ -151,9 +151,40 @@ server:
 | `wheel_speed` | `1` | How much the wheel scrolls there, from `0.1` to `10` |
 | `reverse_wheel` | `false` | The wheel scrolls the other way there |
 | `keyboard` | — | `physical` sends the same key instead of the same character, as [in the client](#keyboard) |
-| `swap` | — | `ctrl-win`, `alt-win` or `ctrl-alt`: the two keys trade places there. For a Mac, whose shortcuts use another key |
+| `swap` | — | `ctrl-win`, `alt-win` or `ctrl-alt`: the two keys trade places there. For a Mac, where `win` is Cmd and `alt` is Option: with `ctrl-win`, Ctrl+C copies on the Mac |
+| `remap` | — | Keys that act as another key on this machine, as `key = key`, separated by commas. See [Key mapping](#key-mapping) |
 | `address` | — | The address for Remote Desktop, shared folders and SSH. Without it, the one that the machine connected from |
 | `last_address`, `hardware_address` | — | Written by the program: where the machine was the last time, and the address of its network card, for waking it up |
+
+### Key mapping
+
+```yaml
+server:
+  machines:
+    notebook:
+      remap: capslock = escape, f9 = printscreen, scan-e05f = f13
+```
+
+The first key is the one on the keyboard. The second is the one that the machine
+receives. `remap` has priority over `swap`. In the window: **Properties** of the
+machine, tab **Keyboard**.
+
+| Keys | Names |
+|---|---|
+| Letters and digits | `a` to `z`, `0` to `9` |
+| Function | `f1` to `f24` |
+| Modifiers | `ctrl`, `shift`, `alt`, `meta` (Windows or Cmd), `rightctrl`, `rightshift`, `rightalt`, `rightmeta` |
+| Editing | `enter`, `escape`, `backspace`, `tab`, `space`, `insert`, `delete`, `home`, `end`, `pageup`, `pagedown`, `up`, `down`, `left`, `right` |
+| Symbols | `minus`, `equal`, `leftbracket`, `rightbracket`, `backslash`, `semicolon`, `quote`, `grave`, `comma`, `period`, `slash`, `iso` (the key beside the left Shift) |
+| Locks and system | `capslock`, `numlock`, `scrolllock`, `printscreen`, `pause`, `menu`, `help` |
+| Number pad | `kp0` to `kp9`, `kpenter`, `kpplus`, `kpminus`, `kpasterisk`, `kpslash`, `kpperiod`, `kpcomma`, `kpequal` |
+| Media | `mute`, `volumeup`, `volumedown`, `play`, `stop`, `previous`, `next`, `media` |
+| Applications | `browserhome`, `browserback`, `browserforward`, `browserstop`, `browsersearch`, `browserrefresh`, `browserfavorites`, `mail`, `computer`, `calculator` |
+| Languages | `intl1` to `intl5`, `lang1` to `lang4` |
+| Any other key | `scan-` and the scan code, as `scan-5a` or `scan-e05f`. The log shows this name the first time that the key is pressed |
+
+The `Fn` key of a notebook is handled by the keyboard and is not sent to the
+system. The key that `Fn` produces, such as volume or `Home`, is sent.
 
 ## `client:`
 
@@ -178,7 +209,9 @@ client:
 
 Useful when the keyboard is a Mac one and the machine is Windows. It applies to
 both sides of the keyboard, and it happens on the client, at replay time, so
-each machine can have a different mapping from the same server.
+each machine can have a different mapping from the same server. Map `capslock`,
+`numlock` and `scrolllock` with `remap` on the server, not here: the server keeps
+these three keys in the same state on both machines.
 
 ### `keyboard:`
 

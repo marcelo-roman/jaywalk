@@ -33,6 +33,8 @@ var toScan = map[Usage]ScanCode{
 	KpComma: {0x7E, false}, Intl1: {0x73, false}, Intl2: {0x70, false}, Intl3: {0x7D, false},
 	Intl4: {0x79, false}, Intl5: {0x7B, false},
 	F17: {0x68, false}, F18: {0x69, false}, F19: {0x6A, false}, F20: {0x6B, false},
+	F21: {0x6C, false}, F22: {0x6D, false}, F23: {0x6E, false}, F24: {0x76, false},
+	Lang1: {0x72, false}, Lang2: {0x71, false}, Lang3: {0x78, false}, Lang4: {0x77, false},
 
 	KpEnter: {0x1C, true}, RightCtrl: {0x1D, true}, KpSlash: {0x35, true},
 	PrintScreen: {0x37, true}, RightAlt: {0x38, true}, Home: {0x47, true}, Up: {0x48, true},
@@ -41,17 +43,32 @@ var toScan = map[Usage]ScanCode{
 	LeftMeta: {0x5B, true}, RightMeta: {0x5C, true}, Application: {0x5D, true},
 	MediaPlay: {0x22, true}, MediaStop: {0x24, true}, MediaPrevious: {0x10, true}, MediaNext: {0x19, true},
 	Mute: {0x20, true}, VolumeDown: {0x2E, true}, VolumeUp: {0x30, true},
+	BrowserHome: {0x32, true}, BrowserBack: {0x6A, true}, BrowserForward: {0x69, true},
+	BrowserStop: {0x68, true}, BrowserSearch: {0x65, true}, BrowserRefresh: {0x67, true},
+	BrowserFavorites: {0x66, true}, Mail: {0x6C, true}, MediaSelect: {0x6D, true},
+	Computer: {0x6B, true}, Calculator: {0x21, true},
+}
+
+var alsoScan = map[ScanCode]Usage{
+	{0x36, true}: RightShift, {0x45, true}: NumLock, {0x54, false}: PrintScreen,
+	{0xF2, false}: Lang1, {0xF1, false}: Lang2,
 }
 
 var fromScan = func() map[ScanCode]Usage {
-	m := make(map[ScanCode]Usage, len(toScan))
+	m := make(map[ScanCode]Usage, len(toScan)+len(alsoScan))
 	for u, s := range toScan {
+		m[s] = u
+	}
+	for s, u := range alsoScan {
 		m[s] = u
 	}
 	return m
 }()
 
 func ToScanCode(u Usage) (ScanCode, bool) {
+	if s, ok := u.raw(); ok {
+		return s, true
+	}
 	s, ok := toScan[u]
 	return s, ok
 }
@@ -61,12 +78,33 @@ func FromScanCode(code uint16, extended bool) (Usage, bool) {
 	return u, ok
 }
 
-var soundKeys = map[uint32]Usage{
+var namedKeys = map[uint32]Usage{
+	0x03: Pause, 0x13: Pause,
+	0xA6: BrowserBack, 0xA7: BrowserForward, 0xA8: BrowserRefresh, 0xA9: BrowserStop,
+	0xAA: BrowserSearch, 0xAB: BrowserFavorites, 0xAC: BrowserHome,
 	0xAD: Mute, 0xAE: VolumeDown, 0xAF: VolumeUp,
 	0xB0: MediaNext, 0xB1: MediaPrevious, 0xB2: MediaStop, 0xB3: MediaPlay,
+	0xB4: Mail, 0xB5: MediaSelect, 0xB6: Computer, 0xB7: Calculator,
 }
 
-func FromSoundKey(code uint32) (Usage, bool) {
-	u, ok := soundKeys[code]
-	return u, ok
+var withoutScan = map[uint32]Usage{
+	0x21: PageUp, 0x22: PageDown, 0x23: End, 0x24: Home, 0x25: Left, 0x26: Up, 0x27: Right, 0x28: Down,
+	0x2C: PrintScreen, 0x2D: Insert, 0x2E: Delete, 0x5B: LeftMeta, 0x5C: RightMeta, 0x5D: Application,
+	0x6F: KpSlash, 0x90: NumLock, 0xA1: RightShift, 0xA3: RightCtrl, 0xA5: RightAlt,
+}
+
+const CharacterPacket = 0xE7
+
+func FromWindows(key, scan uint32, extended bool) (Usage, bool) {
+	if u, ok := namedKeys[key]; ok {
+		return u, true
+	}
+	if key == CharacterPacket || scan > 0xFF {
+		return None, false
+	}
+	if scan == 0 {
+		u, ok := withoutScan[key]
+		return u, ok
+	}
+	return FromScanCode(uint16(scan), extended)
 }

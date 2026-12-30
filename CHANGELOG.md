@@ -4,6 +4,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed
+
+- After Ctrl+Alt+Del, Win+L or a window opened as administrator, Ctrl, Alt or Win stayed pressed on the other machine, and every key became a shortcut.
+- Right Shift, Num Lock, Ctrl+Pause and Alt+Print Screen of a Windows keyboard were not sent.
+- Num Lock, Caps Lock and Scroll Lock had a different state on each machine. The number pad typed `End` and arrows instead of digits. Between Windows machines, the state is now the same.
+- Keys sent without a scan code, as remapping programs do, were not sent.
+
+### Added
+
+- Key mapping for each machine: **Properties**, tab **Keyboard**, or `remap` in the settings file.
+- Browser, mail, calculator and media player keys, `F21` to `F24`, and the Korean and Japanese language keys.
+- Keys that Jaywalk does not know are sent by their scan code between Windows machines. The log shows the name to use in the key mapping.
+- Print Screen, Scroll Lock, Pause, Insert and Menu on a controlled Mac.
+
+### Changed
+
+- **Swap keys** shows the names of the Mac keys: Ctrl ↔ Cmd, Alt ↔ Cmd, Ctrl ↔ Alt.
+
 ## [1.0.0] - 2026-12-29
 
 First version. Jaywalk was called flit before, and the two do not talk to each other: update every machine at once.

@@ -69,6 +69,102 @@ func TestTheKeysOfAMachineAreSwapped(t *testing.T) {
 	}
 }
 
+func TestAMappedKeyArrivesAsTheOther(t *testing.T) {
+	swaps, err := config.Machine{Remap: "capslock = ctrl, a = b"}.Swaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, sent := onNote(t, Treatment{Swaps: swaps})
+	s.onKey(platform.Event{Usage: hid.A, Down: true, Text: "a"})
+	s.onKey(platform.Event{Usage: hid.A})
+	s.onKey(platform.Event{Usage: hid.CapsLock, Down: true})
+	s.onKey(platform.Event{Usage: hid.C, Down: true, Text: "c"})
+	s.onKey(platform.Event{Usage: hid.CapsLock})
+	want := []wire.Message{
+		wire.Key{Usage: hid.B, Down: true},
+		wire.Key{Usage: hid.B},
+		wire.Key{Usage: hid.LeftCtrl, Down: true, Mods: hid.ModLeftCtrl},
+		wire.Key{Usage: hid.C, Down: true, Mods: hid.ModLeftCtrl, Text: "c"},
+		wire.Key{Usage: hid.LeftCtrl},
+	}
+	if got := sent(); !slices.Equal(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestAKeyThatBecomesShiftChangesTheCharacterThere(t *testing.T) {
+	swaps, err := config.Machine{Remap: "f9 = shift"}.Swaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, sent := onNote(t, Treatment{Swaps: swaps})
+	s.onKey(platform.Event{Usage: hid.F9, Down: true})
+	s.onKey(platform.Event{Usage: hid.A, Down: true, Text: "a"})
+	want := []wire.Message{
+		wire.Key{Usage: hid.LeftShift, Down: true, Mods: hid.ModLeftShift},
+		wire.Key{Usage: hid.A, Down: true, Mods: hid.ModLeftShift},
+	}
+	if got := sent(); !slices.Equal(got, want) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestAMappedKeyThatIsHeldCrossesAsTheOther(t *testing.T) {
+	swaps, err := config.Machine{Remap: "capslock = ctrl"}.Swaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, sent := onNote(t, Treatment{Swaps: swaps})
+	s.goHome()
+	sent()
+	s.onKey(platform.Event{Usage: hid.CapsLock, Down: true})
+	s.visit("note")
+	if got := sent(); !slices.Contains(got, wire.Message(wire.Key{Usage: hid.LeftCtrl, Down: true, Mods: hid.ModLeftCtrl})) {
+		t.Errorf("got %+v", got)
+	}
+}
+
+func TestTheLockKeysOfTheServerFollowTheOnesOfTheMachine(t *testing.T) {
+	swaps, err := config.Machine{Remap: "capslock = escape"}.Swaps()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := onNote(t, Treatment{Swaps: swaps})
+	lamps := s.cap.(platform.Locker)
+	s.onKey(platform.Event{Usage: hid.NumLock, Down: true})
+	s.onKey(platform.Event{Usage: hid.NumLock, Down: true})
+	s.onKey(platform.Event{Usage: hid.NumLock})
+	if got := lamps.Locks(); got != platform.NumLock {
+		t.Errorf("one press of Num Lock, repeated by the keyboard, left %b", got)
+	}
+	s.onKey(platform.Event{Usage: hid.CapsLock, Down: true})
+	if got := lamps.Locks(); got != platform.NumLock {
+		t.Errorf("Caps Lock is Escape there, and left %b", got)
+	}
+	s.goHome()
+	s.onKey(platform.Event{Usage: hid.ScrollLock, Down: true})
+	if got := lamps.Locks(); got != platform.NumLock {
+		t.Errorf("at home the system itself takes care of the key, and it left %b", got)
+	}
+}
+
+func TestTheMachineLearnsTheLockKeysWhenThePointerEnters(t *testing.T) {
+	s, sent := onNote(t, Treatment{})
+	s.goHome()
+	sent()
+	s.cap.(platform.Locker).SetLocks(platform.NumLock | platform.CapsLock)
+	s.visit("note")
+	for _, m := range sent() {
+		if e, ok := m.(wire.Enter); ok {
+			if !e.HasLocks || platform.Locks(e.Locks) != platform.NumLock|platform.CapsLock {
+				t.Errorf("got %+v", e)
+			}
+			return
+		}
+	}
+	t.Error("the pointer did not enter")
+}
+
 func TestAKeyGoesStraightToAMachine(t *testing.T) {
 	s := lone(t)
 	ses := note()

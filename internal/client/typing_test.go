@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
 	"github.com/marcelo-roman/jaywalk/internal/platform/fake"
 	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
@@ -124,5 +125,22 @@ func TestAPausedClientReplaysNothing(t *testing.T) {
 	c.enter(nil, wire.Enter{AreaW: 10, AreaH: 10})
 	if got := calls(t, in); len(got) != 0 || c.here {
 		t.Errorf("got %v, here is %v", got, c.here)
+	}
+}
+
+func TestTheLockKeysFollowTheServer(t *testing.T) {
+	in := &fake.LockInjector{Injector: fake.NewInjector(desktop), On: platform.CapsLock}
+	c, err := New(Options{Name: "cli", Secret: []byte("s"), Injector: in, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := pipe(t)
+	c.enter(conn, wire.Enter{AreaW: 10, AreaH: 10})
+	if in.On != platform.CapsLock {
+		t.Errorf("a server that says nothing about them changed them to %b", in.On)
+	}
+	c.enter(conn, wire.Enter{AreaW: 10, AreaH: 10, HasLocks: true, Locks: uint8(platform.NumLock)})
+	if in.On != platform.NumLock {
+		t.Errorf("got %b", in.On)
 	}
 }

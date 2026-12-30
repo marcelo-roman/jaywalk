@@ -5,6 +5,7 @@ import (
 
 	"github.com/marcelo-roman/jaywalk/internal/geom"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
+	"github.com/marcelo-roman/jaywalk/internal/platform"
 	"github.com/marcelo-roman/jaywalk/internal/wire"
 )
 
@@ -62,7 +63,7 @@ func (s *Server) mayCross() bool {
 	if s.locked || s.paused.Load() {
 		return false
 	}
-	if s.opts.Rules.WithCtrl && s.mods()&hid.ModCtrl == 0 {
+	if s.opts.Rules.WithCtrl && s.mods(nil)&hid.ModCtrl == 0 {
 		return false
 	}
 	return s.opts.Rules.SwitchWhileHeld || len(s.held) == 0
@@ -165,10 +166,14 @@ func (s *Server) crossTo(name string, at geom.Point, inputFrom geom.Side) {
 	s.where.Store(name)
 	s.pos = at
 	area := s.boundsOf(name)
-	ses.send(wire.Enter{
+	enter := wire.Enter{
 		X: at.X, Y: at.Y,
 		AreaX: area.X, AreaY: area.Y, AreaW: area.W, AreaH: area.H,
-	})
+	}
+	if l, ok := s.cap.(platform.Locker); ok {
+		enter.Locks, enter.HasLocks = uint8(l.Locks()), true
+	}
+	ses.send(enter)
 	s.replayHeld(ses)
 	s.log.Info("pointer crossed", "from", from, "to", name, "at", at)
 }
@@ -184,10 +189,9 @@ func (s *Server) arrived(name string) {
 }
 
 func (s *Server) replayHeld(ses *session) {
-	mods := s.mods()
 	for u := range s.keys {
-		if hid.IsModifier(u) {
-			ses.send(s.treated(wire.Key{Usage: u, Down: true, Mods: mods}))
+		if k := s.treated(wire.Key{Usage: u, Down: true, Mods: s.mods(nil)}).(wire.Key); hid.IsModifier(k.Usage) {
+			ses.send(k)
 		}
 	}
 	for b := range s.held {
