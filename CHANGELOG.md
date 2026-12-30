@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-30
+
+### Added
+
+- Installation with one command, without Go: `curl -fsSL https://marceloroman.com.br/jaywalk/install.sh | sh` on Linux, and `irm https://marceloroman.com.br/jaywalk/install.ps1 | iex` on Windows.
+- Files for Linux in the release, for x64 and ARM64.
+
 ### Fixed
 
 - On a Windows server, the pointer no longer jumps to the middle of the screen when it returns from another machine.
@@ -60,5 +67,6 @@ First version. Replaces flit, the previous name of the project. The two are not 
 - Automatic updates on Windows, verified with `SHA256SUMS.txt`. Options: automatic, notify or off.
 - List of components of each release, in [CycloneDX](https://cyclonedx.org) format.
 
-[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/marcelo-roman/jaywalk/releases/tag/v1.0.0

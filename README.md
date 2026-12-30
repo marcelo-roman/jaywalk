@@ -66,7 +66,13 @@ closed. [Protocol](docs/protocol.md) has the details.
 
 ### Windows
 
-Download the installer from the [latest release](https://github.com/marcelo-roman/jaywalk/releases/latest):
+Run this in PowerShell to download and open the installer:
+
+```powershell
+irm https://marceloroman.com.br/jaywalk/install.ps1 | iex
+```
+
+Or download it from the [latest release](https://github.com/marcelo-roman/jaywalk/releases/latest):
 `x64` for most computers, `arm64` for Windows on ARM.
 
 1. Install Jaywalk on every machine. In the installer, choose **Server** on the
@@ -106,15 +112,27 @@ See [Permissions](docs/permissions.md#macos).
 
 ### Linux
 
-Client only, on Wayland and X11. Requires [Go](https://go.dev/dl/) 1.27 or later.
+Client only, on Wayland and X11, x64 and ARM64.
 
 ```bash
-go install github.com/marcelo-roman/jaywalk/cmd/jaywalk@latest
+curl -fsSL https://marceloroman.com.br/jaywalk/install.sh | sh
 ```
 
-1. Allow access to [`/dev/uinput`](docs/permissions.md#linux).
+1. Allow access to [`/dev/uinput`](docs/permissions.md#linux). The script offers to do it.
 2. Run `jaywalk pair` and add the machine on the server.
 3. Run `jaywalk client`.
+
+### Install scripts
+
+- The scripts download the files of the release from GitHub and verify their SHA-256.
+  Source: [install.sh](scripts/install.sh) and [install.ps1](scripts/install.ps1).
+- On Linux, the program goes to `~/.local/bin`, without `sudo`. To remove it,
+  delete `~/.local/bin/jaywalk`.
+- To update, run the command again. On Windows, Jaywalk also updates itself.
+- Settings: `JAYWALK_VERSION` installs a specific version. `JAYWALK_FOLDER` changes the
+  folder on Linux. On Windows, `JAYWALK_ROLE`, with `server` or `client`,
+  installs without the wizard.
+- Version 1.0.1 has no file for macOS, so `install.sh` does not work there yet.
 
 ## Command line
 

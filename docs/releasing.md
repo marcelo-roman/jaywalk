@@ -19,7 +19,11 @@ flowchart LR
     tag --> notes[Check release notes]
     ci --> installer[Build x64 and ARM64<br/>installers and .zip]
     notes --> installer
+    ci --> archives[Build .tar.gz for<br/>Linux and macOS]
+    notes --> archives
     installer --> test[Install, open, update<br/>and uninstall x64]
+    archives --> script[Install with<br/>install.sh]
+    script --> publish
     test --> publish[Publish release,<br/>SHA256SUMS.txt and SBOM]
 ```
 
@@ -27,7 +31,13 @@ flowchart LR
 - A tag with a suffix, such as `v1.1.0-beta.1`, creates a pre-release. Without its own section, it uses the notes of the final version or `Unreleased`.
 - Installed copies check for a release every 12 hours, verify it with `SHA256SUMS.txt` and install it. Pre-releases are ignored.
 - Never move or reuse a tag. If a release is broken, publish a new version.
-- macOS has no package. Install with `go install`.
+- The macOS files have no Apple certificate. `install.sh` works because `curl` does not mark the file as downloaded. A file downloaded with the browser is blocked by Gatekeeper.
+
+## Install scripts
+
+`https://marceloroman.com.br/jaywalk/install.sh` and `install.ps1` are copies of [`scripts/install.sh`](../scripts/install.sh) and [`scripts/install.ps1`](../scripts/install.ps1) of `main`. The publication of the site copies them: publish it again after a change.
+
+`scripts/downloads.sh` shows the downloads of each file. Each script downloads its own list of hashes, `install-sh.sha256` or `install-ps1.sha256`, so the counters of these files show the installs with a command.
 
 ## Signing
 
