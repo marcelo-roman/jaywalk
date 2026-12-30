@@ -94,7 +94,7 @@ func (c *Capture) Close() error {
 
 func (c *Capture) Move(dx, dy int32) {
 	c.mu.Lock()
-	e := platform.Event{Kind: platform.MouseMove, DX: dx, DY: dy}
+	e := platform.Event{Kind: platform.MouseMove, DX: dx, DY: dy, Away: c.grabbed}
 	if !c.grabbed {
 		c.cursor = c.bounds.Clamp(geom.Point{X: c.cursor.X + dx, Y: c.cursor.Y + dy})
 		e.Pos = c.cursor

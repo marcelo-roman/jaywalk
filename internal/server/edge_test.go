@@ -81,3 +81,17 @@ func TestWithNoWaitTheFirstPushCrosses(t *testing.T) {
 		t.Error("it did not cross")
 	}
 }
+
+func TestAMoveFromBeforeTheReturnDoesNotCrossAgain(t *testing.T) {
+	s, _ := beside(t)
+	s.opts.Rules = Rules{}
+	s.layout.Move("note", geom.Rect{X: -1920, Y: 0, W: 1920, H: 1080}, "srv")
+	s.onMove(platform.Event{Kind: platform.MouseMove, DX: -30, Away: true})
+	if s.active != "srv" {
+		t.Fatal("a move without a position took the pointer to the machine on the left")
+	}
+	s.onMove(platform.Event{Kind: platform.MouseMove, Pos: geom.Point{X: 0, Y: 500}, DX: -30})
+	if s.active != "note" {
+		t.Error("a move at the edge should cross")
+	}
+}
