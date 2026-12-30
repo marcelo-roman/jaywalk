@@ -1,74 +1,67 @@
 # Discovery
 
-The server announces itself as `_jaywalk._tcp` over mDNS, and a client with no
-address goes looking:
+The server announces the service `_jaywalk._tcp` with mDNS. A client without a
+configured address searches for it:
 
 ```
 $ jaywalk discover
 mba              192.168.0.55:24801    mba,dell,studio
 ```
 
-The client also asks the DNS for the record `_jaywalk._tcp` in the domains that
-the computer already uses. Everything that answers goes to one list, in the page
-Connection of the window. The same address under two names is one server.
+The client also queries the DNS record `_jaywalk._tcp` in the domains configured on the
+computer. The results form one list, in **Settings > Connection**. The same address with
+two names is one server.
 
-A machine that was not added yet looks for servers too, and introduces itself to
-each one. That is how it gets into the list of **Add machine** without opening a
-port. Another server shows up in that list by its own announcement.
+A machine that is not paired connects to each server found and waits. The list of **Add
+machine** shows these machines, so they do not need an open port. Other servers appear in
+the list through their own announcement.
 
-This matters most where names do not help. A Mac answers to `name.local` out of
-the box; a Windows machine does not announce its own name at all. With Jaywalk
-announcing, it stops mattering which side the server is on.
+## Security
 
-## What it is, and is not
+Discovery provides only an address. A connection requires a valid key, and a key is
+created only when a user accepts on one machine and confirms on the other. A false server
+on the network causes failed connection attempts and has no other effect.
 
-The responder is Jaywalk's own — `internal/mdns`, no library — and it answers only
-for names under `_jaywalk._tcp`. That is deliberate: it has to live alongside
-Bonjour on macOS and whatever Windows already has, without claiming to be a
-general responder for the machine.
+The mDNS responder (`internal/mdns`) answers only for `_jaywalk._tcp`. It works together
+with Bonjour and the Windows responder.
 
-**Discovery is not trust.** Whoever answers only states an address. Anyone
-without a key does not get past the handshake, and a key is only given after
-somebody accepts on one machine and confirms on the other. A fake server on the network
-makes a client try and give up, and nothing more.
+## Settings
 
-Controls:
+| Setting | Effect |
+|---|---|
+| `client.server: <name>` | Selects one server when several answer |
+| `client.connect: <address>` | Uses a fixed address, without discovery |
+| `server.advertise: false` | Disables the announcement. Clients need `connect` |
 
-- `client.server: <name>` picks one when several answer.
-- `server.advertise: false` turns the announcement off; clients then need
-  `connect:` with an address.
+The server checks its network addresses every 5 seconds and repeats the announcement when
+they change.
 
-The server checks the addresses of the computer every 5 seconds. When they change,
-or when the network was not ready as Jaywalk started, it announces itself again.
+## Corporate DNS
 
-## With the DNS of a company
-
-mDNS does not leave the local network. Where the server is on another one, a
-record in the DNS is enough, and nobody writes an address:
+mDNS works only on the local network. For a server on another network, create an SRV
+record:
 
 ```
 _jaywalk._tcp.example.com.  3600  IN  SRV  0 0 24801 desk.example.com.
 ```
 
-The client looks in the suffixes of its network connections and in the domain of
-the computer. `nslookup -type=SRV _jaywalk._tcp.example.com` shows what it will
-find. The firewall of the server must allow that other network: the rule of the
-installer allows only the local one.
+The client searches the DNS suffixes of the network connections and the domain of the
+computer. To check the record:
 
-## Where it fails
+```
+nslookup -type=SRV _jaywalk._tcp.example.com
+```
 
-Not every network allows it. Two traps that turn up in practice:
+The firewall rule created by the installer allows only the local network. Allow the other
+network on the server.
 
-**A tunnel steals the multicast route.** With Tailscale, Zscaler and the like,
-the route for `224.0.0.0/4` tends to point at the `utun` interface, and the
-question disappears into the tunnel. Jaywalk sends on every interface for exactly
-this reason, but a Wi-Fi network that filters client multicast still kills the
-outbound half.
+## Problems
 
-**Multicast is often one-way.** A machine can be discoverable and still be
-unable to discover anyone — the announcements it sends arrive, and the ones it
-asks for never come back. It looks like a broken responder and it is a broken
-network path.
+| Cause | Symptom |
+|---|---|
+| VPN or tunnel (Tailscale, Zscaler) with the route for `224.0.0.0/4` | Queries go to the tunnel. Jaywalk sends on all interfaces to avoid this |
+| Wi-Fi network that filters multicast between clients | No server is found |
+| Multicast in only one direction | Other machines find this one, but it does not find them |
 
-When either happens, `connect: <ip>` settles it, and `jaywalk server -v` shows
-which interfaces the announcement actually went out on.
+Solution: set `client.connect` with the address of the server. `jaywalk server -v` shows
+the interfaces used by the announcement.

@@ -1,0 +1,15 @@
+name: Feature · Recurso
+description: Suggest a feature · Sugira um recurso
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem · Problema
+      description: |
+        Current limitation and workaround.
+        Limitação atual e alternativa usada.
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes: { label: Proposed solution · Solução proposta }

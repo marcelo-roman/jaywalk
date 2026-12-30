@@ -1,72 +1,52 @@
 # Permissions
 
-Reading and injecting input is the privileged part. Each OS gates it
-differently, and the failure modes look nothing alike.
+Jaywalk reads and generates mouse and keyboard input. Each system controls this access
+in a different way.
 
 ## macOS
 
-Jaywalk needs **Accessibility**: System Settings → Privacy & Security →
-Accessibility, then switch the binary on. Without it, `jaywalk` says so and exits
-rather than running deaf.
+Jaywalk requires the **Accessibility** permission: System Settings → Privacy &
+Security → Accessibility. Without it, the program shows a message and exits.
 
-The grant is bound to the binary's **code signature**, which is the detail that
-costs the most time. With an ad-hoc signature (`codesign -s -`, what `make mac`
-does), the requirement the system stores is the hash of the file itself. Every
-rebuild is a different hash, so every rebuild is a stranger, and the permission
-has to be granted again — often after removing the stale entry with the minus
-button, because two entries with the same name cannot be told apart by eye.
+macOS links the permission to the **code signature** of the executable:
 
-With a **self-signed certificate** instead, the stored requirement becomes the
-identifier plus the certificate leaf, and it survives rebuilds. Make one once
-in Keychain Access → Certificate Assistant → Create a Certificate, as a
-self-signed code signing certificate, then:
+| Signature | Command | After a new build |
+|---|---|---|
+| Ad hoc | `make mac` | The permission is lost. Remove the old entry with the minus button and add the new one |
+| Self-signed certificate | `make dev JAYWALK_SIGN=jaywalk-dev` | The permission is kept |
 
-```bash
-make dev JAYWALK_SIGN=jaywalk-dev
-```
-
-See [Development](development.md) for how that fits the debug loop.
+To create the certificate: Keychain Access → Certificate Assistant → Create a
+Certificate, type **Code Signing**, self-signed. See
+[Development](development.md#debugging-in-vs-code).
 
 ## Windows
 
-Nothing to grant, but two limits are structural:
+No permission is required. Windows has these limits:
 
-**Windows does not deliver mouse and keyboard events to an ordinary process while
-an elevated window has the focus.** On the server, with Task Manager or a program
-opened as administrator in front, the pointer does not cross and the keys are not
-sent. On a client, an elevated window does not accept the keys. To use Jaywalk
-with these windows, run it as administrator on that machine.
+| Situation | Effect | Solution |
+|---|---|---|
+| A program running as administrator has the focus on the server | Windows does not report input to Jaywalk: the pointer does not cross and keys are not sent | Run Jaywalk as administrator on the server |
+| A program running as administrator has the focus on the client | The program does not accept the input | Run Jaywalk as administrator on the client |
+| `Ctrl+Alt+Del` and `Win+L` | Windows handles them before any program. Keys held at that moment are released on the client | None. This is a Windows security feature |
+| Files dragged from Explorer to Jaywalk running as administrator | Windows blocks the operation | Copy and paste the files |
 
-**`ctrl+alt+del` and `win+l` can never be intercepted.** They are the secure
-attention sequence; the OS handles them before any hook runs. This is a
-security property, not a gap to work around. The keys held at that moment are
-released on the other machine.
+### Lock screen
 
-The same rule stops files: Windows does not let you drag from Explorer to a
-program that runs as administrator.
+The lock screen and the UAC prompt use a separate desktop that is not accessible to
+normal programs. Input from another machine does not reach them. Unlock the machine with
+its own keyboard or with Remote Desktop.
 
-### The lock screen
-
-The lock screen and the question that asks for an administrator live on a
-separate, secure desktop that ordinary processes cannot touch. The mouse and
-keyboard of another machine do not get there: unlock a machine with its own
-keyboard, or with Remote Desktop.
-
-Reaching that desktop takes a process of the system inside the session of
-whoever is at the machine. flit had `jaywalk service install` for it, which ran
-the whole program as the system, window included, from a folder that the person
-can write to: a way for anyone at the machine to become the system. It is out
-until it is a small process of its own, installed where only an administrator
-writes. `jaywalk service remove` takes away one that was installed before.
+Access to that desktop requires a system service. Jaywalk does not have one, because a
+service that runs the whole program with system privileges allows privilege escalation.
+`jaywalk service remove` removes the service installed by versions before 1.0.0.
 
 ## Linux
 
-A Linux machine is always a **client**: there is no capture, and `jaywalk server`
-refuses.
+Linux machines can only be **clients**. `jaywalk server` exits with a message.
 
-The client asks the kernel for a mouse and a keyboard of its own through
-`/dev/uinput`, so it works the same on Wayland and on X11. Only root can open
-that file by default. This rule gives it to whoever is sitting at the machine:
+The client creates a virtual mouse and keyboard with `/dev/uinput`, on Wayland and X11.
+By default, only root can open this file. This rule gives access to the user of the
+active session:
 
 ```bash
 echo 'KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"' \
@@ -75,14 +55,11 @@ sudo udevadm control --reload
 sudo udevadm trigger --name-match=uinput
 ```
 
-Any program of that person can then type and click, which is what the rule is
-for. Delete the file to take it back.
+The rule applies to all programs of that user. To revoke the access, delete the file.
 
-The mouse sends positions instead of movements, and the acceleration of the
-desktop does not touch them. The size of the screen comes from the graphics
-card. With more than one monitor, Jaywalk takes them as side by side,
-because only the desktop knows where each one is.
+The mouse sends absolute positions, so the acceleration of the desktop has no effect.
+The screen size comes from the graphics card. With more than one monitor, Jaywalk
+considers them side by side, because the kernel does not report their positions.
 
-A board in USB gadget mode is a different kind of client: with `/dev/hidg0`
-present, it replays onto the machine it is plugged into, because there it *is*
-the keyboard and mouse.
+A board in USB gadget mode is also supported: if `/dev/hidg0` exists, the client sends
+the input to the computer connected to the board by USB.

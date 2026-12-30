@@ -1,81 +1,75 @@
-# One file, copied unchanged to every machine. Each one reads the half that
-# matches the role it was started with.
+# Example. Reference: docs/configuration.md
+# The same file can be copied to all machines. The server uses the server section and
+# each client uses the client section.
 
-# This machine's name in the layout. Without it, the hostname is used.
+# Name of this machine in the layout. Default: hostname.
 name: mba
 
-# Only for machines that are set up by hand. A machine that is added in the window,
-# or with `jaywalk pair`, gets a key of its own and does not need this.
-# Make it with `jaywalk keygen` and copy the file to every machine, or export
-# JAYWALK_SECRET. Outside this file is better: anyone who can read it can type on
-# your machine.
+# Shared secret, for manual setup. Create it with "jaywalk keygen" and copy the file to
+# each machine. Not required for machines added in the window or with "jaywalk pair".
+# The environment variable JAYWALK_SECRET has priority.
 secret_file: ~/.config/jaywalk/secret
 
-# What this machine does: server or client. Without it, a file with screens or a
-# listen address belongs to a server.
+# server or client. Default: server if the file has screens or a listen address.
 # role: server
 
-# The language of the window: en, pt-BR or es. Without it, the one of the system.
+# en, pt-BR or es. Default: system language.
 # language: en
 
-# Only Windows, with the installer: auto, notify or off.
+# auto, notify or off. Windows only, with the installer.
 updates: auto
 
-# Only Windows. The folder is where files from other machines go. Without it, the
-# downloads folder.
+# Windows only.
 share:
   clipboard: true
   files: true
+  # Destination of the received files. Default: downloads folder.
   # folder: ~/Downloads
 
 server:
   listen: 0.0.0.0:24801
 
-  # Announce as _jaywalk._tcp so a client finds this machine on its own.
-  # false turns it off, and then every client needs an address by hand.
+  # Announces the server on the network. With false, each client needs an address.
   advertise: true
 
-  # How long the pointer must rest against an edge before it crosses.
-  # 0 crosses immediately.
+  # Time that the pointer must stay at the edge before it crosses.
   edge_delay: 0ms
 
-  # By default the pointer does not cross with a button held, so dragging a
-  # window to the edge does not throw it onto another machine.
+  # Allows the pointer to cross with a mouse button pressed.
   switch_while_held: false
 
-  # Pins the pointer to the screen it is on. Empty disables it.
+  # Locks the pointer to the current screen. Default: disabled.
   lock_hotkey: ctrl+shift+f11
 
-  # Calls the pointer back to the server. This is the way out when a client
-  # freezes. Empty keeps the default, ctrl+alt+f12.
+  # Returns the pointer to the server. "off" disables it.
   home_hotkey: ctrl+alt+f12
 
-  # Stops sharing, and starts again. Empty keeps the default, off disables it.
+  # Pauses and resumes sharing. "off" disables it.
   pause_hotkey: ctrl+alt+f11
 
-  # The pointer does not cross at the corners, where the close button and the
-  # start menu are.
+  # Blocks the crossing at the corners of the screen.
   guard_corners: false
 
-  # The pointer only crosses on the second touch of the edge, or while Ctrl is held.
+  # Crosses only when the pointer touches the edge twice.
   double_tap: false
+
+  # Crosses only with Ctrl pressed.
   cross_with_ctrl: false
 
-  # Locking this machine locks the others too.
+  # Locks all machines when this one is locked.
   lock_together: false
 
-  # What is particular to a machine. The window writes this, in the properties of
-  # each screen.
+  # Settings of each machine. The window writes this section.
   # machines:
   #   studio:
   #     label: Living room
   #     hotkey: ctrl+alt+2
   #     pointer_speed: 1.5
   #     swap: ctrl-win
+  #     remap: capslock = escape
 
-  # Who sits on which side. Each neighbourhood is stated once: the way back is
-  # filled in for you. The window writes "desk" in its place, with the exact
-  # position of each screen.
+  # Position of the screens. Declare each connection once. The window writes "desk"
+  # with the exact positions.
   screens:
     mba:
       right: dell
@@ -83,24 +77,19 @@ server:
       down: studio
 
 client:
-  # Address of the server, host or host:port. Without a port, 24801 is used.
-  # "auto", or nothing here, makes the client look on the network instead of
-  # dialling a fixed address.
+  # Address of the server: host or host:port. "auto" searches the network.
   connect: auto
 
-  # Which server to look for, when more than one answers. Empty is fine when
-  # there is only one.
+  # Name of the server, when more than one answers.
   server: mba
 
+  # Interval between connection attempts.
   reconnect: 2s
 
-  # "physical" replays the same key instead of the same character, when the two
-  # keyboards have different layouts.
+  # physical sends the key instead of the character, for different layouts.
   # keyboard: physical
 
-  # Swap keys as they are replayed. Useful when the keyboard is a Mac one and
-  # the machine is Windows: command becomes ctrl and ctrl becomes command.
-  # It applies to both sides of the keyboard.
+  # Swaps keys on this client. For a Mac keyboard that controls a Windows machine.
   swap_keys:
     meta: ctrl
     ctrl: meta
