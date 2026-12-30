@@ -4,7 +4,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: build # the title of a pull request follows Conventional Commits
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci

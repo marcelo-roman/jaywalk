@@ -1,0 +1,38 @@
+name: Bug
+description: Report a problem · Relate um problema
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened · O que aconteceu
+      description: |
+        Steps to reproduce, expected result and actual result.
+        Passos para reproduzir, resultado esperado e resultado obtido.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Jaywalk version · Versão do Jaywalk
+      description: Settings > About, or `jaywalk version`. · Configurações > Sobre, ou `jaywalk version`.
+    validations: { required: true }
+  - type: textarea
+    id: machines
+    attributes:
+      label: Machines · Máquinas
+      description: |
+        System and role of each machine. On macOS and Linux, include the output of `jaywalk doctor`.
+        Sistema e função de cada máquina. No macOS e no Linux, inclua a saída de `jaywalk doctor`.
+      placeholder: |
+        desktop: Windows 11, server
+        notebook: macOS 15, client
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        The last lines of the log: a file in `%AppData%\jaywalk` on Windows, the terminal on macOS and Linux. Remove private names and addresses. Do not include the secret or keys.
+        As últimas linhas do log: um arquivo em `%AppData%\jaywalk` no Windows, o terminal no macOS e no Linux. Remova nomes e endereços privados. Não inclua o segredo nem as chaves.
+      render: text

@@ -1,12 +1,11 @@
 # Protocol
 
-One TCP connection per client for the mouse and the keyboard, and a second one for
-the clipboard and files, both sealed end to end. Everything below is
-`internal/wire`.
+Each client opens one TCP connection for the mouse and keyboard, and a second one for
+the clipboard and files. Both are encrypted. The implementation is in `internal/wire`.
 
 ## Handshake
 
-Both sides send the same 21 bytes at once, then read the other's:
+Both sides send 21 bytes and read the 21 bytes of the other side:
 
 ```
  0      3  4        5                     20
@@ -16,16 +15,13 @@ Both sides send the same 21 bytes at once, then read the other's:
   magic   version
 ```
 
-The magic is `PDCK` for a machine that has a key, and `JWPR` for one that has none
-yet and is only there to be [added](#pairing).
+The magic is `PDCK` for a machine that has a key, and `JWPR` for a machine in
+[pairing](#pairing). A different magic closes the connection. A different version fails
+with `ErrVersion`, which contains both versions.
 
-A peer whose magic does not match is not Jaywalk. A peer whose version does not
-match fails with `ErrVersion`, naming both versions, because two machines
-running different builds is the common cause.
-
-Then both sides send an X25519 public key, made for this connection alone and
-thrown away with it, and work out the number that only the two of them can
-(`dh`). The conversation is the hash of what was said so far, **client half first**:
+Both sides then send an X25519 public key created for this connection and calculate the
+shared value (`dh`). The conversation is the hash of the data exchanged so far, with the
+client data first:
 
 ```
 conversation = SHA-256("jaywalk session v2" ‖ client greeting ‖ server greeting
@@ -34,44 +30,42 @@ c2s = HKDF-SHA256(dh ‖ key, conversation, "jaywalk v2 client to server")
 s2c = HKDF-SHA256(dh ‖ key, conversation, "jaywalk v2 server to client")
 ```
 
-Each direction gets its own AES-256-GCM key, so a frame can never be replayed back
-at its sender. The key of the machine says who it is, and the numbers of the
-connection keep what was said: somebody who recorded the traffic and gets hold of
-the key later still cannot read the recording, and listening alone gives nothing to
-try guesses against.
+Each direction has its own AES-256-GCM key, so a frame cannot be returned to its sender.
+The machine key authenticates the machine. The X25519 keys provide forward secrecy: a
+recorded connection cannot be decrypted later with the machine key.
 
-There is no certificate and no identity beyond the key: whoever holds it is
-trusted, which is why the files are written `0600` and why discovery alone proves
-nothing. A machine that connects to somebody who pretends to be the server gives
-that somebody one frame to try guesses against, so a shared secret that a person
-typed has to be long: fewer than 16 characters is refused, and the ones that
-Jaywalk makes have 256 bits. The keys of pairing are always made by Jaywalk.
+There are no certificates. A machine with the key is trusted, so the key files have
+permission `0600`.
 
-The client does not say which key it uses. The server tries the ones it knows on
-the first frame, and the one that opens it says which machine this is. A machine
-can only use the name that its key belongs to. The shared secret, for machines
-set up by hand, opens the door to any name that has no key of its own and was not
-deleted. A key that nobody knows opens nothing, and the server hangs up. So does a
-key that is empty or shorter than 32 characters, which is never tried.
+A false server receives one frame that can be used to test guesses of the key. For this
+reason, a shared secret typed by a user must have at least 16 characters. Secrets and
+keys created by Jaywalk have 256 bits.
 
-A name has to be readable alone. The other monitors of `laptop` are called
-`laptop-2`, `laptop-3` and so on, so a machine called `laptop-2` is turned away
-with `Refused` while `laptop` is known, and the other way around. One of the two
-needs another name.
+Rules for keys:
 
-The server greets 64 connections at a time that have not shown a key yet, and
-closes the ones beyond that at once.
+- The client does not identify its key. The server tests the known keys with the first
+  frame, and the key that decrypts it identifies the machine.
+- A machine can use only the name linked to its key.
+- The shared secret accepts any name that has no key and was not removed.
+- An unknown key closes the connection.
+- A key with fewer than 32 characters is ignored.
+
+Rules for names: the additional monitors of `laptop` are named `laptop-2`, `laptop-3` and
+so on. A machine named `laptop-2` is refused with `Refused` if `laptop` is registered, and
+the opposite also applies.
+
+The server accepts 64 simultaneous connections without authentication and closes the
+others.
 
 ## Pairing
 
-A machine with no key looks for the servers on the network and connects to each
-one as a stranger. So the machine that is added needs no open port. A stranger
-never reaches the mouse, the keyboard or the files: it is a separate conversation
-that only knows the messages below.
+A machine without a key searches for servers and connects to each one. It does not need
+an open port. This connection accepts only the messages below, and has no access to the
+mouse, the keyboard or the files.
 
-Both sides exchange X25519 public keys, and everything after that is sealed. That
-keeps out whoever only listens, but not whoever sits in the middle, talking to
-both. The code is for that:
+Both sides exchange X25519 public keys, and the rest of the conversation is encrypted.
+This protects against passive listening. The code protects against an attacker between the
+two machines:
 
 ```
 server                                         machine
@@ -80,29 +74,31 @@ server                                         machine
          ◀──────────── random number B ──────────────── Nonce
   Nonce ─────────── random number A ───────▶   checks A against the Invite
   code = f(conversation, A, B)                 code = f(conversation, A, B)
-         ◀──────── a person accepted ────────────────── Consent
-  a person confirmed that the code is the same
-  Grant ─────────── the new key ───────────▶   writes it down
+         ◀──────── the user accepted ────────────────── Consent
+  the user confirmed that the codes match
+  Grant ─────────── the new key ───────────▶   stores the key
          ◀───────────────────────────────────────────── Kept
 ```
 
-The conversation is the hash of both greetings and both public keys, and the code
-is six digits taken from the hash of the conversation, A and B themselves. Somebody
-in the middle has two conversations, one with each side, so the two screens show
-different codes. They cannot look for numbers that make them equal either: A is
-fixed before B is known, and B is sent before A is shown, so neither side can work
-out the code while it can still choose its number. Both numbers have exactly 32
-bytes; anything else ends the attempt. What is left is luck, one in a million, and a
-machine takes one invitation every 3 seconds.
+The conversation is the hash of both greetings and both public keys. The code has six
+digits, taken from the hash of the conversation, A and B.
 
-A machine only shows the question when it is free: a client that is connected to
-its server, and a server that already has another machine on its desk, answer no
-without asking anybody. The question shows the address that asks. A server keeps at
-most 32 strangers waiting, two from the same address, and a name that is waiting
-cannot be taken by another address.
+An attacker between the machines has one conversation with each side, so the two screens
+show different codes. The attacker cannot choose numbers that produce the same code: A is
+fixed before B is known, and B is sent before A is revealed. The probability of equal
+codes is one in a million for each attempt, and a machine accepts one invitation every 3
+seconds. Numbers that do not have exactly 32 bytes end the pairing.
 
-The key is 256 bits, new for each machine, and never leaves the two of them. If
-`Kept` does not arrive, the server throws the key away.
+Limits:
+
+- A client connected to its server, and a server with other machines, refuse invitations
+  without showing them.
+- The request shows the address of the server.
+- A server keeps at most 32 machines waiting, and two for each address.
+- A name that is waiting cannot be used by another address.
+
+The key has 256 bits and is different for each machine. If `Kept` does not arrive, the
+server discards the key.
 
 ## Frames
 
@@ -113,13 +109,11 @@ The key is 256 bits, new for each machine, and never leaves the two of them. If
 └───────────┴──────────────────────────────────┘
 ```
 
-The length counts the sealed body only, and is capped at 64 KiB. The nonce is
-never sent: each side derives it from its own frame counter, which both sides
-increment in lockstep. A dropped or reordered frame therefore breaks the stream
-rather than being silently accepted — correct for a transport that is already
-ordered by TCP.
+The length is the size of the encrypted body, at most 64 KiB. The nonce is not sent: each
+side calculates it from its frame counter. A lost or reordered frame fails authentication
+and closes the connection. TCP already guarantees the order.
 
-`SetNoDelay(true)` is on. Every message is small and latency is the whole point.
+`SetNoDelay(true)` is enabled to reduce latency.
 
 ## Messages
 
@@ -130,134 +124,120 @@ The first byte of the plaintext is the type.
 | 1 | `Hello` | client → server | name, desktop rect, version, one rect per monitor, keyboard layout |
 | 2 | `Welcome` | server → client | the server's name, and a ticket for the second connection |
 | 3 | `Enter` | server → client | absolute landing point, the rect the pointer may walk in, and the state of Caps Lock, Num Lock and Scroll Lock when the server knows it |
-| 4 | `Leave` | server → client | nothing; the pointer is going home |
+| 4 | `Leave` | server → client | none. The pointer returns to the server |
 | 5 | `Mouse` | server → client | absolute X, Y |
-| 6 | `Button` | server → client | button number, up or down |
+| 6 | `Button` | server → client | button number, pressed or released |
 | 7 | `Wheel` | server → client | DX, DY |
 | 8 | `Key` | server → client | HID usage, or `0x8000` + scan code (`0x0100` for extended) for a key without one, up or down, modifier state, the character and whether it is a dead key |
-| 9 | `Reset` | server → client | release everything held |
+| 9 | `Reset` | server → client | release all pressed keys and buttons |
 | 10 | `Ping` | server → client | a stamp |
 | 11 | `Pong` | client → server | the same stamp |
-| 12 | `Bye` | either | a clean goodbye |
+| 12 | `Bye` | either | end of the connection |
 | 13 | `Layout` | server → client | the arrangement as text, one screen per line |
 | 14 | `MouseRel` | server → client | relative DX, DY |
-| 15 | `Pos` | client → server | where the pointer actually ended up |
+| 15 | `Pos` | client → server | final position of the pointer |
 | 16 | `State` | client → server | whether the client is paused |
 | 17 | `Share` | client → server | name and ticket; the first message of a second connection |
 | 18 | `Offer` | either | the start of a transfer: what it is, its size and the names |
-| 19 | `Answer` | either | accepted, or why not |
+| 19 | `Answer` | either | accepted, or the reason for the refusal |
 | 20 | `Chunk` | either | up to 32 KB of a transfer |
 | 21 | `Done` | either | the end of a transfer, or the reason it stopped |
-| 22 | `Removed` | server → client | this machine was deleted; its key no longer works |
+| 22 | `Removed` | server → client | this machine was removed and its key is not valid |
 | 23 | `Here` | either | pairing: name, version and whether it is a server |
 | 24 | `Invite` | server → machine | pairing: the hash of the number of the server |
 | 25 | `Nonce` | either | pairing: a random number |
-| 26 | `Consent` | machine → server | pairing: accepted or refused. From the server to a client, later on: its request for the mouse and keyboard was refused |
+| 26 | `Consent` | machine → server | pairing: accepted or refused. From the server to a client: the request to be the server was refused |
 | 27 | `Grant` | server → machine | pairing: the new key, and the port of the server |
-| 28 | `Kept` | machine → server | pairing: the key was written down |
-| 29 | `Lead` | server → client | this client is the server from now on: the arrangement, the settings of each machine and the keys of the others |
-| 30 | `Ready` | client → server | it is listening, and on which port, or why it cannot |
-| 31 | `Moved` | server → client | another machine has the mouse and keyboard now: its name and its address |
-| 32 | `Ask` | client → server | this machine wants the mouse and keyboard |
+| 28 | `Kept` | machine → server | pairing: the key was stored |
+| 29 | `Lead` | server → client | this client becomes the server: the arrangement, the settings of each machine and the keys of the others |
+| 30 | `Ready` | client → server | the port in use, or the reason for the failure |
+| 31 | `Moved` | server → client | the server changed: name and address of the new one |
+| 32 | `Ask` | client → server | request to be the server |
 | 33 | `Lock` | server → client | lock the session of this machine |
-| 34 | `Refused` | server → client | this machine is not let in, and why: `1` is a name that reads as a monitor of another machine, which is named |
+| 34 | `Refused` | server → client | connection refused, with the reason: `1` is a name conflict with a monitor of another machine, which is included |
 
-A side that does not know a message ignores it, and the fields that were added
-later are optional. Versions of Jaywalk that differ in these still work together.
+Unknown messages are ignored, and fields added after the first version are optional.
+Different versions of Jaywalk with the same protocol version work together.
 
 ### The arrangement
 
-`Layout` is text, so the window of a client can draw the desk without knowing how
-the server keeps it. A line is one of:
+`Layout` is text with one item on each line:
 
 ```
 aos 0 0 1920 1080 desktop        a screen: marks, x, y, width, height, name
 o 1920 240 1366 768 notebook
 x 4000 900 1280 800 studio
-n Living room<TAB>notebook       the name that a machine has on the desk
-m 0 0 1920 1080 desktop          a monitor of the server, when it has several
+n Living room<TAB>notebook       the display name of a machine
+m 0 0 1920 1080 desktop          a monitor of the server, if it has more than one
 ```
 
-The marks are `a` for where the pointer is, `o` for connected, `p` for paused, `s`
-for the server, `x` for switched off, and `-` when none applies. A line that a
-client does not know is skipped.
+Marks: `a` has the pointer, `o` connected, `p` paused, `s` server, `x` disabled, `-` none.
+Unknown lines are ignored.
 
-### Why `Key` carries modifiers
+### Modifiers in `Key`
 
-The usage says which physical key moved; `Mods` says what the server believes is
-held right now. A client that missed a key-down — it connected mid-chord, or a
-frame arrived while it was starting — would otherwise stay stuck with a phantom
-shift. On every key the client reconciles its own modifier state against `Mods`
-before replaying, which makes the stuck-modifier class of bug impossible rather
-than rare.
+The usage identifies the key. `Mods` contains the modifiers pressed on the server. Before
+reproducing a key, the client compares its own state with `Mods` and corrects it. A lost
+key event does not leave a modifier pressed.
 
-### Why `Key` carries a character
+### Character in `Key`
 
-The same key makes different characters on different layouts. The server sends
-both, and the client compares the character with the one its own layout would
-make. When they are equal, the key is replayed as it is, so programs that look at
-keys see a normal keyboard. When they are not, the client types the character.
+The same key produces different characters in different layouts. The server sends the key
+and the character. If the client's layout produces the same character, the client
+reproduces the key. Otherwise, it types the character.
 
-### Why a second connection
+### Second connection
 
-TCP delivers in order. A file in the same connection would hold every movement of
-the mouse behind it. The ticket is random, belongs to one client and proves that
-the second connection comes from the same machine as the first.
+TCP delivers data in order. In a single connection, a file would delay mouse events. The
+ticket is random, belongs to one client and confirms that the second connection comes from
+the same machine as the first.
 
-### Why both `Mouse` and `MouseRel`
+### `Mouse`, `MouseRel` and `Pos`
 
-`Mouse` is absolute and authoritative: it is what the server computed inside the
-client's rect. `MouseRel` carries the raw device delta, before any acceleration
-curve, so the client can apply its own sensitivity once instead of inheriting
-the server's. `Pos` closes the loop — the client reports where the pointer truly
-landed, because a client desktop can refuse a coordinate (a display went away,
-or the OS clamped it).
+- `Mouse` contains the absolute position calculated by the server.
+- `MouseRel` contains the movement reported by the device, without acceleration. The
+  client applies its own sensitivity.
+- `Pos` contains the real position on the client. It can differ from the calculated one if
+  a monitor was disconnected or the system limited the coordinate.
 
-The client sends `Pos` for every move that ends on an edge, which is where the
-server decides to cross, and at most every 50 ms anywhere else. Answering all of
-them would double the traffic of a 1000 Hz mouse for nothing.
+The client sends `Pos` when the pointer is at an edge and, elsewhere, at most every 50 ms.
+This limits the traffic of mice with a 1000 Hz rate.
 
-Moves that are already waiting to be sent, or already received, become one with
-the sum of their deltas. Nothing waits for company: a move that is alone goes at
-once, and a move never passes a key or a button.
+Movements waiting in the queue are combined into one. A movement without others in the
+queue is sent immediately. The order between movements, keys and buttons is kept.
 
-### Handing the mouse and keyboard over
+### Changing the server
 
-The server can stop being the server and let one of its clients take its place,
-without anybody pairing again:
+A client can become the server without a new pairing:
 
 ```
-old server                     the client that takes over            the other clients
-  Lead ── the plan ─────────▶  writes it down and starts listening
-       ◀───────────── Ready ─  the port, or why not
-  Moved ──────────────────────────────────────────────────────────▶  look for the new server
-  becomes a client of it
+old server                     new server                            other clients
+  Lead ── the plan ─────────▶  stores the plan and starts listening
+       ◀───────────── Ready ─  the port, or the reason for the failure
+  Moved ──────────────────────────────────────────────────────────▶  connect to the new server
+  becomes a client
 ```
 
-The plan is the arrangement, the settings of each machine and the keys of the other
-machines, so each of them is let in by the new server with the key it already has.
-The key between the two machines that trade places stays the same and is used the
-other way around. `Lead` and `Moved` only come from the server and inside the sealed
-connection: a machine obeys them from the server it already trusts, and from nobody
-else. The new server is trusted by the others because it shows the key that only the
-old server and each of them had.
+The plan contains the arrangement, the settings of each machine and the keys of the other
+machines. The new server accepts each machine with its current key. The key between the
+old and the new server is kept.
 
-The client reads the plan before it changes anything. Names that cannot be shown,
-a key that is not a key, a secret that is too short, an address or a shortcut that
-makes no sense, or a desk without the client itself, and the answer is `Ready` with
-the reason: nothing is written.
+`Lead` and `Moved` are accepted only from the current server, in the encrypted connection.
+The other clients authenticate the new server with their own keys.
 
-If `Ready` does not arrive in 10 seconds, or says no, nothing changes.
+The new server validates the plan before changing anything. Invalid names, keys, secrets,
+addresses or hotkeys, or an arrangement without the machine itself, are refused with the
+reason in `Ready`. If `Ready` contains an error or does not arrive in 10 seconds, nothing
+changes.
 
-A machine that had the mouse and keyboard keeps knowing the keys of the others. It
-was trusted with them, and handing over does not take that back. Deleting that
-machine and adding the others again makes new keys.
+The old server keeps the keys of the other machines. To revoke them, remove that machine
+and pair the others again.
 
-A client asks with `Ask`. The server shows the question to a person, who allows or
-refuses. A refusal goes back as `Consent`, and the same machine is not asked about
-again for a minute.
+A client requests the change with `Ask`. A user allows or refuses it on the server. A
+refusal is sent as `Consent`, and new requests from the same machine are ignored for one
+minute.
 
-### Liveness
+### Connection check
 
-The server sends `Ping` every 2s and gives up on a client after 8s. Giving up
-means the pointer comes home: a frozen client must never keep the keyboard.
+The server sends `Ping` every 2 seconds. A client that does not answer for 8 seconds is
+disconnected, and the pointer returns to the server.

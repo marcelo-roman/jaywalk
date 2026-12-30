@@ -1,31 +1,32 @@
 # Security
 
-Jaywalk lets one machine type and click on another, so a weakness in it matters.
+Jaywalk allows one machine to control the mouse and keyboard of others. This page describes
+how to report a vulnerability and the security model.
 
-## Reporting a weakness
+## Report a vulnerability
 
-Do not open a public issue. Use [Report a vulnerability](https://github.com/marcelo-roman/jaywalk/security/advisories/new), which only the maintainer reads. Say which version, which system, and how to make it happen.
+Do not open a public issue. Use [Report a vulnerability](https://github.com/marcelo-roman/jaywalk/security/advisories/new). Include the version, the system and the steps to reproduce.
 
-You get an answer within a week. A fix comes out as a new version, and the advisory is published with it and with your name, if you want it there.
+You receive an answer within one week. The fix is published in a new version, with an advisory. Your name is included if you want.
 
-## Which versions get fixes
+## Supported versions
 
-The latest one. Installed copies update on their own.
+Only the latest version receives fixes. Installed copies update automatically.
 
-## What Jaywalk trusts
+## Security model
 
-- A machine is who its key says. Keys are made when a machine is added, after two people saw the same code on both screens, and each machine has its own. The shared secret, for machines set up by hand, has at least 16 characters.
-- Each connection has numbers of its own, thrown away at the end, so a recording cannot be opened later with a key that leaked.
-- The machine that has the mouse and keyboard can type and click on the others. That is what the program is for, and it is why a machine only obeys the server it was added to.
-- A machine that had the mouse and keyboard knows the keys of the others, and keeps knowing them after it hands over. Delete it and add the others again to change them.
-- The machines of one arrangement share the clipboard, and can send files to each other. Files only land in the folder chosen for them, never replace one that is there, and both can be switched off on each machine.
-- There is no service: everything runs as the person who is signed in, so the lock screen and the windows that ask for an administrator are out of reach.
-- Updates come from the releases of this repository. See [Updates](docs/architecture.md#updates).
+- **Authentication:** each machine has its own key, created during pairing after both screens show the same code. The shared secret, for manual setup, has at least 16 characters.
+- **Encryption:** each connection uses temporary keys. A recorded connection cannot be decrypted later with a stolen machine key.
+- **Control:** the server can type and click on its clients. A client accepts commands only from the server that it was paired with.
+- **Server change:** a machine that was the server keeps the keys of the others. To revoke them, remove that machine and pair the others again.
+- **Clipboard and files:** all machines in an arrangement share the clipboard and can send files. Received files are saved only in the configured folder and do not replace existing files. Each machine can disable both.
+- **Privileges:** Jaywalk runs with the permissions of the user and has no service. It does not reach the lock screen or the UAC prompt.
+- **Updates:** installed from the releases of this repository. See [Updates](docs/architecture.md#updates).
 
-## What is checked on every change
+## Checks
 
-- Tests on Linux, Windows and macOS, with the race detector on Linux.
-- [staticcheck](https://staticcheck.dev) and [govulncheck](https://go.dev/doc/security/vuln/), also once a week without any change, so a weakness found later in Go or in a dependency shows up.
-- Each release has `SHA256SUMS.txt`, a [build attestation](docs/releasing.md#attestation) and the list of what the program is made of, `Jaywalk-<version>-sbom.cdx.json`, in [CycloneDX](https://cyclonedx.org).
+- Tests on Linux, Windows and macOS for every change, with the race detector on Linux.
+- [staticcheck](https://staticcheck.dev) and [govulncheck](https://go.dev/doc/security/vuln/) for every change and once a week.
+- Each release includes `SHA256SUMS.txt`, a [build attestation](docs/releasing.md#attestation) and a list of components (`Jaywalk-<version>-sbom.cdx.json`, [CycloneDX](https://cyclonedx.org)).
 
-How the machines trust each other is in [Protocol](docs/protocol.md).
+[Protocol](docs/protocol.md) describes the handshake and the pairing.

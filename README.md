@@ -177,6 +177,12 @@ the [code signing policy](docs/code-signing.md).
 | [Releasing](docs/releasing.md) | Release process, signing and Microsoft Store |
 | [Code signing](docs/code-signing.md) | What is signed and how to verify a file |
 
+## Contributing
+
+See [Contributing](CONTRIBUTING.md) for the rules: fork, one commit, pull request and squash
+merge. Participants must follow the [code of conduct](CODE_OF_CONDUCT.md). Report
+vulnerabilities as described in [Security](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE)

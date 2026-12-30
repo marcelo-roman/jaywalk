@@ -1,23 +1,21 @@
 # Configuration
 
-One file, copied unchanged to every machine. Each one reads the half that
-matches the role it was started with, so there is nothing per-machine in it
-except the name — and the name defaults to the hostname.
+Jaywalk uses one YAML file. The same file can be copied to all machines: the server reads
+the `server` section and each client reads the `client` section. On Windows, the window
+edits this file.
 
-## Where it is looked for
+## Location
 
-1. `-c <path>`, if given
-2. the user config dir — `%AppData%\jaywalk\jaywalk.yaml` on Windows (`%UserProfile%\.jaywalk`
-   in the package of the Microsoft Store, which looks nowhere else),
+1. `-c <path>`
+2. The user config folder: `%AppData%\jaywalk\jaywalk.yaml` on Windows (`%UserProfile%\.jaywalk`
+   in the Microsoft Store package, which uses only this folder),
    `~/Library/Application Support/jaywalk/jaywalk.yaml` on macOS
 3. `~/.config/jaywalk/jaywalk.yaml`
 
-The folder the program is started from is not looked at: a `jaywalk.yaml` that somebody
-left in a folder of downloads would otherwise choose the server and the secret. To use a
-file that is somewhere else, name it with `-c`.
+The current folder is not used: a `jaywalk.yaml` in a downloads folder could otherwise
+change the server and the secret.
 
-Unknown keys are an error, not a shrug: a typo in a key name fails the load
-naming the file, instead of silently doing nothing.
+An unknown key is an error, and the program shows the name of the file.
 
 ## Top level
 
@@ -25,66 +23,64 @@ naming the file, instead of silently doing nothing.
 |---|---|---|
 | `name` | the hostname | This machine's name in the layout |
 | `secret_file` | `secret` in the user config dir | Path to the shared secret. A relative path is resolved beside the config file |
-| `secret` | — | The secret inline. Convenient, and worse: anyone who reads the file can type on your machine |
-| `role` | — | `server` or `client`. Without it, a file with `listen`, `desk` or `screens` belongs to a server |
-| `language` | the one of the system | Language of the window and of the menu: `en`, `pt-BR` or `es` |
+| `secret` | — | The shared secret. Prefer `secret_file`: anyone who reads this file can control the machines |
+| `role` | — | `server` or `client`. Without it, a file with `listen`, `desk` or `screens` is a server |
+| `language` | system language | Language of the window and the menu: `en`, `pt-BR` or `es` |
 | `statistics` | — | `true` sends [anonymous usage statistics](privacy.md), `false` does not. Without it, nothing is sent and the window asks once |
-| `updates` | `auto` | `auto` installs new versions, `notify` only tells you, `off` never looks. Only for the installed program on Windows |
-| `log_file` | — | Append the log here instead of the terminal. When the program crashes, the reason goes here too |
+| `updates` | `auto` | `auto` installs new versions, `notify` shows a notification, `off` disables the check. Windows only, with the installer |
+| `log_file` | — | Writes the log to this file instead of the terminal, including crash details |
 
-`JAYWALK_SECRET` in the environment beats both secret keys.
+The environment variable `JAYWALK_SECRET` has priority over both secret keys.
 
-### Keys and the secret
+### Keys and secret
 
-There are two ways to let a machine in:
+A machine is authorized in one of two ways:
 
-- **Add machine** in the window of the server, or `jaywalk pair` on a machine with no
-  window. Each machine gets a key of its own, in the file `keys` beside the secret,
-  on both sides. This is the one to use.
-- **The secret**, one for all, for machines that are set up by hand or by a script.
-  `jaywalk keygen` makes it, and each machine needs a copy of the file. On Windows
-  the installer takes it with `/SECRETFILE=`. One that a person types needs at least
-  16 characters: a shorter one is refused, because whoever pretends to be the server
-  could try guesses against it.
+| Method | Use | Where it is stored |
+|---|---|---|
+| Machine key | **Add machine** in the window, or `jaywalk pair`. Recommended | File `keys`, beside the secret, on both machines |
+| Shared secret | Manual or automated setup. Created with `jaywalk keygen` and copied to each machine | File `secret` |
 
-Deleting a machine throws its key away and writes its name in `server.removed`. From
-then on the secret does not let that name in either. Whoever has a copy of the secret
-can still come back with another name: if the machine is no longer yours, make a new
-secret.
+On Windows, the installer accepts the secret file with `/SECRETFILE=`. A secret has at
+least 16 characters.
+
+Removing a machine deletes its key and adds its name to `server.removed`, which also
+blocks the name for the shared secret. A machine with a copy of the secret can still
+connect with another name. In this case, create a new secret.
 
 ## `share:`
 
-Only between Windows machines. Each machine decides for itself.
+Windows only. Each machine has its own settings.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `clipboard` | `true` | What is copied here can be pasted there, and the other way around. Files go up to 200 MB |
-| `files` | `true` | Whether other machines can send files to this one |
-| `folder` | the downloads folder | Where those files go. A file never replaces another |
+| `clipboard` | `true` | Shares the clipboard. Files up to 200 MB |
+| `files` | `true` | Accepts files from other machines |
+| `folder` | the downloads folder | Destination of the received files. Existing files are not replaced |
 
-The clipboard follows the pointer: it is sent when the pointer enters the other
-machine. What a program marks as private, as password managers do, is not sent.
+The clipboard is sent when the pointer enters the other machine. Content marked as
+private by a program, such as a password manager, is not sent.
 
 ## `server:`
 
 | Key | Default | Meaning |
 |---|---|---|
 | `listen` | `:24801` | Address to listen on |
-| `advertise` | `true` | Announce as `_jaywalk._tcp` so clients find this machine |
-| `edge_delay` | `0ms` | How long the pointer must rest against an edge before it crosses |
-| `switch_while_held` | `false` | Whether the pointer may cross with a button down. Off, so dragging a window to the edge does not throw it onto another machine |
-| `guard_corners` | `false` | The pointer does not cross at the corners, where the close button and the start menu are |
-| `double_tap` | `false` | The pointer only crosses when it touches the edge twice in a row |
-| `cross_with_ctrl` | `false` | The pointer only crosses while Ctrl is held |
-| `lock_together` | `false` | When this machine is locked, the others are locked too |
-| `keyboard_layout` | — | The layout that turns the keys of this machine into characters for the others, as Windows names it: `00000416` is Portuguese (Brazil ABNT). Without it, the layout of the window in use |
-| `lock_hotkey` | — | Pins the pointer to the screen it is on. Empty disables it |
-| `pause_hotkey` | `ctrl+alt+f11` | Stops sharing, and starts again. `off` disables it |
-| `home_hotkey` | `ctrl+alt+f12` | Calls the pointer back to the server. This is the way out when a client freezes. `off` disables it |
-| `removed` | — | Machines that were deleted. The secret does not let them in |
-| `desk` | — | The position of each screen, written by the window |
-| `machines` | — | What is particular to each machine: see [below](#machines) |
-| `screens` | — | The layout, easier to write by hand |
+| `advertise` | `true` | Announces `_jaywalk._tcp` on the network. See [Discovery](discovery.md) |
+| `edge_delay` | `0ms` | Time that the pointer must stay at the edge before it crosses |
+| `switch_while_held` | `false` | Allows the pointer to cross with a mouse button pressed |
+| `guard_corners` | `false` | Blocks the crossing at the corners of the screen |
+| `double_tap` | `false` | Crosses only when the pointer touches the edge twice |
+| `cross_with_ctrl` | `false` | Crosses only with Ctrl pressed |
+| `lock_together` | `false` | Locks all machines when this one is locked |
+| `keyboard_layout` | — | Keyboard layout used to calculate the characters sent, with the Windows identifier: `00000416` is Portuguese (Brazil ABNT). Without it, the layout of the active window |
+| `lock_hotkey` | — | Locks the pointer to the current screen |
+| `pause_hotkey` | `ctrl+alt+f11` | Pauses and resumes sharing. `off` disables it |
+| `home_hotkey` | `ctrl+alt+f12` | Returns the pointer to the server. `off` disables it |
+| `removed` | — | Removed machines. The shared secret does not accept them |
+| `desk` | — | Position of each screen, written by the window |
+| `machines` | — | Settings of each machine. See [`machines:`](#machines) |
+| `screens` | — | Position of the screens by neighbor, for manual editing |
 
 ### `desk:`
 
@@ -95,17 +91,15 @@ server:
     notebook: {x: 1920, y: 240, w: 1366, h: 768}
 ```
 
-Every screen is a rectangle in real pixels, whatever the scale of the system is.
-The pointer goes to the nearest screen on the side
-where it leaves, even where the two edges do not meet. A screen that touches no
-other is brought back beside its neighbour.
+Each screen is a rectangle in physical pixels, regardless of the system scale. The pointer
+goes to the nearest screen on the side where it leaves, even if the edges do not touch. A
+screen without contact with others is moved to the nearest neighbor.
 
-A screen with `off: true` is switched off: it keeps its place and its key, and the
-pointer does not go there. That is what dragging a screen far from the others does
-in the window.
+`off: true` disables a screen: it keeps its position and its key, and does not receive the
+pointer. The window sets it when a screen is dragged far from the others.
 
-`desk` and `screens` can live together: a machine that is only in `screens` gets
-a place on the desk. When the window saves, everything goes to `desk`.
+`desk` and `screens` can be used together. A machine that is only in `screens` receives a
+position. When the window saves, all positions are written to `desk`.
 
 ### `screens:`
 
@@ -118,18 +112,14 @@ server:
       down: studio
 ```
 
-Each neighbourhood is stated once: the way back is filled in for you, so `dell`
-gets `left: mba` and `studio` gets `up: dell` without being written. The server
-refuses a layout where some screen cannot be reached at all.
+Declare each connection once. The opposite direction is added automatically: `dell` gets
+`left: mba` and `studio` gets `up: dell`. A layout with an unreachable screen is an error.
 
-The height at which the pointer leaves is the height at which it arrives,
-proportional to both screens, so different resolutions line up instead of
-clipping. It lands slightly inside the edge rather than glued to it — a couple
-of pixels of jitter would otherwise bounce it straight back.
+The pointer enters at the same height at which it left, according to the positions of the
+screens, and a few pixels inside the edge, to prevent an immediate return.
 
-A machine that connects with a name nobody declared is given a free side next to
-the server, and the layout is written back to the file. A machine that goes away
-keeps its place, until you delete it in the window.
+A new machine receives a free side of the server, and the position is saved to the file. A
+disconnected machine keeps its position until it is removed.
 
 ### `machines:`
 
@@ -145,16 +135,16 @@ server:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `label` | the name of the machine | The name shown on the desk, up to 40 characters. The machine keeps its own name, which is the one that the keys and the other settings use |
-| `hotkey` | — | Takes the pointer straight to this machine, to the middle of its screen |
-| `pointer_speed` | `1` | How fast the pointer moves there, from `0.1` to `10` |
-| `wheel_speed` | `1` | How much the wheel scrolls there, from `0.1` to `10` |
-| `reverse_wheel` | `false` | The wheel scrolls the other way there |
-| `keyboard` | — | `physical` sends the same key instead of the same character, as [in the client](#keyboard) |
-| `swap` | — | `ctrl-win`, `alt-win` or `ctrl-alt`: the two keys trade places there. For a Mac, where `win` is Cmd and `alt` is Option: with `ctrl-win`, Ctrl+C copies on the Mac |
-| `remap` | — | Keys that act as another key on this machine, as `key = key`, separated by commas. See [Key mapping](#key-mapping) |
-| `address` | — | The address for Remote Desktop, shared folders and SSH. Without it, the one that the machine connected from |
-| `last_address`, `hardware_address` | — | Written by the program: where the machine was the last time, and the address of its network card, for waking it up |
+| `label` | the name of the machine | Display name, up to 40 characters. Keys and other settings continue to use the machine name |
+| `hotkey` | — | Moves the pointer to the center of this machine's screen |
+| `pointer_speed` | `1` | Pointer speed, from `0.1` to `10` |
+| `wheel_speed` | `1` | Wheel speed, from `0.1` to `10` |
+| `reverse_wheel` | `false` | Reverses the scroll direction |
+| `keyboard` | — | `physical` sends the key instead of the character. See [`keyboard:`](#keyboard) |
+| `swap` | — | Swaps two modifiers: `ctrl-win`, `alt-win` or `ctrl-alt`. On a Mac, `win` is Cmd and `alt` is Option. With `ctrl-win`, Ctrl+C copies on the Mac |
+| `remap` | — | Key mapping, as `key = key`, separated by commas. See [Key mapping](#key-mapping) |
+| `address` | — | Address for Remote Desktop, shared folders and SSH. Without it, the address of the last connection |
+| `last_address`, `hardware_address` | — | Written by the program: last IP address, and MAC address for Wake-on-LAN |
 
 ### Key mapping
 
@@ -165,8 +155,7 @@ server:
       remap: capslock = escape, f9 = printscreen, scan-e05f = f13
 ```
 
-The first key is the one on the keyboard. The second is the one that the machine
-receives. `remap` has priority over `swap`. In the window: **Properties** of the
+The first key is the one pressed. The second is the one that the machine receives. `remap` has priority over `swap`. In the window: **Properties** of the
 machine, tab **Keyboard**.
 
 | Keys | Names |
@@ -190,13 +179,13 @@ system. The key that `Fn` produces, such as volume or `Home`, is sent.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `connect` | `auto` | Address of the server, host or host:port, or several separated by commas. `auto` looks on the network and in the DNS instead |
-| `server` | — | Which server to look for, when more than one answers |
-| `paired` | — | The server that added this machine. Its key is used instead of the secret |
-| `last` | — | The address of that server the last time, for when it does not show up on the network |
-| `reconnect` | `2s` | How long to wait before dialling again |
-| `keyboard` | — | `physical` replays the same key instead of the same character |
-| `swap_keys` | — | Swap keys as they are replayed |
+| `connect` | `auto` | Address of the server, `host` or `host:port`, or several separated by commas. `auto` uses [discovery](discovery.md) |
+| `server` | — | Name of the server, when more than one answers |
+| `paired` | — | Server paired with this machine. Its key is used instead of the secret |
+| `last` | — | Last address of that server, used when discovery fails |
+| `reconnect` | `2s` | Interval between connection attempts |
+| `keyboard` | — | `physical` reproduces the key instead of the character |
+| `swap_keys` | — | Swaps keys on this client |
 
 ### `swap_keys:`
 
@@ -207,30 +196,27 @@ client:
     ctrl: meta
 ```
 
-Useful when the keyboard is a Mac one and the machine is Windows. It applies to
-both sides of the keyboard, and it happens on the client, at replay time, so
-each machine can have a different mapping from the same server. Map `capslock`,
-`numlock` and `scrolllock` with `remap` on the server, not here: the server keeps
-these three keys in the same state on both machines.
+For a Mac keyboard that controls a Windows machine. It applies to both sides of the
+keyboard and only to this client. To map `capslock`, `numlock` and `scrolllock`, use
+`remap` on the server, because the server keeps these keys in the same state on both
+machines.
 
 ### `keyboard:`
 
-The character decides when the two layouts are different: `ç` typed on the server
-is `ç` on the client, even if no key of the client has it. Shortcuts use the key
-that has the same letter. Keys that make no character, such as the arrows, are
-always the same key. With `physical`, the client only knows the position of the
-key, as if the keyboard were plugged into it. Programs that read the position,
-such as some games and remote desktops, may need it.
+Between Windows machines with different layouts, the client types the character produced on
+the server: `ç` is typed even if the client's keyboard does not have it. Shortcuts use the
+key with the same letter. Keys without a character, such as the arrows, are sent as keys.
 
-It works between Windows machines. With macOS or Linux on either side, the key is
-always the physical one.
+With `physical`, only the key position is sent. Use it for programs that read the key
+position, such as some games and remote desktop programs.
+
+With macOS or Linux on either side, the mode is always `physical`.
 
 ## Durations
 
-`edge_delay` and `reconnect` take Go duration strings: `0ms`, `250ms`, `2s`.
+`edge_delay` and `reconnect` use the Go duration format: `0ms`, `250ms`, `2s`.
 
 ## Hotkeys
 
-`ctrl+alt+f12`, `ctrl+shift+f11`. Modifier names are `ctrl`, `alt`, `shift`,
-`meta`. `ctrl+alt+del` and `win+l` can never be captured on Windows — they
-belong to the system.
+Format: `ctrl+alt+f12`, `ctrl+shift+f11`. Modifiers: `ctrl`, `alt`, `shift`, `meta`. Windows
+reserves `ctrl+alt+del` and `win+l`.
