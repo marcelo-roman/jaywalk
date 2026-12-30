@@ -4,6 +4,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+Protocol 2, compatible with 1.0.0. Update both machines to use the new keys.
+
 ### Fixed
 
 - After Ctrl+Alt+Del, Win+L or a window opened as administrator, Ctrl, Alt or Win stayed pressed on the other machine, and every key became a shortcut.
@@ -79,5 +83,6 @@ First version. Jaywalk was called flit before, and the two do not talk to each o
 
 - `jaywalk service install`, which flit had to reach the lock screen. It ran the whole program as the system, from a folder that the person can write to. `jaywalk service remove` still takes an old one away.
 
-[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/marcelo-roman/jaywalk/releases/tag/v1.0.0
