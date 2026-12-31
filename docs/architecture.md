@@ -205,10 +205,13 @@ part to draw.
 
 ### Layout
 
-- **Screens** fill the window. The connection status, **Add machine**, **Pause** and
-  **Settings** are buttons at the top.
+- **Screens** fill the window. The connection status, **Add machine**, **How it works**,
+  **Pause** and **Settings** are buttons at the top.
 - **The bar at the bottom** shows the selected machine and its actions, a transfer in
-  progress, or a message.
+  progress, or a message. With nothing selected, it shows the quick actions
+  (`quick.go`).
+- **The tour** (`tour.go`) covers the window. Each step has an animated scene. It leaves
+  out the steps that do not apply to the machine, and a pairing request goes over it.
 - **Settings** has three tabs: Connection, General and About.
 - **A connection problem** replaces the screens with a card (`trouble.go`): cause,
   steps to fix it and the related buttons.

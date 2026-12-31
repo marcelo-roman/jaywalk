@@ -52,6 +52,7 @@ type Config struct {
 	Updates  string `yaml:"updates,omitempty"`
 
 	Statistics *bool `yaml:"statistics,omitempty"`
+	TourSeen   bool  `yaml:"tour_seen,omitempty"`
 
 	LogFile    string `yaml:"log_file,omitempty"`
 	Secret     string `yaml:"secret,omitempty"`

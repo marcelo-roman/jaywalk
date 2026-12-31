@@ -59,17 +59,35 @@ func (w *window) pop(x, y int32, items []menu.Item) {
 
 func (w *window) menuOfDesk() []menu.Item {
 	v, words := w.view, w.view.words
-	if !v.state.Server || v.status.Link != Linked {
-		return nil
+	press := func(label, id string) menu.Item {
+		return menu.Item{Label: label, Do: func() { w.activate(id) }}
 	}
-	pause := menu.Item{Label: words.Pause, Do: func() { w.app.Pause(true) }}
-	if v.status.Paused {
-		pause = menu.Item{Label: words.Resume, Do: func() { w.app.Pause(false) }}
+	toPage := func(p page) menu.Item { return press(v.pageName(p), fmt.Sprint(idPages, int(p))) }
+	var items []menu.Item
+	if v.state.Server && v.status.Link == Linked {
+		items = append(items, press(words.AddMachine, idAdd), menu.Line)
 	}
-	return []menu.Item{
-		{Label: words.AddMachine, Do: func() { w.activate(idAdd) }}, menu.Line, pause,
-		{Label: words.LockAll, Off: len(v.status.Machines) == 0, Do: func() { w.app.Lock("") }},
+	if v.status.Link != NotRunning {
+		label := words.Pause
+		if v.status.Paused {
+			label = words.Resume
+		}
+		items = append(items, press(label, idPause))
 	}
+	if v.state.Server && v.status.Link == Linked {
+		lock := press(words.LockAll, idLockAll)
+		lock.Off = len(v.status.Machines) == 0
+		items = append(items, lock)
+	}
+	if state := v.status.Administrator; state != NeverAsks {
+		allow := press(words.ControlAdministrator, idAdministrator)
+		allow.Checked, allow.Off = state == Allowed, state == Allowed
+		items = append(items, allow)
+	}
+	clipboard := press(words.Clipboard, idClipboard)
+	clipboard.Checked = v.state.Clipboard
+	return append(items, menu.Line, clipboard, press(words.ReceivedFiles, idOpenFiles), menu.Line,
+		press(words.SeeTour, idTour), toPage(connectionPage), toPage(settingsPage), toPage(aboutPage))
 }
 
 func (w *window) menuOf(screen string) []menu.Item {

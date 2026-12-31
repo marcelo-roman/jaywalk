@@ -2,6 +2,7 @@ package gui
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -142,8 +143,19 @@ func views(lang string, scale float64) map[string]*view {
 	dropping.status.Link, dropping.status.Problem = Searching, client.Unreachable
 	noted := serverView(lang, scale)
 	noted.note, noted.noteBad = fmt.Sprintf(i18n.For(lang).CannotSave, "open jaywalk.yaml: access is denied"), true
-	return map[string]*view{
-		"nobody": stuck(client.Nobody), "several": stuck(client.Several), "silent": stuck(client.Unreachable), "version": stuck(client.OtherVersion),
+	tours := map[string]*view{}
+	for i := range 7 {
+		first, later := *alone, *clientView(lang, scale)
+		first.status.Administrator, later.status.Administrator = Asks, Allowed
+		later.state.HasSecret, later.state.Paired = false, ""
+		first.tour, later.tour = &tour{at: i}, &tour{at: i}
+		tours[fmt.Sprint("tour", i)], tours[fmt.Sprint("tour", i, "-client")] = &first, &later
+	}
+	guarded := serverView(lang, scale)
+	guarded.status.Administrator = Allowed
+	all := map[string]*view{
+		"guarded": guarded,
+		"nobody":  stuck(client.Nobody), "several": stuck(client.Several), "silent": stuck(client.Unreachable), "version": stuck(client.OtherVersion),
 		"clash": stuck(client.NameClash), "erased": stuck(client.Removed), "dropping": dropping, "noted": noted,
 		"named": named, "general": &general, "mouse": &mouse, "keys": &keys, "own": &own,
 		"wanted": wanted, "waiting": waiting, "passing": passing,
@@ -153,6 +165,8 @@ func views(lang string, scale float64) map[string]*view {
 		"server": serverView(lang, scale), "client": clientView(lang, scale),
 		"alone": alone, "lost": lost, "chosen": chosen, "gone": gone, "paused": paused, "busy": busy,
 	}
+	maps.Copy(all, tours)
+	return all
 }
 
 func TestEverythingFitsInTheWindow(t *testing.T) {

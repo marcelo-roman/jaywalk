@@ -35,6 +35,7 @@ const (
 	errorFor    = 9 * time.Second
 	thinkFor    = 600 * time.Millisecond
 	loopEvery   = 33
+	tourEvery   = 20
 	dragAfter   = 4
 )
 
@@ -89,11 +90,11 @@ type window struct {
 
 func showing() bool { return shown.Load() != nil }
 
-func open(ctx context.Context, configPath string, app App) error {
+func open(ctx context.Context, configPath string, app App, at Place) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	w, err := prepare(configPath, app)
+	w, err := prepare(configPath, app, at)
 	if err != nil || w == nil {
 		return err
 	}
@@ -132,7 +133,7 @@ func open(ctx context.Context, configPath string, app App) error {
 	return nil
 }
 
-func prepare(path string, app App) (*window, error) {
+func prepare(path string, app App, at Place) (*window, error) {
 	opening.Lock()
 	defer opening.Unlock()
 	if w := shown.Load(); w != nil {
@@ -140,6 +141,7 @@ func prepare(path string, app App) (*window, error) {
 			procShowWindow.Call(w.hwnd, swRestore)
 		}
 		toFront(w.hwnd)
+		procPostMessage.Call(w.hwnd, wmGoTo, uintptr(at), 0)
 		return nil, nil
 	}
 	st, err := setup.Load(path)
@@ -157,6 +159,10 @@ func prepare(path string, app App) (*window, error) {
 		state: *st, status: app.Status(), facts: readFacts(),
 	}
 	w.view.motion.still = !animates()
+	w.goTo(at)
+	if w.view.welcomes() {
+		w.goTo(AtTour)
+	}
 	for _, t := range w.view.status.Transfers {
 		w.told[t.ID] = !t.Ended.IsZero()
 	}
@@ -169,6 +175,20 @@ func toFront(hwnd uintptr) {
 	for _, order := range []uintptr{topmost, notTopmost} {
 		procSetWindowPos.Call(hwnd, order, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
 	}
+}
+
+func (w *window) goTo(at Place) {
+	v := w.view
+	if at == AtScreens || v.busy() {
+		return
+	}
+	v.open(screensPage)
+	if w.dirty = true; at == AtSettings {
+		v.open(settingsPage)
+		return
+	}
+	v.startTour()
+	w.wants = idTourNext
 }
 
 func (w *window) release() {
@@ -207,7 +227,11 @@ func (w *window) listen() {
 		case hidden == 0 && motion.moving:
 			procDwmFlush.Call()
 		case hidden == 0 && loops:
-			procMsgWait.Call(0, 0, 0, loopEvery, qsAllInput)
+			every := uintptr(loopEvery)
+			if w.view.touring() {
+				every = tourEvery
+			}
+			procMsgWait.Call(0, 0, 0, every, qsAllInput)
 		case !w.dirty:
 			procWaitMessage.Call()
 		}
@@ -275,6 +299,8 @@ func (w *window) handle(message uint32, wParam, lParam uintptr) (uintptr, bool) 
 	case wmDrawItem:
 		w.paintButton((*drawItem)(fromSystem(lParam)))
 		return 1, true
+	case wmGoTo:
+		w.goTo(Place(wParam))
 	case wmTimer:
 		w.watch()
 	case wmActivate:
@@ -682,6 +708,8 @@ func (w *window) command(id, code int) {
 			w.app.Dismiss()
 		case w.view.leads():
 			w.answerLead(false)
+		case w.view.touring():
+			w.endTour()
 		default:
 			w.view.adding, w.view.removing, w.view.editing = false, "", nil
 		}
@@ -781,6 +809,7 @@ func (w *window) tellPairing(before pair.Phase) {
 			text = v.words.JoinedIt
 		}
 		v.adding = false
+		w.endTour()
 		w.app.Dismiss()
 		w.tell(fmt.Sprintf(text, now.With.Name), false)
 		w.reload()

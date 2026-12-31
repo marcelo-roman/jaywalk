@@ -145,6 +145,7 @@ type view struct {
 	removing string
 	editing  *properties
 	listAt   int
+	tour     *tour
 	tall     int
 
 	body   box
@@ -208,6 +209,7 @@ func (v *view) draw(c *canvas, now float64) {
 	v.drawTop(c)
 	v.hots = append(append([]hot{}, v.hots[under:]...), v.hots[:under]...)
 	v.drawSheet(c)
+	v.drawTour(c)
 	v.drawTip(c)
 	v.drawNote(c, box{0, 0, c.W, c.H})
 }

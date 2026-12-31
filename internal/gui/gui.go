@@ -60,6 +60,22 @@ type Edge struct {
 
 func OfferEdge(e Edge) { offerEdge(e) }
 
+type Administrator uint8
+
+const (
+	NeverAsks Administrator = iota
+	Asks
+	Allowed
+)
+
+type Place uint8
+
+const (
+	AtScreens Place = iota
+	AtTour
+	AtSettings
+)
+
 type Status struct {
 	Link    Link
 	Problem client.Problem
@@ -81,6 +97,8 @@ type Status struct {
 	Transfers []share.Transfer
 	Update    update.State
 	CanCount  bool
+
+	Administrator Administrator
 }
 
 type App interface {
@@ -99,6 +117,7 @@ type App interface {
 	DismissLead()
 	Reach(machine string, way reach.Way) error
 	Lock(machine string)
+	AllowAdministrator()
 	CheckForUpdate()
 	InstallUpdate()
 	Viewed(p stats.Page)
@@ -122,16 +141,25 @@ func (nobody) AnswerLead(bool)                 {}
 func (nobody) DismissLead()                    {}
 func (nobody) Reach(string, reach.Way) error   { return nil }
 func (nobody) Lock(string)                     {}
+func (nobody) AllowAdministrator()             {}
 func (nobody) CheckForUpdate()                 {}
 func (nobody) InstallUpdate()                  {}
 func (nobody) Viewed(stats.Page)               {}
 func (nobody) Did(stats.Action, stats.Outcome) {}
 
 func Open(ctx context.Context, configPath string, app App) error {
+	return OpenAt(ctx, configPath, app, AtScreens)
+}
+
+func OpenAt(ctx context.Context, configPath string, app App, at Place) error {
 	if app == nil {
 		app = nobody{}
 	}
-	return open(ctx, configPath, app)
+	return open(ctx, configPath, app, at)
 }
 
 func Showing() bool { return showing() }
+
+func PickFiles() []string { return pickFiles() }
+
+func OpenReceived(folder string) { openReceived(folder) }

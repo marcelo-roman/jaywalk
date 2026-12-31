@@ -396,7 +396,9 @@ func (v *view) drawAbout(c *canvas, b box) box {
 		width, draw := v.button(push{ID: id, Name: w.OpenIt + ": " + title, Glyph: glyphGlobe, Label: w.OpenIt}, c)
 		return card{Glyph: glyph, Title: title, Detail: detail, Width: width, Draw: draw}
 	}
+	width, draw := v.button(push{ID: idTour, Name: w.SeeTour, Glyph: glyphHelp, Label: w.OpenIt}, c)
 	return v.drawCards(c, b,
+		card{Glyph: glyphMouse, Title: w.SeeTour, Detail: w.Tagline, Width: width, Draw: draw},
 		link(idSite, glyphCode, w.SourceCode, "github.com/marcelo-roman/jaywalk"),
 		link(idReport, glyphReport, w.ReportProblem, "github.com/marcelo-roman/jaywalk/issues"),
 		link(idPrivacy, glyphShield, w.Privacy, w.PrivacyDetail),

@@ -163,6 +163,7 @@ func (a *app) menu() []menu.Item {
 		}
 		items = append(items, menu.Item{Label: w.BringMouse, Off: r.srv.Active() == r.name, Do: func() { a.Visit(r.name) }}, menu.Line)
 	}
+	items = append(items, a.sendItem(r)...)
 	pause := menu.Item{Label: w.Pause, Do: func() { a.Pause(true) }}
 	if a.paused.Load() {
 		pause = menu.Item{Label: w.Resume, Do: func() { a.Pause(false) }}
@@ -172,8 +173,57 @@ func (a *app) menu() []menu.Item {
 		items = append(items, menu.Item{Label: w.LockAll, Do: func() { a.Lock("") }})
 	}
 	items = append(items, a.administratorItem()...)
+	items = append(items, menu.Line)
+	if cfg, err := config.Load(a.path); err == nil {
+		shared := cfg.Share.SharesClipboard()
+		items = append(items, menu.Item{Label: w.Clipboard, Checked: shared, Do: func() { a.shareClipboard(!shared) }},
+			menu.Item{Label: w.ReceivedFiles, Do: func() { gui.OpenReceived(cfg.Share.Folder) }})
+	}
+	items = append(items, menu.Line, menu.Item{Label: w.SeeTour, Do: func() { a.openAt(gui.AtTour) }},
+		menu.Item{Label: w.Settings, Do: func() { a.openAt(gui.AtSettings) }})
 	if s := a.updates.State(); !s.ByHand && (s.Phase == update.Found || s.Phase == update.Ready) {
 		items = append(items, menu.Line, menu.Item{Label: fmt.Sprintf(w.InstallVersion, s.Version), Do: a.InstallUpdate})
 	}
 	return items
+}
+
+func (a *app) shareClipboard(on bool) {
+	err := setup.Change(a.path, func(c *config.Config) error {
+		c.Share.Clipboard = &on
+		return nil
+	})
+	if err != nil {
+		a.log.Error("cannot save the settings", "err", err)
+		return
+	}
+	a.Saved()
+}
+
+func (a *app) sendItem(r *running) []menu.Item {
+	if r == nil || a.paused.Load() {
+		return nil
+	}
+	var arrangement string
+	switch {
+	case r.srv != nil:
+		arrangement = r.srv.Arrangement()
+	case r.cli != nil:
+		arrangement = r.cli.Arrangement()
+	}
+	var to []menu.Item
+	d, tiles := deskOf(arrangement)
+	for _, t := range tiles {
+		if setup.MachineOf(t.Name, d.Has) != t.Name || t.Name == r.name || !t.Online || t.Paused || t.Apart {
+			continue
+		}
+		to = append(to, menu.Item{Label: t.Label, Do: func() {
+			if paths := gui.PickFiles(); len(paths) > 0 {
+				a.SendFiles(t.Name, paths)
+			}
+		}})
+	}
+	if len(to) == 0 {
+		return nil
+	}
+	return []menu.Item{{Label: i18n.Current().SendFiles, Items: to}, menu.Line}
 }

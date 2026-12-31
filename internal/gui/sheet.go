@@ -30,7 +30,7 @@ type sheet struct {
 }
 
 func (v *view) busy() bool {
-	return v.status.Pairing.Phase != pair.Idle || v.adding || v.removing != "" || v.editing != nil || v.leads()
+	return v.status.Pairing.Phase != pair.Idle || v.adding || v.removing != "" || v.editing != nil || v.tour != nil || v.leads()
 }
 
 func (v *view) sheet() *sheet {
