@@ -73,7 +73,7 @@ func TestOnlyTheTourAnswersWhileItIsOpen(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
 	v.startTour()
-	if drawn(v); v.find(idPause) != nil || v.find(idScreen+"mesa") != nil {
+	if drawn(v); v.find(idPause) != nil || v.find(idScreen+"media") != nil {
 		t.Error("the window behind the tour still answers")
 	}
 	v.status.Pairing = pairing(3, true)

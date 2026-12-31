@@ -10,6 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - On Windows, quick actions on the main page: share the clipboard, open the received files, lock all machines and control administrator windows.
 - On Windows, **Copy install command** on the main page, to install Jaywalk on the other machine.
 - On Windows, a right-click on the background of the main page opens a menu on the clients too, with more functions. The menu of the notification area sends files, opens the received files, shares the clipboard and opens the settings.
+- On Windows, **Diagnostics** checks the network, the firewall, the machines, the versions and the permissions, and shows how to fix each problem. The report has no names or addresses.
+- On Windows, after the first machine is added, Jaywalk asks if it should also control administrator windows.
+- On Windows, the **Privacy** page has the permissions, the notifications, the statistics, the report of problems and the documents. The usage statistics moved from General to this page, and count the two new pages.
+- On Windows, a setting turns off the notifications that do not need an answer.
+- [Terms of use](docs/terms.md), and buttons to give a star on GitHub or rate Jaywalk in the Microsoft Store.
+
+### Changed
+
+- On Windows, the buttons at the top of the window show their names, and **About** is on the main page.
 
 ### Fixed
 

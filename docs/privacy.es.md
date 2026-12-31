@@ -8,7 +8,7 @@ La configuración, el secreto, las claves y el registro permanecen en tu equipo,
 
 ## Estadísticas de uso
 
-Las estadísticas están **desactivadas de forma predeterminada**. El instalador o la ventana pregunta una vez. Todas las funciones están disponibles con ambas respuestas. Para cambiar la elección: **Configuración > General > Estadísticas anónimas de uso**. Desactivarlas también descarta los datos pendientes de envío. Solo el programa con ventana, en Windows, tiene estadísticas.
+Las estadísticas están **desactivadas de forma predeterminada**. El instalador o la ventana pregunta una vez. Todas las funciones están disponibles con ambas respuestas. Para cambiar la elección: **Configuración > Privacidad > Estadísticas anónimas de uso**. Desactivarlas también descarta los datos pendientes de envío. Solo el programa con ventana, en Windows, tiene estadísticas.
 
 Finalidad: número de usuarios, funciones más usadas y problemas más frecuentes.
 
@@ -17,7 +17,7 @@ Finalidad: número de usuarios, funciones más usadas y problemas más frecuente
 | Evento | Detalles | Valores |
 | --- | --- | --- |
 | `app_opened` | `role`: función del equipo | `server`, `client` |
-| `page_opened` | `page`: página de la ventana | `screens`, `connection`, `settings`, `about` |
+| `page_opened` | `page`: página de la ventana | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about` |
 | `action` | `action`: acción realizada; `outcome`: resultado | `machine_added`, `machine_deleted`, `files_sent`, `files_pasted`, `paused`, `role_changed`, `updated`; `done`, `failed`, `cancelled` |
 | `in_use` | `machines`: número de equipos conectados, una vez al día | `1` a `5`, donde 5 significa 5 o más |
 | `problem` | `problem`: tipo de problema, sin el mensaje | `no_server`, `many_servers`, `server_silent`, `wrong_secret`, `other_version`, `not_accepted`, `stopped`, `update_failed`, `settings_failed` |

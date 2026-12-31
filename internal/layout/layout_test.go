@@ -313,9 +313,9 @@ func TestTheScreenOfTheServerCannotBeSwitchedOffByDragging(t *testing.T) {
 }
 
 func TestAMachineNameThatReadsAsAMonitorOfAnother(t *testing.T) {
-	known := []string{"mesa", "laptop", "sala-3", "pc-1"}
+	known := []string{"media", "laptop", "study-3", "pc-1"}
 	for name, want := range map[string]string{
-		"note": "", "laptop": "", "laptop-2": "laptop", "laptop-10": "laptop", "sala": "sala-3", "sala-3": "", "sala-2": "",
+		"note": "", "laptop": "", "laptop-2": "laptop", "laptop-10": "laptop", "study": "study-3", "study-3": "", "study-2": "",
 		"laptop-1": "", "laptop-02": "", "laptop-x": "", "office-2": "", "pc": "", "-2": "",
 	} {
 		if got := Clash(name, known); got != want {

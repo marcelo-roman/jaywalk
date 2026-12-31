@@ -39,7 +39,7 @@ func TestAnIPv6AddressIsWrittenAsEachProgramWantsIt(t *testing.T) {
 	if got := shared("fd00::1"); got != `\\fd00--1.ipv6-literal.net` {
 		t.Errorf("got %s", got)
 	}
-	if bracketed("10.0.0.1") != "10.0.0.1" || shared("sala") != `\\sala` {
+	if bracketed("10.0.0.1") != "10.0.0.1" || shared("study") != `\\study` {
 		t.Error("other addresses stay as they are")
 	}
 }

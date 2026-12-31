@@ -74,6 +74,7 @@ const (
 	AtScreens Place = iota
 	AtTour
 	AtSettings
+	AtDiagnosis
 )
 
 type Status struct {
@@ -99,6 +100,7 @@ type Status struct {
 	CanCount  bool
 
 	Administrator Administrator
+	Scan          Scan
 }
 
 type App interface {
@@ -117,6 +119,7 @@ type App interface {
 	DismissLead()
 	Reach(machine string, way reach.Way) error
 	Lock(machine string)
+	Scan()
 	AllowAdministrator()
 	CheckForUpdate()
 	InstallUpdate()
@@ -140,6 +143,7 @@ func (nobody) Lead(string)                     {}
 func (nobody) AnswerLead(bool)                 {}
 func (nobody) DismissLead()                    {}
 func (nobody) Reach(string, reach.Way) error   { return nil }
+func (nobody) Scan()                           {}
 func (nobody) Lock(string)                     {}
 func (nobody) AllowAdministrator()             {}
 func (nobody) CheckForUpdate()                 {}

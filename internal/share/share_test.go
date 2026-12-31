@@ -294,7 +294,7 @@ func TestDangerousNamesAreRefused(t *testing.T) {
 			t.Errorf("%q was accepted", name)
 		}
 	}
-	for _, name := range []string{"a.txt", "folder/ação 1.txt", ".hidden"} {
+	for _, name := range []string{"a.txt", "folder/café 1.txt", ".hidden"} {
 		if !safe(name) {
 			t.Errorf("%q was refused", name)
 		}
@@ -328,7 +328,7 @@ func TestTooManyFilesForTheClipboard(t *testing.T) {
 }
 
 func TestSqueezeAndExpand(t *testing.T) {
-	want := []clipboard.Format{{Name: clipboard.Text, Data: []byte(strings.Repeat("ação ", 5000))}, {Name: "PNG", Data: []byte{1, 2, 3}}}
+	want := []clipboard.Format{{Name: clipboard.Text, Data: []byte(strings.Repeat("café ", 5000))}, {Name: "PNG", Data: []byte{1, 2, 3}}}
 	body, err := squeeze(want)
 	if err != nil {
 		t.Fatal(err)

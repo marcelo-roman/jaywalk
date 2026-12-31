@@ -74,6 +74,9 @@ type app struct {
 	stats   *stats.Recorder
 	handing handing
 	helping helping
+
+	scanning atomic.Bool
+	scan     atomic.Pointer[gui.Scan]
 }
 
 func (a *app) current() (*running, bool) {
@@ -121,7 +124,7 @@ func (a *app) watchForOtherServers(ctx context.Context, self string) {
 
 func (a *app) Status() gui.Status {
 	r, stopped := a.current()
-	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Administrator: a.administrator(), Leading: a.handing.state()}
+	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Administrator: a.administrator(), Scan: a.scanned(), Leading: a.handing.state()}
 	if all := a.found.Load(); all != nil {
 		s.Found = *all
 	}
@@ -300,7 +303,7 @@ func (a *app) followHotkeys(ctx context.Context, r *running) {
 				if now {
 					text = i18n.Current().PausedByKey
 				}
-				tray.Say("Jaywalk", text, nil)
+				a.say("Jaywalk", text, nil)
 			}
 			before = now
 		}
@@ -423,13 +426,13 @@ func (a *app) transferred(t share.Transfer) {
 	switch {
 	case t.Err == nil && t.Incoming && !t.Paste && len(t.Paths) == 0:
 	case t.Err == nil && t.Incoming && !t.Paste:
-		tray.Say(fmt.Sprintf(w.FilesFrom, t.From), strings.Join(t.Names, ", "), func() { openFolder(filepath.Dir(t.Paths[0])) })
+		a.say(fmt.Sprintf(w.FilesFrom, t.From), strings.Join(t.Names, ", "), func() { openFolder(filepath.Dir(t.Paths[0])) })
 	case t.Err == nil && !t.Incoming && !t.Paste:
-		tray.Say("Jaywalk", fmt.Sprintf(w.Sent, t.To, strings.Join(t.Names, ", ")), nil)
+		a.say("Jaywalk", fmt.Sprintf(w.Sent, t.To, strings.Join(t.Names, ", ")), nil)
 	case !t.Incoming && !t.Paste && !errors.Is(t.Err, share.ErrCancelled):
-		tray.Say("Jaywalk", fmt.Sprintf(w.TransferFailed, t.Err), a.open)
+		a.say("Jaywalk", fmt.Sprintf(w.TransferFailed, t.Err), a.open)
 	case t.Err != nil && t.Paste && !t.Incoming:
-		tray.Say("Jaywalk", w.TooBigToPaste, nil)
+		a.say("Jaywalk", w.TooBigToPaste, nil)
 	}
 }
 
@@ -441,7 +444,7 @@ func (a *app) updated(s update.State) {
 		return
 	}
 	if cfg, err := config.LoadOrNew(a.path); err == nil && cfg.UpdateMode() == config.UpdatesNotify {
-		tray.Say("Jaywalk", fmt.Sprintf(i18n.Current().NewVersion, s.Version), a.open)
+		a.say("Jaywalk", fmt.Sprintf(i18n.Current().NewVersion, s.Version), a.open)
 	}
 }
 
@@ -698,7 +701,7 @@ func runApp(args []string) error {
 	if a.updates.JustInstalled() {
 		a.Did(stats.Updated, stats.Done)
 		time.AfterFunc(3*time.Second, func() {
-			tray.Say("Jaywalk", fmt.Sprintf(i18n.Current().UpdatedTo, strings.TrimPrefix(version(), "v")), a.open)
+			a.say("Jaywalk", fmt.Sprintf(i18n.Current().UpdatedTo, strings.TrimPrefix(version(), "v")), a.open)
 		})
 	}
 	if !edition.Packaged() {
@@ -769,4 +772,11 @@ func withTray(ctx context.Context, tip, cfgPath string, work func(context.Contex
 	case <-time.After(3 * time.Second):
 		return nil
 	}
+}
+
+func (a *app) say(title, text string, clicked func()) {
+	if cfg, err := config.LoadOrNew(a.path); err == nil && !cfg.Notifies() {
+		return
+	}
+	tray.Say(title, text, clicked)
 }

@@ -180,6 +180,7 @@ func (a *app) menu() []menu.Item {
 			menu.Item{Label: w.ReceivedFiles, Do: func() { gui.OpenReceived(cfg.Share.Folder) }})
 	}
 	items = append(items, menu.Line, menu.Item{Label: w.SeeTour, Do: func() { a.openAt(gui.AtTour) }},
+		menu.Item{Label: w.Diagnosis, Do: func() { a.openAt(gui.AtDiagnosis) }},
 		menu.Item{Label: w.Settings, Do: func() { a.openAt(gui.AtSettings) }})
 	if s := a.updates.State(); !s.ByHand && (s.Phase == update.Found || s.Phase == update.Ready) {
 		items = append(items, menu.Line, menu.Item{Label: fmt.Sprintf(w.InstallVersion, s.Version), Do: a.InstallUpdate})

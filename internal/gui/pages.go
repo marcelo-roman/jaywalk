@@ -313,9 +313,6 @@ func (v *view) drawSettings(c *canvas, b box) box {
 		v.toggle(idAutostart, glyphPower, w.StartWithSystem, w.StartDetail, v.facts.Autostart, c),
 		v.choice(idLanguage, glyphLanguage, w.Language, w.LanguageDetail, tongues, spoken, c),
 	)
-	if v.status.CanCount {
-		b = v.drawCards(c, b, v.toggle(idStatistics, glyphChart, w.Statistics, w.StatisticsDetail, v.counts(), c))
-	}
 
 	b = v.drawSection(c, b, w.Sharing)
 	folder := v.facts.Downloads
@@ -382,6 +379,7 @@ func (v *view) drawAbout(c *canvas, b box) box {
 	}
 	b.Y += hero.H + v.px(6)
 
+	b = v.drawCards(c, b, v.rating(c))
 	b = v.drawSection(c, b, w.Updates)
 	if v.facts.Packaged {
 		b = v.drawCards(c, b, card{Glyph: glyphUpdate, Title: w.FromTheStore, Detail: w.FromTheStoreDetail})
@@ -397,13 +395,12 @@ func (v *view) drawAbout(c *canvas, b box) box {
 		return card{Glyph: glyph, Title: title, Detail: detail, Width: width, Draw: draw}
 	}
 	width, draw := v.button(push{ID: idTour, Name: w.SeeTour, Glyph: glyphHelp, Label: w.OpenIt}, c)
-	return v.drawCards(c, b,
+	b = v.drawCards(c, b,
 		card{Glyph: glyphMouse, Title: w.SeeTour, Detail: w.Tagline, Width: width, Draw: draw},
 		link(idSite, glyphCode, w.SourceCode, "github.com/marcelo-roman/jaywalk"),
-		link(idReport, glyphReport, w.ReportProblem, "github.com/marcelo-roman/jaywalk/issues"),
-		link(idPrivacy, glyphShield, w.Privacy, w.PrivacyDetail),
-		link(idLicense, glyphLicense, w.License, "© 2026 Marcelo Roman"),
+		link(idReport, glyphReport, w.ReportProblem, w.ReportDetail),
 	)
+	return b
 }
 
 func (v *view) drawUpdate(c *canvas, b box) box {

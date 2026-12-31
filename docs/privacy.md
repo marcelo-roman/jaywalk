@@ -8,7 +8,7 @@ The settings, the secret, the keys and the log stay on your computer, in `%APPDA
 
 ## Usage statistics
 
-Statistics are **off by default**. The installer or the window asks once. All features work with both answers. To change the choice: **Settings > General > Anonymous usage statistics**. Disabling it also discards the data waiting to be sent. Only the Windows program with a window has statistics.
+Statistics are **off by default**. The installer or the window asks once. All features work with both answers. To change the choice: **Settings > Privacy > Anonymous usage statistics**. Disabling it also discards the data waiting to be sent. Only the Windows program with a window has statistics.
 
 Purpose: number of users, most used features and most frequent problems.
 
@@ -17,7 +17,7 @@ Purpose: number of users, most used features and most frequent problems.
 | Event | Details | Values |
 | --- | --- | --- |
 | `app_opened` | `role`: role of the machine | `server`, `client` |
-| `page_opened` | `page`: page of the window | `screens`, `connection`, `settings`, `about` |
+| `page_opened` | `page`: page of the window | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about` |
 | `action` | `action`: action performed; `outcome`: result | `machine_added`, `machine_deleted`, `files_sent`, `files_pasted`, `paused`, `role_changed`, `updated`; `done`, `failed`, `cancelled` |
 | `in_use` | `machines`: number of connected machines, once a day | `1` to `5`, where 5 means 5 or more |
 | `problem` | `problem`: type of problem, without the message | `no_server`, `many_servers`, `server_silent`, `wrong_secret`, `other_version`, `not_accepted`, `stopped`, `update_failed`, `settings_failed` |

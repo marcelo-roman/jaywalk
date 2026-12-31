@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
@@ -16,10 +17,12 @@ const (
 	screensPage page = iota
 	connectionPage
 	settingsPage
+	privacyPage
+	diagnosisPage
 	aboutPage
 )
 
-var pageNames = [...]stats.Page{stats.Screens, stats.Connection, stats.Settings, stats.About}
+var pageNames = [...]stats.Page{stats.Screens, stats.Connection, stats.Settings, stats.Privacy, stats.Diagnosis, stats.About}
 
 type kind uint8
 
@@ -146,6 +149,7 @@ type view struct {
 	editing  *properties
 	listAt   int
 	tour     *tour
+	offering bool
 	tall     int
 
 	body   box
@@ -230,6 +234,10 @@ func (v *view) drawScrolled(c *canvas, enter float64) {
 		b = v.drawConnection(c, b)
 	case settingsPage:
 		b = v.drawSettings(c, b)
+	case privacyPage:
+		b = v.drawPrivacy(c, b)
+	case diagnosisPage:
+		b = v.drawDiagnosis(c, b)
 	case aboutPage:
 		b = v.drawAbout(c, b)
 	}
@@ -299,11 +307,11 @@ func (v *view) drawBehind(c *canvas) {
 }
 
 func (v *view) pageGlyph(p page) string {
-	return [...]string{glyphScreen, glyphConnection, glyphSettings, glyphInfo}[p]
+	return [...]string{glyphScreen, glyphConnection, glyphSettings, glyphShield, glyphDiagnosis, glyphInfo}[p]
 }
 
 func (v *view) pageName(p page) string {
-	return [...]string{v.words.Screens, v.words.Connection, v.words.Settings, v.words.About}[p]
+	return [...]string{v.words.Screens, v.words.Connection, v.words.Settings, v.words.Privacy, v.words.Diagnosis, v.words.About}[p]
 }
 
 func (v *view) statusText() (string, bool) {
@@ -610,4 +618,12 @@ func choiceOf(id string) (what string, option int, ok bool) {
 	i := strings.LastIndex(rest, ":")
 	_, err := fmt.Sscan(rest[i+1:], &option)
 	return rest[:i], option, err == nil
+}
+
+func (v *view) find(id string) *hot {
+	i := slices.IndexFunc(v.hots, func(h hot) bool { return h.ID == id })
+	if i < 0 {
+		return nil
+	}
+	return &v.hots[i]
 }

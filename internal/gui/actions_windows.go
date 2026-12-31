@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/edition"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/setup"
@@ -133,7 +134,34 @@ func (w *window) press(id string) {
 		}
 	case idLockAll:
 		w.app.Lock("")
+	case idRefuse:
+		v.offering = false
+	case idScan:
+		w.app.Scan()
+	case idCopyReport:
+		if err := copyText(windows.Handle(w.hwnd), v.report(), false); err != nil {
+			w.copied(err)
+			return
+		}
+		w.tell(v.words.CopiedReport, false)
+	case idFirewall:
+		app := w.app
+		go func() {
+			if allowInFirewall() == nil {
+				time.Sleep(firewallTakes)
+				app.Scan()
+			}
+		}()
+	case idNotify:
+		w.change(func(c *config.Config) { c.Notifications = flip(s.Notifies) })
+	case idTerms:
+		openAnything(site + "/blob/main/docs/" + v.words.TermsPage)
+	case idStar:
+		openAnything(site)
+	case idRate:
+		openAnything("ms-windows-store://review/?PFN=" + edition.FamilyName())
 	case idAdministrator:
+		v.offering = false
 		if v.status.Administrator == Allowed {
 			w.tell(v.words.AdministratorAllowed, false)
 			return
@@ -276,7 +304,7 @@ func (w *window) press(id string) {
 	case idSite:
 		openAnything(site)
 	case idReport:
-		openAnything(site + "/issues")
+		openAnything(v.reportPage())
 	case idLicense:
 		openAnything(site + "/blob/main/LICENSE")
 	}

@@ -36,7 +36,9 @@ const (
 	thinkFor    = 600 * time.Millisecond
 	loopEvery   = 33
 	tourEvery   = 20
-	dragAfter   = 4
+
+	firewallTakes = 2 * time.Second
+	dragAfter     = 4
 )
 
 var (
@@ -183,8 +185,13 @@ func (w *window) goTo(at Place) {
 		return
 	}
 	v.open(screensPage)
-	if w.dirty = true; at == AtSettings {
+	w.dirty = true
+	switch at {
+	case AtSettings:
 		v.open(settingsPage)
+		return
+	case AtDiagnosis:
+		v.open(diagnosisPage)
 		return
 	}
 	v.startTour()
@@ -710,6 +717,8 @@ func (w *window) command(id, code int) {
 			w.answerLead(false)
 		case w.view.touring():
 			w.endTour()
+		case w.view.offering:
+			w.view.offering = false
 		default:
 			w.view.adding, w.view.removing, w.view.editing = false, "", nil
 		}
@@ -778,6 +787,9 @@ func (w *window) watch() {
 		w.reload()
 	}
 	open := v.page == connectionPage || v.page == screensPage && v.status.Link == Searching
+	if scan := v.status.Scan; v.page == diagnosisPage && !scan.Running && time.Since(scan.At) > scanAgain {
+		w.app.Scan()
+	}
 	searching := open && !v.state.Server && v.state.Discovers()
 	if (searching || v.adding) && time.Since(w.lookedAt) > lookEvery {
 		w.lookedAt = time.Now()
@@ -813,6 +825,7 @@ func (w *window) tellPairing(before pair.Phase) {
 		w.app.Dismiss()
 		w.tell(fmt.Sprintf(text, now.With.Name), false)
 		w.reload()
+		v.offering = v.offersAdministrator(now.Phase)
 	}
 }
 
