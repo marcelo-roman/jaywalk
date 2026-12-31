@@ -3,7 +3,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -118,10 +117,7 @@ func runPair(args []string) error {
 	if path == "" {
 		path = config.Find()
 	}
-	cfg, err := config.Load(path)
-	if errors.Is(err, os.ErrNotExist) {
-		cfg, err = &config.Config{}, nil
-	}
+	cfg, err := config.LoadOrNew(path)
 	if err != nil {
 		return err
 	}

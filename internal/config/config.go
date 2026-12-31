@@ -184,6 +184,14 @@ func Load(path string) (*Config, error) {
 	return &cfg, nil
 }
 
+func LoadOrNew(path string) (*Config, error) {
+	cfg, err := Load(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return &Config{dir: filepath.Dir(Expand(path))}, nil
+	}
+	return cfg, err
+}
+
 func searchPaths() []string {
 	if edition.Packaged() {
 		return []string{DefaultConfigFile()}

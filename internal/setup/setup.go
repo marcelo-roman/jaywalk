@@ -48,7 +48,7 @@ type State struct {
 func (s State) Discovers() bool { return s.Connect == "" || strings.EqualFold(s.Connect, "auto") }
 
 func Load(path string) (*State, error) {
-	cfg, err := loadOrEmpty(path)
+	cfg, err := config.LoadOrNew(path)
 	if err != nil {
 		return nil, err
 	}
@@ -76,20 +76,12 @@ func Load(path string) (*State, error) {
 	return s, nil
 }
 
-func loadOrEmpty(path string) (*config.Config, error) {
-	cfg, err := config.Load(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return &config.Config{}, nil
-	}
-	return cfg, err
-}
-
 var writing sync.Mutex
 
 func Change(path string, change func(*config.Config) error) error {
 	writing.Lock()
 	defer writing.Unlock()
-	cfg, err := loadOrEmpty(path)
+	cfg, err := config.LoadOrNew(path)
 	if err != nil {
 		return err
 	}
