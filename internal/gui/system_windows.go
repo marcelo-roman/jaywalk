@@ -99,6 +99,13 @@ func openSettings(path string) error {
 	return openAnything(dir)
 }
 
+func openReceived(folder string) {
+	if folder = config.Expand(folder); folder == "" {
+		folder, _ = windows.KnownFolderPath(windows.FOLDERID_Downloads, 0)
+	}
+	openAnything(folder)
+}
+
 func openAnything(target string) error {
 	return windows.ShellExecute(0, utf16("open"), utf16(target), nil, nil, windows.SW_SHOWNORMAL)
 }

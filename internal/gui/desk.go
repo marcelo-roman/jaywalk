@@ -622,7 +622,7 @@ func (v *view) drawBar(c *canvas, b box) {
 		return
 	}
 	if v.drag == nil {
-		v.drawHints(c, b)
+		v.drawQuick(c, b)
 	}
 }
 
@@ -657,7 +657,9 @@ func (v *view) island() *island {
 		return &island{glyph: glyphPause, tone: amber, title: w.Paused, facts: []fact{{"", w.PausedHint}}}
 	}
 	if v.alone() {
-		return &island{glyph: glyphInfo, tone: blue, title: w.AloneHint}
+		return &island{glyph: glyphInfo, tone: blue, title: w.AloneHint, buttons: []push{
+			{ID: idCopyInstall, Name: w.CopyInstall, Glyph: glyphCopy, Label: w.CopyInstall},
+		}}
 	}
 	if v.asks() {
 		return &island{glyph: glyphChart, tone: green, title: w.StatisticsQuestion, buttons: []push{
@@ -830,6 +832,9 @@ func (v *view) details(t setup.Tile) *island {
 	}
 	if v.state.Server && !v.mine(t) {
 		buttons = append(buttons, push{ID: idRemove, Name: fmt.Sprintf(w.RemoveName, v.labelOf(machine)), Glyph: glyphDelete, Tone: red})
+	}
+	if v.state.Server || t.Server || v.mine(t) {
+		buttons = append(buttons, push{ID: idMore, Name: w.MoreActions, Glyph: glyphMore})
 	}
 	return &island{glyph: glyphScreen, tone: v.toneOf(t), title: t.Label, facts: facts, buttons: buttons}
 }

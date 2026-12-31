@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -166,6 +167,20 @@ const (
 )
 
 func (w *window) pick(folder bool) []string {
+	w.modal = true
+	defer func() { w.modal = false }()
+	return pick(w.hwnd, folder)
+}
+
+func pickFiles() []string {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	procOleInitialize.Call(0)
+	defer procOleUninitialize.Call()
+	return pick(0, false)
+}
+
+func pick(owner uintptr, folder bool) []string {
 	var dialog uintptr
 	if r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidOpenDialog)), 0, inProcess,
 		uintptr(unsafe.Pointer(&iidOpenDialog)), uintptr(unsafe.Pointer(&dialog))); r != sOK || dialog == 0 {
@@ -177,9 +192,7 @@ func (w *window) pick(folder bool) []string {
 		options = onlyFiles | pickFolders
 	}
 	method(dialog, dialogOptions, options)
-	w.modal = true
-	r := method(dialog, dialogShow, w.hwnd)
-	w.modal = false
+	r := method(dialog, dialogShow, owner)
 	var items uintptr
 	if r != sOK || method(dialog, dialogResults, uintptr(unsafe.Pointer(&items))) != sOK {
 		return nil

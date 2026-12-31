@@ -43,6 +43,8 @@ const (
 	glyphMove       = "\uE7C2"
 	glyphUnplugged  = "\uE8CD"
 	glyphSpeed      = "\uEC4A"
+	glyphHelp       = "\uE897"
+	glyphMore       = "\uE712"
 )
 
 const (

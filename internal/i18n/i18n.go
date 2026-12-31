@@ -6,6 +6,14 @@ import (
 )
 
 type Words struct {
+	SeeTour, Next, Skip, Later                                  string
+	Done, StepOf, TourHello, TourCross                          string
+	TourAdd, TourArrange, TourShare, TourKeys                   string
+	TourAdministrator, TourRole, HasThem, HasThemDetail         string
+	HasNot, HasNotDetail, QuickClipboard, QuickLock             string
+	QuickAdministrator, ReceivedFiles, MoreActions, CopyInstall string
+	CopiedInstall                                               string
+
 	Screens, Connection, Settings, About string
 
 	Open, Quit, Pause, Resume, Paused     string
@@ -116,6 +124,32 @@ type Words struct {
 }
 
 var english = Words{
+	SeeTour:            "How it works",
+	Next:               "Next",
+	Skip:               "Skip",
+	Later:              "Later",
+	Done:               "Done",
+	StepOf:             "Step %d of %d",
+	TourHello:          "Hello!",
+	TourCross:          "One mouse and keyboard for all\nMove the pointer to the edge of the screen. It goes to the next machine, and the keyboard goes with it.",
+	TourAdd:            "Connect your machines\nOpen Jaywalk on each machine. On the server, click Add machine and check that the code is the same on both screens.",
+	TourArrange:        "Put each screen in its place\nDrag the screens to match your desk. The pointer crosses where two screens touch.",
+	TourShare:          "Copy on one, paste on another\nThe clipboard is shared between Windows machines. To send files, drop them on a screen in this window.",
+	TourKeys:           "Bring the mouse back at any time\nPress %s on the keyboard of the server. To pause or resume sharing, press %s.",
+	TourAdministrator:  "Programs that run as administrator\nWindows blocks Jaywalk in their windows. When you open one, click the notification of Jaywalk to allow it.",
+	TourRole:           "Does this machine have the mouse and keyboard?\nTo change it later, open Connection.",
+	HasThem:            "Yes, this one",
+	HasThemDetail:      "Server: controls the other machines",
+	HasNot:             "No, another one",
+	HasNotDetail:       "Client: controlled by the server",
+	QuickClipboard:     "Clipboard",
+	QuickLock:          "Lock all",
+	QuickAdministrator: "Administrator windows",
+	ReceivedFiles:      "Received files",
+	MoreActions:        "More actions",
+	CopyInstall:        "Copy install command",
+	CopiedInstall:      "Install command copied\nPaste it in PowerShell on the other Windows machine.",
+
 	Screens: "Screens", Connection: "Connection", Settings: "Settings", About: "About",
 
 	Open: "Open Jaywalk", Quit: "Quit Jaywalk", Pause: "Pause", Resume: "Resume", Paused: "Paused",
@@ -271,6 +305,32 @@ var english = Words{
 }
 
 var portuguese = Words{
+	SeeTour:            "Como funciona",
+	Next:               "Avançar",
+	Skip:               "Pular",
+	Later:              "Depois",
+	Done:               "Concluir",
+	StepOf:             "Etapa %d de %d",
+	TourHello:          "Olá!",
+	TourCross:          "Um mouse e um teclado para tudo\nLeve o ponteiro até a borda da tela. Ele passa para a próxima máquina, e o teclado vai junto.",
+	TourAdd:            "Conecte suas máquinas\nAbra o Jaywalk em cada máquina. No servidor, clique em Adicionar máquina e confira se o código é igual nas duas telas.",
+	TourArrange:        "Coloque cada tela no lugar\nArraste as telas para ficarem como na sua mesa. O ponteiro passa onde duas telas se encostam.",
+	TourShare:          "Copie em uma, cole na outra\nA área de transferência é compartilhada entre máquinas Windows. Para enviar arquivos, solte-os sobre uma tela nesta janela.",
+	TourKeys:           "Traga o mouse de volta quando quiser\nPressione %s no teclado do servidor. Para pausar ou retomar, pressione %s.",
+	TourAdministrator:  "Programas executados como administrador\nO Windows bloqueia o Jaywalk nas janelas deles. Ao abrir um, clique no aviso do Jaywalk para permitir.",
+	TourRole:           "O mouse e o teclado estão nesta máquina?\nPara mudar depois, abra Conexão.",
+	HasThem:            "Sim, nesta",
+	HasThemDetail:      "Servidor: controla as outras máquinas",
+	HasNot:             "Não, em outra",
+	HasNotDetail:       "Cliente: controlada pelo servidor",
+	QuickClipboard:     "Área de transferência",
+	QuickLock:          "Bloquear todas",
+	QuickAdministrator: "Janelas de administrador",
+	ReceivedFiles:      "Arquivos recebidos",
+	MoreActions:        "Mais ações",
+	CopyInstall:        "Copiar comando de instalação",
+	CopiedInstall:      "Comando de instalação copiado\nCole no PowerShell da outra máquina Windows.",
+
 	Screens: "Telas", Connection: "Conexão", Settings: "Configurações", About: "Sobre",
 
 	Open: "Abrir o Jaywalk", Quit: "Sair do Jaywalk", Pause: "Pausar", Resume: "Retomar", Paused: "Pausado",
@@ -426,6 +486,32 @@ var portuguese = Words{
 }
 
 var spanish = Words{
+	SeeTour:            "Cómo funciona",
+	Next:               "Siguiente",
+	Skip:               "Omitir",
+	Later:              "Después",
+	Done:               "Finalizar",
+	StepOf:             "Paso %d de %d",
+	TourHello:          "¡Hola!",
+	TourCross:          "Un ratón y un teclado para todo\nLleva el puntero al borde de la pantalla. Pasa al siguiente equipo, y el teclado va con él.",
+	TourAdd:            "Conecta tus equipos\nAbre Jaywalk en cada equipo. En el servidor, haz clic en Añadir equipo y comprueba que el código sea igual en las dos pantallas.",
+	TourArrange:        "Pon cada pantalla en su lugar\nArrastra las pantallas para que estén como en tu mesa. El puntero pasa donde dos pantallas se tocan.",
+	TourShare:          "Copia en uno, pega en otro\nEl portapapeles se comparte entre equipos Windows. Para enviar archivos, suéltalos sobre una pantalla en esta ventana.",
+	TourKeys:           "Trae el ratón de vuelta cuando quieras\nPulsa %s en el teclado del servidor. Para pausar o reanudar, pulsa %s.",
+	TourAdministrator:  "Programas que se ejecutan como administrador\nWindows bloquea Jaywalk en sus ventanas. Al abrir uno, haz clic en el aviso de Jaywalk para permitirlo.",
+	TourRole:           "¿El ratón y el teclado están en este equipo?\nPara cambiarlo después, abre Conexión.",
+	HasThem:            "Sí, en este",
+	HasThemDetail:      "Servidor: controla los demás equipos",
+	HasNot:             "No, en otro",
+	HasNotDetail:       "Cliente: controlado por el servidor",
+	QuickClipboard:     "Portapapeles",
+	QuickLock:          "Bloquear todos",
+	QuickAdministrator: "Ventanas de administrador",
+	ReceivedFiles:      "Archivos recibidos",
+	MoreActions:        "Más acciones",
+	CopyInstall:        "Copiar comando de instalación",
+	CopiedInstall:      "Comando de instalación copiado\nPégalo en PowerShell en el otro equipo Windows.",
+
 	Screens: "Pantallas", Connection: "Conexión", Settings: "Configuración", About: "Acerca de",
 
 	Open: "Abrir Jaywalk", Quit: "Salir de Jaywalk", Pause: "Pausar", Resume: "Reanudar", Paused: "En pausa",

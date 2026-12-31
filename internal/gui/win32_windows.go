@@ -122,6 +122,7 @@ const (
 	wmSysKeyUp       = 0x0105
 	wmCtlColorEdit   = 0x0133
 	wmContextMenu    = 0x007B
+	wmGoTo           = 0x8007
 	emSetSel         = 0x00B1
 	wmMouseWheel     = 0x020A
 	wmEnterSizeMove  = 0x0231

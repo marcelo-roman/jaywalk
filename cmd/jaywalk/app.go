@@ -121,7 +121,7 @@ func (a *app) watchForOtherServers(ctx context.Context, self string) {
 
 func (a *app) Status() gui.Status {
 	r, stopped := a.current()
-	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Leading: a.handing.state()}
+	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Administrator: a.administrator(), Leading: a.handing.state()}
 	if all := a.found.Load(); all != nil {
 		s.Found = *all
 	}
@@ -445,8 +445,10 @@ func (a *app) updated(s update.State) {
 	}
 }
 
-func (a *app) open() {
-	if err := gui.Open(a.ctx, a.path, a); err != nil {
+func (a *app) open() { a.openAt(gui.AtScreens) }
+
+func (a *app) openAt(place gui.Place) {
+	if err := gui.OpenAt(a.ctx, a.path, a, place); err != nil {
 		a.log.Error("window", "err", err)
 	}
 	a.settle()

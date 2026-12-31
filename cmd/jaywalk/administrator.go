@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/assist"
+	"github.com/marcelo-roman/jaywalk/internal/gui"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/menu"
 	"github.com/marcelo-roman/jaywalk/internal/platform"
@@ -89,7 +90,7 @@ func (a *app) reachWith(path string, asAdministrator bool) error {
 	return nil
 }
 
-func (a *app) allowAdministrator() {
+func (a *app) AllowAdministrator() {
 	if !a.helping.asking.TryLock() {
 		return
 	}
@@ -126,16 +127,27 @@ func (a *app) followAdministrators(ctx context.Context) {
 				continue
 			}
 			if program, blocked := assist.Blocked(); blocked && told.first(program) {
-				tray.Say("Jaywalk", fmt.Sprintf(i18n.Current().AdministratorBlocks, program), a.allowAdministrator)
+				tray.Say("Jaywalk", fmt.Sprintf(i18n.Current().AdministratorBlocks, program), a.AllowAdministrator)
 			}
 		}
 	}
 }
 
+func (a *app) administrator() gui.Administrator {
+	switch {
+	case a.helping.link.Load() != nil:
+		return gui.Allowed
+	case assist.Beside() == "" || assist.Privileged():
+		return gui.NeverAsks
+	}
+	return gui.Asks
+}
+
 func (a *app) administratorItem() []menu.Item {
-	if assist.Beside() == "" || assist.Privileged() {
+	state := a.administrator()
+	if state == gui.NeverAsks {
 		return nil
 	}
-	on := a.helping.link.Load() != nil
-	return []menu.Item{{Label: i18n.Current().ControlAdministrator, Checked: on, Off: on, Do: a.allowAdministrator}}
+	on := state == gui.Allowed
+	return []menu.Item{{Label: i18n.Current().ControlAdministrator, Checked: on, Off: on, Do: a.AllowAdministrator}}
 }
