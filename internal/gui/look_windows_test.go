@@ -61,7 +61,12 @@ func TestLook(t *testing.T) {
 		v.theme, v.keyboard, v.focus = tone, true, idScreen+"mesa"
 		v.status.Others = []string{"escritorio (192.168.100.12:24801)"}
 		save(mode+"-small", v, leastWidth-16, leastHeight-40)
-		v.page = settingsPage
+		v.page = screensPage
+		for i := range 6 {
+			v.tour = &tour{at: i}
+			save(fmt.Sprint(mode, "-small-tour", i), v, leastWidth-16, leastHeight-40)
+		}
+		v.tour, v.page = nil, settingsPage
 		save(mode+"-small-settings", v, leastWidth-16, leastHeight-40)
 	}
 }

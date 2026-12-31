@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added
+
+- On Windows, an animated tour shows how Jaywalk works. It opens once on a machine that is not set up, and at the end it sets the role of the machine and leads to **Add machine**. To see it again, click **How it works** at the top of the window or in the menu of the notification area.
+- On Windows, quick actions on the main page: share the clipboard, open the received files, lock all machines and control administrator windows.
+- On Windows, **Copy install command** on the main page, to install Jaywalk on the other machine.
+- On Windows, a right-click on the background of the main page opens a menu on the clients too, with more functions. The menu of the notification area sends files, opens the received files, shares the clipboard and opens the settings.
+
 ### Fixed
 
 - On Windows, the mouse and keyboard also work with the windows of programs that run as administrator, on the server and on the clients. Jaywalk asks for permission when it finds one. See [Permissions](docs/permissions.md#administrator-windows).

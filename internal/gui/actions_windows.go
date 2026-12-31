@@ -42,6 +42,12 @@ func (w *window) activate(id string) {
 	if v.recording != "" {
 		v.recording = ""
 	}
+	if n, ok := strings.CutPrefix(id, idTourStep); ok {
+		if at, err := strconv.Atoi(n); err == nil {
+			v.turnTo(at)
+		}
+		return
+	}
 	if n, ok := strings.CutPrefix(id, idPages); ok {
 		v.open(page(n[0] - '0'))
 		w.app.Viewed(pageNames[v.page])
@@ -108,7 +114,44 @@ func (w *window) press(id string) {
 	switch id {
 	case idPause:
 		w.app.Pause(!v.status.Paused)
+	case idTour:
+		v.startTour()
+		w.wants = idTourNext
+	case idTourSkip:
+		w.endTour()
+	case idTourBack:
+		if v.turnTo(v.tour.at - 1); v.tour.at == 0 {
+			w.wants = idTourNext
+		}
+	case idTourNext:
+		if v.tour.at == len(v.steps())-1 {
+			w.endTour()
+			return
+		}
+		if v.turnTo(v.tour.at + 1); v.offersToAdd() {
+			w.wants = idAdd
+		}
+	case idLockAll:
+		w.app.Lock("")
+	case idAdministrator:
+		if v.status.Administrator == Allowed {
+			w.tell(v.words.AdministratorAllowed, false)
+			return
+		}
+		go w.app.AllowAdministrator()
+	case idCopyInstall:
+		if err := copyText(windows.Handle(w.hwnd), installCommand, false); err != nil {
+			w.copied(err)
+			return
+		}
+		w.tell(v.words.CopiedInstall, false)
+	case idMore:
+		if b := w.buttons[idMore]; b != nil {
+			x, y := w.onScreen(b.box.X, b.box.Y)
+			w.pop(x, y, w.menuOf(v.chosen))
+		}
 	case idAdd:
+		w.endTour()
 		v.adding, v.listAt, v.facts, w.lookedAt = true, 0, readFacts(), time.Time{}
 	case idCloseAdd:
 		v.adding = false
@@ -203,11 +246,7 @@ func (w *window) press(id string) {
 			w.change(func(c *config.Config) { c.Share.Folder = picked[0] })
 		}
 	case idOpenFiles:
-		folder := v.facts.Downloads
-		if s.Folder != "" {
-			folder = config.Expand(s.Folder)
-		}
-		openAnything(folder)
+		openReceived(s.Folder)
 	case idCorners:
 		w.change(func(c *config.Config) { c.Server.GuardCorners = !s.GuardCorners })
 	case idCharacters:
@@ -241,6 +280,25 @@ func (w *window) press(id string) {
 	case idLicense:
 		openAnything(site + "/blob/main/LICENSE")
 	}
+}
+
+func (w *window) endTour() {
+	v := w.view
+	if v.tour == nil {
+		return
+	}
+	v.tour, w.dirty = nil, true
+	if v.state.TourSeen {
+		return
+	}
+	err := setup.Change(w.path, func(c *config.Config) error {
+		c.TourSeen = true
+		return nil
+	})
+	if err != nil {
+		w.tell(fmt.Sprintf(v.words.CannotSave, err), true)
+	}
+	w.reload()
 }
 
 func (w *window) count(yes bool) { w.change(func(c *config.Config) { c.Statistics = &yes }) }

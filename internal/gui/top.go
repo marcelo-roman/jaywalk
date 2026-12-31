@@ -28,7 +28,7 @@ func (v *view) drawTop(c *canvas) {
 
 func (v *view) drawTopButtons(c *canvas, bar box) box {
 	gap := v.px(6)
-	bar = v.drawPause(c, v.drawGear(c, bar))
+	bar = v.drawHelp(c, v.drawPause(c, v.drawGear(c, bar)))
 	if v.state.Server && v.status.Link == Linked && !v.alone() {
 		width := v.buttonWidth(glyphAdd, v.words.AddMachine)
 		v.drawButton(c, push{ID: idAdd, Name: v.words.AddMachine, Glyph: glyphAdd, Label: v.words.AddMachine}, box{bar.right() - width, bar.Y, width, bar.H})
@@ -49,6 +49,12 @@ func (v *view) drawGear(c *canvas, bar box) box {
 		c.fill(box{gear.right() - size - v.px(4), gear.Y + v.px(4), size, size}, float64(size)/2, v.theme.Accent)
 	}
 	bar.W -= gear.W + v.px(6)
+	return bar
+}
+
+func (v *view) drawHelp(c *canvas, bar box) box {
+	v.drawIcon(c, push{ID: idTour, Name: v.words.SeeTour, Glyph: glyphHelp}, box{bar.right() - bar.H, bar.Y, bar.H, bar.H})
+	bar.W -= bar.H + v.px(6)
 	return bar
 }
 

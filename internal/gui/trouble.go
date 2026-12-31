@@ -77,7 +77,7 @@ func (v *view) unlinked() *trouble {
 	w := v.words
 	setUp := v.toPage(connectionPage, w.SetUp, glyphConnection)
 	if v.status.Unpaired {
-		return &trouble{title: w.ToBeAdded, steps: stepsOf(fmt.Sprintf(w.ToBeAddedSteps, v.state.Name)), link: seeking, buttons: []push{setUp}}
+		return &trouble{title: w.ToBeAdded, steps: stepsOf(fmt.Sprintf(w.ToBeAddedSteps, v.state.Name)), link: seeking, buttons: []push{{ID: idTour, Name: w.SeeTour, Glyph: glyphHelp, Label: w.SeeTour}, setUp}}
 	}
 	title, _ := v.statusText()
 	return &trouble{title: title, steps: []string{w.NoServerYet}, link: seeking, buttons: []push{setUp}}
@@ -133,7 +133,7 @@ func (v *view) drawTrouble(c *canvas, room box, t *trouble) {
 		}
 		x := b.X + (b.W-all)/2
 		for i, p := range t.buttons {
-			p.Primary = i == 0 && len(t.buttons) == 1
+			p.Primary = i == 0 && (len(t.buttons) == 1 || p.ID == idTour)
 			wide := v.buttonWidth(p.Glyph, p.Label)
 			v.drawButton(c, p, box{x, b.Y, wide, v.px(34)})
 			x += wide + v.px(8)
