@@ -38,7 +38,8 @@ ok 'installs in another folder'
 rm "$program"
 for file in "$published"/*.tar.gz; do echo changed >> "$file"; done
 ! run || failed 'refuses a changed file'
-grep -q 'its hash is not the published one' "$work/log" && [ ! -e "$program" ] || failed 'installs nothing when the file was changed'
+grep -q 'its hash is not the published one' "$work/log" || failed 'says that the file was changed'
+[ ! -e "$program" ] || failed 'installs nothing when the file was changed'
 ok 'refuses a changed file'
 
 ! run JAYWALK_VERSION=99.0.0 || failed 'refuses a version that does not exist'
