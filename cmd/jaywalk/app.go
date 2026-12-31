@@ -179,7 +179,7 @@ func hostOf(address string) string {
 }
 
 func (a *app) Saved() {
-	cfg, err := config.Load(a.path)
+	cfg, err := config.LoadOrNew(a.path)
 	if err != nil {
 		a.log.Error("cannot read the configuration again", "err", err)
 		a.stats.Met(stats.SettingsFailed)
@@ -440,7 +440,7 @@ func (a *app) updated(s update.State) {
 	if s.Phase != update.Found || gui.Showing() {
 		return
 	}
-	if cfg, err := config.Load(a.path); err == nil && cfg.UpdateMode() == config.UpdatesNotify {
+	if cfg, err := config.LoadOrNew(a.path); err == nil && cfg.UpdateMode() == config.UpdatesNotify {
 		tray.Say("Jaywalk", fmt.Sprintf(i18n.Current().NewVersion, s.Version), a.open)
 	}
 }
@@ -485,7 +485,7 @@ func (a *app) restart() {
 }
 
 func (a *app) run(ctx context.Context) error {
-	cfg, err := config.Load(a.path)
+	cfg, err := config.LoadOrNew(a.path)
 	if err != nil {
 		return err
 	}
