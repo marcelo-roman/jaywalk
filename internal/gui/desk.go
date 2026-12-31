@@ -668,6 +668,9 @@ func (v *view) island() *island {
 			{ID: idShareUse, Name: w.StatisticsYes, Label: w.StatisticsYes},
 		}}
 	}
+	if v.state.Invites(time.Now()) {
+		return v.invitation()
+	}
 	return nil
 }
 

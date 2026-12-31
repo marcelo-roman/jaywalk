@@ -15,6 +15,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - On Windows, the **Privacy** page has the permissions, the notifications, the statistics, the report of problems and the documents. The usage statistics moved from General to this page, and count the two new pages.
 - On Windows, a setting turns off the notifications that do not need an answer.
 - [Terms of use](docs/terms.md), and buttons to give a star on GitHub or rate Jaywalk in the Microsoft Store.
+- On Windows, after a week of use, the main page invites you to rate Jaywalk or contribute. **Not now** postpones it for 30 days, and the second time ends it.
 
 ### Changed
 
@@ -22,6 +23,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed
 
+- On Windows, the second half of a double click does not press a button that takes the place of the first one, such as **Lock all**.
 - On Windows, a new installation without settings waits to be added. Before, it stopped, and the server did not show it in the list.
 - On Windows, the mouse and keyboard also work with the windows of programs that run as administrator, on the server and on the clients. Jaywalk asks for permission when it finds one. See [Permissions](docs/permissions.md#administrator-windows).
 - On Windows, the notifications of Jaywalk appear, such as the one about a new version. Windows discarded them because of the size of the icon.
