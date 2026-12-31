@@ -30,6 +30,13 @@ make install-remote HOST=user@machine     # another Windows, by SSH. Accepts sev
 make install-remote HOST=... ARCH=arm64   # Windows on ARM
 ```
 
+`cp .env.example .env` and fill it in, to run `make install-remote` without `HOST`.
+
+To see what a new user sees, such as the tour, use `make install-windows-clean` or
+`make install-remote-clean`. Jaywalk opens without settings and without pairings. The
+settings go to `%APPDATA%\jaywalk-saved`, and `make restore-windows` or
+`make restore-remote` returns them.
+
 The Windows commands replace the programs in `%LOCALAPPDATA%\Programs\Jaywalk` and open
 Jaywalk again. Install it once with the installer, which creates the firewall rule. The
 version is the date, so the updates do not replace it: to go back, run the installer.
