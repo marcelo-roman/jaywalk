@@ -177,7 +177,7 @@ func (a *app) menu() []menu.Item {
 	if cfg, err := config.LoadOrNew(a.path); err == nil {
 		shared := cfg.Share.SharesClipboard()
 		items = append(items, menu.Item{Label: w.Clipboard, Checked: shared, Do: func() { a.shareClipboard(!shared) }},
-			menu.Item{Label: w.ReceivedFiles, Do: func() { gui.OpenReceived(cfg.Share.Folder) }})
+			menu.Item{Label: w.Files, Do: func() { a.openAt(gui.AtFiles) }})
 	}
 	items = append(items, menu.Line, menu.Item{Label: w.SeeTour, Do: func() { a.openAt(gui.AtTour) }},
 		menu.Item{Label: w.Diagnosis, Do: func() { a.openAt(gui.AtDiagnosis) }},

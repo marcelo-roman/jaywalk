@@ -156,7 +156,10 @@ func views(lang string, scale float64) map[string]*view {
 	offered.status.Administrator, offered.offering = Asks, true
 	invited, invitedStore := serverView(lang, scale), serverView(lang, scale)
 	invited.state.InviteOn, invitedStore.state.InviteOn, invitedStore.facts.Packaged = "2020-01-01", "2020-01-01", true
+	files, clientFiles := shared(serverView(lang, scale)), shared(clientView(lang, scale))
+	files.page, clientFiles.page = screensPage, screensPage
 	all := map[string]*view{
+		"files": files, "client files": clientFiles,
 		"invited": invited, "invited store": invitedStore,
 		"healthy": healthy, "sick": sick, "scanning": scanning, "offered": offered,
 		"guarded": guarded,
@@ -183,7 +186,7 @@ func TestEverythingFitsInTheWindow(t *testing.T) {
 				all := views(lang, scale)
 				for _, size := range sizes {
 					c := newCanvas(int(float64(size.W)*scale), int(float64(size.H)*scale))
-					for p := range aboutPage + 1 {
+					for p := range allPages {
 						last := &view{}
 						for role, v := range all {
 							if v.busy() && p != screensPage {
@@ -502,7 +505,7 @@ func TestASecondMonitorBelongsToItsMachine(t *testing.T) {
 func TestPauseIsOnEveryPage(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
-	for p := range aboutPage + 1 {
+	for p := range allPages {
 		v.page = p
 		if drawn(v).find(idPause) == nil {
 			t.Errorf("page %d has no pause", p)
@@ -844,7 +847,7 @@ func TestTextIsReadableInBothThemes(t *testing.T) {
 		}
 		v := serverView("en", 1)
 		v.theme = tone
-		for p := range aboutPage + 1 {
+		for p := range allPages {
 			v.page = p
 			drawn(v)
 			if len(v.hots) == 0 {
@@ -915,8 +918,8 @@ func TestLeavingAPageStopsWaitingForAHotkey(t *testing.T) {
 }
 
 func TestEveryPageHasANameInTheStatistics(t *testing.T) {
-	if len(pageNames) != int(aboutPage)+1 {
-		t.Fatalf("%d pages, %d names", aboutPage+1, len(pageNames))
+	if len(pageNames) != int(allPages) {
+		t.Fatalf("%d pages, %d names", allPages, len(pageNames))
 	}
 	seen := map[stats.Page]bool{}
 	for _, name := range pageNames {

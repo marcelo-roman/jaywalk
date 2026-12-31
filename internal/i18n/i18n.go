@@ -6,26 +6,27 @@ import (
 )
 
 type Words struct {
-	InviteDetail, Contribute, ContributeDetail                                    string
-	Tutorial, Diagnosis, CheckIt, CheckAgain, CopyReport                          string
-	CopiedReport, CheckingNow, AllGood, OneToCheck, ManyToCheck                   string
-	CheckHint, CheckStopped, CheckNoNetwork, CheckNetwork, Firewall               string
-	CheckFirewall, CheckNoRule, CheckBlocked, CheckNotAdded, CheckConnected       string
-	CheckOffline, CheckVersion, CheckOnline, CheckAlone, CheckOthers              string
-	CheckHeld, CheckAdministrator, CheckNoAdministrator, OnTheNetwork, NobodyElse string
-	OfferTitle, OfferDetail, OfferHint, NotNow, Permissions                       string
-	FirewallDetail, Notifications, Notify, NotifyDetail, YourData                 string
-	ReportDetail, StaysHere, Documents, PrivacyPolicy, Terms                      string
-	TermsDetail, TermsPage, LikeIt, LikeItDetail, StarIt                          string
-	RateIt                                                                        string
+	AllFiles, ReceivedOnes, SentOnes, InExplorer, ClearFiles, NoFiles, NoFilesHint, ReceivedFrom, SentTo, FileGone, Today, Yesterday, DayFormat, OpensInExplorer string
+	InviteDetail, Contribute, ContributeDetail                                                                                                                   string
+	Tutorial, Diagnosis, CheckIt, CheckAgain, CopyReport                                                                                                         string
+	CopiedReport, CheckingNow, AllGood, OneToCheck, ManyToCheck                                                                                                  string
+	CheckHint, CheckStopped, CheckNoNetwork, CheckNetwork, Firewall                                                                                              string
+	CheckFirewall, CheckNoRule, CheckBlocked, CheckNotAdded, CheckConnected                                                                                      string
+	CheckOffline, CheckVersion, CheckOnline, CheckAlone, CheckOthers                                                                                             string
+	CheckHeld, CheckAdministrator, CheckNoAdministrator, OnTheNetwork, NobodyElse                                                                                string
+	OfferTitle, OfferDetail, OfferHint, NotNow, Permissions                                                                                                      string
+	FirewallDetail, Notifications, Notify, NotifyDetail, YourData                                                                                                string
+	ReportDetail, StaysHere, Documents, PrivacyPolicy, Terms                                                                                                     string
+	TermsDetail, TermsPage, LikeIt, LikeItDetail, StarIt                                                                                                         string
+	RateIt                                                                                                                                                       string
 
-	SeeTour, Next, Skip, Later                                  string
-	Done, StepOf, TourHello, TourCross                          string
-	TourAdd, TourArrange, TourShare, TourKeys                   string
-	TourAdministrator, TourRole, HasThem, HasThemDetail         string
-	HasNot, HasNotDetail, QuickClipboard, QuickLock             string
-	QuickAdministrator, ReceivedFiles, MoreActions, CopyInstall string
-	CopiedInstall                                               string
+	SeeTour, Next, Skip, Later                          string
+	Done, StepOf, TourHello, TourCross                  string
+	TourAdd, TourArrange, TourShare, TourKeys           string
+	TourAdministrator, TourRole, HasThem, HasThemDetail string
+	HasNot, HasNotDetail, QuickClipboard, QuickLock     string
+	QuickAdministrator, MoreActions, CopyInstall        string
+	CopiedInstall                                       string
 
 	Screens, Connection, Settings, About string
 
@@ -137,7 +138,21 @@ type Words struct {
 }
 
 var english = Words{
-	InviteDetail: "Can you rate it? It takes a few seconds.", Contribute: "Contribute", ContributeDetail: "Ideas, translations and code are welcome. The code is open.",
+	AllFiles:        "All",
+	ReceivedOnes:    "Received",
+	SentOnes:        "Sent",
+	InExplorer:      "Show in Explorer",
+	ClearFiles:      "Clear the list. The files are not deleted.",
+	NoFiles:         "No files yet",
+	NoFilesHint:     "Drop files on a machine, on the main page, to send them.",
+	ReceivedFrom:    "From %s",
+	SentTo:          "To %s",
+	FileGone:        "Moved or deleted",
+	Today:           "Today",
+	Yesterday:       "Yesterday",
+	DayFormat:       "Jan 2, 2006",
+	OpensInExplorer: "Programs open from Explorer\nCheck the file before you open it.",
+	InviteDetail:    "Can you rate it? It takes a few seconds.", Contribute: "Contribute", ContributeDetail: "Ideas, translations and code are welcome. The code is open.",
 	Tutorial:             "Tutorial",
 	Diagnosis:            "Diagnostics",
 	CheckIt:              "Check",
@@ -211,7 +226,6 @@ var english = Words{
 	QuickClipboard:     "Clipboard",
 	QuickLock:          "Lock all",
 	QuickAdministrator: "Administrator windows",
-	ReceivedFiles:      "Received files",
 	MoreActions:        "More actions",
 	CopyInstall:        "Copy install command",
 	CopiedInstall:      "Install command copied\nPaste it in PowerShell on the other Windows machine.",
@@ -371,7 +385,21 @@ var english = Words{
 }
 
 var portuguese = Words{
-	InviteDetail: "Pode avaliar? Leva só alguns segundos.", Contribute: "Contribuir", ContributeDetail: "Ideias, traduções e código são bem-vindos. O código é aberto.",
+	AllFiles:        "Todos",
+	ReceivedOnes:    "Recebidos",
+	SentOnes:        "Enviados",
+	InExplorer:      "Ver no Explorer",
+	ClearFiles:      "Limpar a lista. Os arquivos não são excluídos.",
+	NoFiles:         "Nenhum arquivo ainda",
+	NoFilesHint:     "Solte arquivos em uma máquina, na tela principal, para enviar.",
+	ReceivedFrom:    "De %s",
+	SentTo:          "Para %s",
+	FileGone:        "Movido ou excluído",
+	Today:           "Hoje",
+	Yesterday:       "Ontem",
+	DayFormat:       "02/01/2006",
+	OpensInExplorer: "Programas são abertos pelo Explorer\nConfira o arquivo antes de abrir.",
+	InviteDetail:    "Pode avaliar? Leva só alguns segundos.", Contribute: "Contribuir", ContributeDetail: "Ideias, traduções e código são bem-vindos. O código é aberto.",
 	Tutorial:             "Tutorial",
 	Diagnosis:            "Diagnóstico",
 	CheckIt:              "Verificar",
@@ -445,7 +473,6 @@ var portuguese = Words{
 	QuickClipboard:     "Área de transferência",
 	QuickLock:          "Bloquear todas",
 	QuickAdministrator: "Janelas de administrador",
-	ReceivedFiles:      "Arquivos recebidos",
 	MoreActions:        "Mais ações",
 	CopyInstall:        "Copiar comando de instalação",
 	CopiedInstall:      "Comando de instalação copiado\nCole no PowerShell da outra máquina Windows.",
@@ -605,7 +632,21 @@ var portuguese = Words{
 }
 
 var spanish = Words{
-	InviteDetail: "¿Puedes valorarlo? Solo toma unos segundos.", Contribute: "Contribuir", ContributeDetail: "Ideas, traducciones y código son bienvenidos. El código es abierto.",
+	AllFiles:        "Todos",
+	ReceivedOnes:    "Recibidos",
+	SentOnes:        "Enviados",
+	InExplorer:      "Ver en el Explorador",
+	ClearFiles:      "Limpiar la lista. Los archivos no se eliminan.",
+	NoFiles:         "Aún no hay archivos",
+	NoFilesHint:     "Suelta archivos en un equipo, en la página principal, para enviarlos.",
+	ReceivedFrom:    "De %s",
+	SentTo:          "A %s",
+	FileGone:        "Movido o eliminado",
+	Today:           "Hoy",
+	Yesterday:       "Ayer",
+	DayFormat:       "02/01/2006",
+	OpensInExplorer: "Los programas se abren desde el Explorador\nRevisa el archivo antes de abrirlo.",
+	InviteDetail:    "¿Puedes valorarlo? Solo toma unos segundos.", Contribute: "Contribuir", ContributeDetail: "Ideas, traducciones y código son bienvenidos. El código es abierto.",
 	Tutorial:             "Tutorial",
 	Diagnosis:            "Diagnóstico",
 	CheckIt:              "Comprobar",
@@ -679,7 +720,6 @@ var spanish = Words{
 	QuickClipboard:     "Portapapeles",
 	QuickLock:          "Bloquear todos",
 	QuickAdministrator: "Ventanas de administrador",
-	ReceivedFiles:      "Archivos recibidos",
 	MoreActions:        "Más acciones",
 	CopyInstall:        "Copiar comando de instalación",
 	CopiedInstall:      "Comando de instalación copiado\nPégalo en PowerShell en el otro equipo Windows.",

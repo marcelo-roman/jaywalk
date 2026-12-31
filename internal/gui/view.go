@@ -20,9 +20,11 @@ const (
 	privacyPage
 	diagnosisPage
 	aboutPage
+	filesPage
+	allPages
 )
 
-var pageNames = [...]stats.Page{stats.Screens, stats.Connection, stats.Settings, stats.Privacy, stats.Diagnosis, stats.About}
+var pageNames = [...]stats.Page{stats.Screens, stats.Connection, stats.Settings, stats.Privacy, stats.Diagnosis, stats.About, stats.Files}
 
 type kind uint8
 
@@ -153,8 +155,9 @@ type view struct {
 	tall     int
 
 	body   box
-	scroll [aboutPage + 1]int
-	reach  [aboutPage + 1]int
+	scroll [allPages]int
+	reach  [allPages]int
+	shelf  shelf
 	shift  int
 
 	note     string
@@ -238,6 +241,8 @@ func (v *view) drawScrolled(c *canvas, enter float64) {
 		b = v.drawPrivacy(c, b)
 	case diagnosisPage:
 		b = v.drawDiagnosis(c, b)
+	case filesPage:
+		b = v.drawFiles(c, b)
 	case aboutPage:
 		b = v.drawAbout(c, b)
 	}
@@ -307,11 +312,11 @@ func (v *view) drawBehind(c *canvas) {
 }
 
 func (v *view) pageGlyph(p page) string {
-	return [...]string{glyphScreen, glyphConnection, glyphSettings, glyphShield, glyphDiagnosis, glyphInfo}[p]
+	return [...]string{glyphScreen, glyphConnection, glyphSettings, glyphShield, glyphDiagnosis, glyphInfo, glyphFolder}[p]
 }
 
 func (v *view) pageName(p page) string {
-	return [...]string{v.words.Screens, v.words.Connection, v.words.Settings, v.words.Privacy, v.words.Diagnosis, v.words.About}[p]
+	return [...]string{v.words.Screens, v.words.Connection, v.words.Settings, v.words.Privacy, v.words.Diagnosis, v.words.About, v.words.Files}[p]
 }
 
 func (v *view) statusText() (string, bool) {

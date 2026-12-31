@@ -17,7 +17,7 @@ Finalidad: número de usuarios, funciones más usadas y problemas más frecuente
 | Evento | Detalles | Valores |
 | --- | --- | --- |
 | `app_opened` | `role`: función del equipo | `server`, `client` |
-| `page_opened` | `page`: página de la ventana | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about` |
+| `page_opened` | `page`: página de la ventana | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about`, `files` |
 | `action` | `action`: acción realizada; `outcome`: resultado | `machine_added`, `machine_deleted`, `files_sent`, `files_pasted`, `paused`, `role_changed`, `updated`; `done`, `failed`, `cancelled` |
 | `in_use` | `machines`: número de equipos conectados, una vez al día | `1` a `5`, donde 5 significa 5 o más |
 | `problem` | `problem`: tipo de problema, sin el mensaje | `no_server`, `many_servers`, `server_silent`, `wrong_secret`, `other_version`, `not_accepted`, `stopped`, `update_failed`, `settings_failed` |
@@ -45,6 +45,10 @@ El código está en [internal/stats](../internal/stats). Una prueba falla si fal
 | `marceloroman.com.br` y GitHub | Cuando ejecutas el comando de instalación | Descargar el script y el programa |
 
 GitHub publica el número de descargas de cada archivo, sin datos de quién lo descargó. Cada script de instalación descarga su propia lista de hashes, así que ese número muestra cuántas veces se usó el script. Los scripts no envían otros datos. Microsoft informa al autor del número de instalaciones y errores de la tienda, según la [declaración de privacidad de Microsoft](https://privacy.microsoft.com/privacystatement).
+
+## Datos que quedan en el equipo
+
+La configuración, las claves, el registro y la lista de los últimos 200 archivos enviados y recibidos quedan en el equipo. La lista está en `files.json`, junto a la configuración. Para limpiarla: **Archivos**, botón de la papelera. Los archivos no se eliminan.
 
 ## Preguntas
 

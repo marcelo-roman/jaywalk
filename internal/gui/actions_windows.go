@@ -49,6 +49,19 @@ func (w *window) activate(id string) {
 		}
 		return
 	}
+	if n, ok := strings.CutPrefix(id, idShelf); ok {
+		i, _ := strconv.Atoi(n)
+		v.shelf, v.scroll[filesPage] = shelf(i), 0
+		return
+	}
+	if n, ok := strings.CutPrefix(id, idOpenFile); ok {
+		w.openFile(n, false)
+		return
+	}
+	if n, ok := strings.CutPrefix(id, idShowFile); ok {
+		w.openFile(n, true)
+		return
+	}
 	if n, ok := strings.CutPrefix(id, idPages); ok {
 		v.open(page(n[0] - '0'))
 		w.app.Viewed(pageNames[v.page])
@@ -134,6 +147,10 @@ func (w *window) press(id string) {
 		}
 	case idLockAll:
 		w.app.Lock("")
+	case idClearFiles:
+		if err := w.app.ClearFiles(); err != nil {
+			w.tell(fmt.Sprintf(v.words.CannotSave, err), true)
+		}
 	case idRefuse:
 		v.offering = false
 	case idScan:
@@ -428,4 +445,26 @@ func (w *window) record(lParam uintptr, down bool) {
 			c.Server.LockHotkey = chord
 		}
 	})
+}
+
+func (w *window) openFile(id string, show bool) {
+	v := w.view
+	f, ok := v.file(id)
+	if !ok {
+		return
+	}
+	if !show && runs(f.Path) {
+		show = true
+		w.tell(v.words.OpensInExplorer, false)
+	}
+	err := error(nil)
+	if show {
+		err = showInExplorer(f.Path)
+	} else {
+		err = openAnything(f.Path)
+	}
+	if err != nil {
+		w.tell(fmt.Sprintf(v.words.CannotOpen, err), true)
+		w.app.CheckFiles()
+	}
 }
