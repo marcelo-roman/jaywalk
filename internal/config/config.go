@@ -51,9 +51,11 @@ type Config struct {
 	Language string `yaml:"language,omitempty"`
 	Updates  string `yaml:"updates,omitempty"`
 
-	Statistics    *bool `yaml:"statistics,omitempty"`
-	Notifications *bool `yaml:"notifications,omitempty"`
-	TourSeen      bool  `yaml:"tour_seen,omitempty"`
+	Statistics    *bool  `yaml:"statistics,omitempty"`
+	Notifications *bool  `yaml:"notifications,omitempty"`
+	InviteOn      string `yaml:"invite_on,omitempty"`
+	Invited       int    `yaml:"invited,omitempty"`
+	TourSeen      bool   `yaml:"tour_seen,omitempty"`
 
 	LogFile    string `yaml:"log_file,omitempty"`
 	Secret     string `yaml:"secret,omitempty"`

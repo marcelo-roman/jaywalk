@@ -29,6 +29,8 @@ type State struct {
 	Counts    *bool
 	TourSeen  bool
 	Notifies  bool
+	InviteOn  string
+	Invited   int
 	Clipboard bool
 	Files     bool
 	Folder    string
@@ -56,7 +58,7 @@ func Load(path string) (*State, error) {
 	s := &State{
 		Name: cfg.ScreenName(), Server: cfg.IsServer(),
 		Connect: cfg.Client.Connect, Wanted: cfg.Client.Server, Paired: cfg.Client.Paired,
-		Language: cfg.Language, Updates: cfg.UpdateMode(), Counts: cfg.Statistics, TourSeen: cfg.TourSeen, Notifies: cfg.Notifies(),
+		Language: cfg.Language, Updates: cfg.UpdateMode(), Counts: cfg.Statistics, TourSeen: cfg.TourSeen, Notifies: cfg.Notifies(), InviteOn: cfg.InviteOn, Invited: cfg.Invited,
 		Clipboard: cfg.Share.SharesClipboard(), Files: cfg.Share.TakesFiles(), Folder: cfg.Share.Folder,
 		Advertise: cfg.Server.Advertises(), GuardCorners: cfg.Server.GuardCorners,
 		EdgeDelay: cfg.Server.EdgeDelay.Or(0), Hotkeys: cfg.Server.Hotkeys(),

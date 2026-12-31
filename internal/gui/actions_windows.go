@@ -158,8 +158,15 @@ func (w *window) press(id string) {
 		openAnything(site + "/blob/main/docs/" + v.words.TermsPage)
 	case idStar:
 		openAnything(site)
+		w.save(setup.EndInvitation)
+	case idHelp:
+		openAnything(site + "/blob/main/CONTRIBUTING.md")
+		w.save(setup.EndInvitation)
+	case idLater:
+		w.save(func(c *config.Config) { setup.PostponeInvitation(c, time.Now()) })
 	case idRate:
 		openAnything("ms-windows-store://review/?PFN=" + edition.FamilyName())
+		w.save(setup.EndInvitation)
 	case idAdministrator:
 		v.offering = false
 		if v.status.Administrator == Allowed {
@@ -319,13 +326,18 @@ func (w *window) endTour() {
 	if v.state.TourSeen {
 		return
 	}
+	w.save(func(c *config.Config) { c.TourSeen = true })
+}
+
+func (w *window) save(f func(*config.Config)) {
 	err := setup.Change(w.path, func(c *config.Config) error {
-		c.TourSeen = true
+		f(c)
 		return nil
 	})
 	if err != nil {
-		w.tell(fmt.Sprintf(v.words.CannotSave, err), true)
+		w.tell(fmt.Sprintf(w.view.words.CannotSave, err), true)
 	}
+	w.dirty = true
 	w.reload()
 }
 

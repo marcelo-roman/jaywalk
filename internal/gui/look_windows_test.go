@@ -42,7 +42,7 @@ func TestLook(t *testing.T) {
 		for name, v := range views("pt-BR", 1.5) {
 			v.theme = tone
 			save(mode+"-screens-"+name, v, 984, 660)
-			if slices.Contains([]string{"server", "client", "lost", "counting", "store", "healthy", "sick", "scanning"}, name) {
+			if slices.Contains([]string{"server", "client", "lost", "counting", "store", "healthy", "sick", "scanning", "invited", "invited store"}, name) {
 				for p := connectionPage; p <= aboutPage; p++ {
 					v.page = p
 					save(fmt.Sprintf("%s-page%d-%s", mode, p, name), v, 984, 660)

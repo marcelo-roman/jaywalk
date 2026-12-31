@@ -158,3 +158,19 @@ func TestTheAdministratorWindowsAreOfferedOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestTheInvitationLeadsToThePlaceOfTheEdition(t *testing.T) {
+	t.Parallel()
+	all := views("en", 1)
+	if v := drawn(all["invited"]); v.find(idStar) == nil || v.find(idHelp) == nil || v.find(idLater) == nil || v.find(idRate) != nil {
+		t.Error("the installer edition has the wrong buttons")
+	}
+	if v := drawn(all["invited store"]); v.find(idStar) == nil || v.find(idRate) == nil || v.find(idLater) == nil {
+		t.Error("the Store edition has the wrong buttons")
+	}
+	v := all["invited"]
+	v.status.CanCount, v.state.Counts = true, nil
+	if drawn(v); v.find(idLater) != nil || v.find(idShareUse) == nil {
+		t.Error("the invitation does not wait for the other question")
+	}
+}

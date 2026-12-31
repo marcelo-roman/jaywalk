@@ -5,6 +5,8 @@ const (
 	idTerms  = "terms"
 	idStar   = "star"
 	idRate   = "rate"
+	idHelp   = "contribute"
+	idLater  = "invite later"
 )
 
 func (v *view) drawPrivacy(c *canvas, b box) box {
@@ -52,4 +54,17 @@ func (v *view) rating(c *canvas) card {
 	}
 	width, draw := v.row(star, part(v.button(push{ID: idRate, Name: w.RateIt, Glyph: glyphStore, Label: w.RateIt, Primary: true}, c)))
 	return card{Glyph: glyphStar, Title: w.LikeIt, Detail: w.LikeItDetail, Width: width, Draw: draw}
+}
+
+func (v *view) invitation() *island {
+	w := v.words
+	i := &island{glyph: glyphStar, tone: amber, title: w.LikeIt, facts: []fact{{"", w.InviteDetail}}, buttons: []push{{ID: idLater, Name: w.NotNow, Label: w.NotNow}}}
+	star := push{ID: idStar, Name: w.StarIt, Glyph: glyphStar, Label: w.StarIt}
+	if v.facts.Packaged {
+		i.buttons = append(i.buttons, star, push{ID: idRate, Name: w.RateIt, Glyph: glyphStore, Label: w.RateIt, Primary: true})
+		return i
+	}
+	star.Primary = true
+	i.buttons = append(i.buttons, push{ID: idHelp, Name: w.Contribute, Glyph: glyphCode, Label: w.Contribute}, star)
+	return i
 }

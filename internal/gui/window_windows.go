@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/pair"
@@ -60,6 +61,8 @@ type window struct {
 	path string
 	app  App
 
+	dated   bool
+	last    press
 	view    *view
 	letters *gdiLetters
 	dc      uintptr
@@ -617,6 +620,11 @@ func (w *window) mouse(from uintptr, message uint32, x, y int) {
 			procSetFocus.Call(w.hwnd)
 			return
 		}
+		now := press{h.ID, x, y, time.Now()}
+		if now.strays(w.last, v.px(strayWithin)) {
+			return
+		}
+		w.last = now
 		if screen, ok := strings.CutPrefix(h.ID, idScreen); ok && message == wmLButtonDouble && v.state.Server {
 			w.properties(screen, false)
 			return
@@ -787,6 +795,10 @@ func (w *window) watch() {
 		w.reload()
 	}
 	open := v.page == connectionPage || v.page == screensPage && v.status.Link == Searching
+	if _, on := v.statusText(); on && v.state.InviteOn == "" && !w.dated {
+		w.dated = true
+		w.save(func(c *config.Config) { setup.StartInvitation(c, time.Now()) })
+	}
 	if scan := v.status.Scan; v.page == diagnosisPage && !scan.Running && time.Since(scan.At) > scanAgain {
 		w.app.Scan()
 	}

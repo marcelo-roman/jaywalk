@@ -6,6 +6,7 @@ import (
 )
 
 type Words struct {
+	InviteDetail, Contribute, ContributeDetail                                    string
 	Tutorial, Diagnosis, CheckIt, CheckAgain, CopyReport                          string
 	CopiedReport, CheckingNow, AllGood, OneToCheck, ManyToCheck                   string
 	CheckHint, CheckStopped, CheckNoNetwork, CheckNetwork, Firewall               string
@@ -136,6 +137,7 @@ type Words struct {
 }
 
 var english = Words{
+	InviteDetail: "Can you rate it? It takes a few seconds.", Contribute: "Contribute", ContributeDetail: "Ideas, translations and code are welcome. The code is open.",
 	Tutorial:             "Tutorial",
 	Diagnosis:            "Diagnostics",
 	CheckIt:              "Check",
@@ -369,6 +371,7 @@ var english = Words{
 }
 
 var portuguese = Words{
+	InviteDetail: "Pode avaliar? Leva só alguns segundos.", Contribute: "Contribuir", ContributeDetail: "Ideias, traduções e código são bem-vindos. O código é aberto.",
 	Tutorial:             "Tutorial",
 	Diagnosis:            "Diagnóstico",
 	CheckIt:              "Verificar",
@@ -602,6 +605,7 @@ var portuguese = Words{
 }
 
 var spanish = Words{
+	InviteDetail: "¿Puedes valorarlo? Solo toma unos segundos.", Contribute: "Contribuir", ContributeDetail: "Ideas, traducciones y código son bienvenidos. El código es abierto.",
 	Tutorial:             "Tutorial",
 	Diagnosis:            "Diagnóstico",
 	CheckIt:              "Comprobar",

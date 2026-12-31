@@ -98,6 +98,7 @@ var tones = map[string]colour{
 	glyphShield:     teal,
 	glyphDiagnosis:  green,
 	glyphStar:       amber,
+	glyphAdd:        green,
 	glyphStore:      blue,
 	glyphBell:       amber,
 	glyphHelp:       blue,

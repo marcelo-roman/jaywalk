@@ -154,7 +154,10 @@ func views(lang string, scale float64) map[string]*view {
 	sick.status.Scan.Firewall, sick.status.Scan.Held = WallBlocked, true
 	scanning.status.Scan.Running = true
 	offered.status.Administrator, offered.offering = Asks, true
+	invited, invitedStore := serverView(lang, scale), serverView(lang, scale)
+	invited.state.InviteOn, invitedStore.state.InviteOn, invitedStore.facts.Packaged = "2020-01-01", "2020-01-01", true
 	all := map[string]*view{
+		"invited": invited, "invited store": invitedStore,
 		"healthy": healthy, "sick": sick, "scanning": scanning, "offered": offered,
 		"guarded": guarded,
 		"nobody":  stuck(client.Nobody), "several": stuck(client.Several), "silent": stuck(client.Unreachable), "version": stuck(client.OtherVersion),
