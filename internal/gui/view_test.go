@@ -41,24 +41,24 @@ func (b blocks) mask(s string, f face) *mask {
 	return m
 }
 
-const deskText = "aos 0 0 1920 1080 mesa\no 1920 180 1280 720 notebook\n- -1920 0 1920 1080 oficina\n"
+const deskText = "aos 0 0 1920 1080 media\no 1920 180 1280 720 notebook\n- -1920 0 1920 1080 office\n"
 
 func serverView(lang string, scale float64) *view {
 	d := layout.New()
-	d.Put("mesa", geom.Rect{W: 1920, H: 1080})
+	d.Put("media", geom.Rect{W: 1920, H: 1080})
 	d.Put("notebook", geom.Rect{X: 1920, Y: 180, W: 1280, H: 720})
-	d.Put("oficina", geom.Rect{X: -1920, W: 1920, H: 1080})
+	d.Put("office", geom.Rect{X: -1920, W: 1920, H: 1080})
 	v := &view{
 		words: i18n.For(lang), theme: lightTheme(defaultLightAccent), letters: blocks{}, scale: scale,
 		state: setup.State{
-			Server: true, Name: "mesa", Desk: d, HasSecret: true, Clipboard: true, Files: true, Advertise: true, SameCharacters: true,
+			Server: true, Name: "media", Desk: d, HasSecret: true, Clipboard: true, Files: true, Advertise: true, SameCharacters: true,
 			Updates: config.UpdatesAuto, Hotkeys: config.Hotkeys{Home: config.DefaultHome, Pause: config.DefaultPause},
 		},
 		status: Status{
 			Link: Linked, Arrangement: deskText,
 			Machines: []Machine{{Name: "notebook", Address: "192.168.100.101", Version: "v1.0.0", Delay: 4 * time.Millisecond}},
 		},
-		facts: facts{Address: "192.168.100.100", Host: "mesa", Version: "1.0.0", Downloads: `C:\Users\somebody\Downloads`},
+		facts: facts{Address: "192.168.100.100", Host: "media", Version: "1.0.0", Downloads: `C:\Users\somebody\Downloads`},
 	}
 	v.motion.still = true
 	return v
@@ -67,39 +67,31 @@ func serverView(lang string, scale float64) *view {
 func clientView(lang string, scale float64) *view {
 	v := serverView(lang, scale)
 	v.state.Server, v.state.Name = false, "notebook"
-	v.status.Server = "mesa"
+	v.status.Server = "media"
 	v.status.Machines = nil
-	v.status.Found = []finder.Found{{Name: "mesa", Addrs: []string{"192.168.100.100:24801"}}, {Name: "sala", Addrs: []string{"sala.empresa.com:24801"}, ByDNS: true}}
+	v.status.Found = []finder.Found{{Name: "media", Addrs: []string{"192.168.100.100:24801"}}, {Name: "study", Addrs: []string{"study.example.com:24801"}, ByDNS: true}}
 	return v
-}
-
-func (v *view) find(id string) *hot {
-	i := slices.IndexFunc(v.hots, func(h hot) bool { return h.ID == id })
-	if i < 0 {
-		return nil
-	}
-	return &v.hots[i]
 }
 
 func views(lang string, scale float64) map[string]*view {
 	alone := serverView(lang, scale)
 	alone.status.Arrangement, alone.status.Machines = "", nil
 	alone.state.Desk = layout.New()
-	alone.state.Desk.Put("mesa", geom.Rect{W: 1920, H: 1080})
+	alone.state.Desk.Put("media", geom.Rect{W: 1920, H: 1080})
 	lost := clientView(lang, scale)
 	lost.status = Status{Link: Searching, Problem: client.WrongSecret}
 	chosen := serverView(lang, scale)
 	chosen.chosen = "notebook"
 	gone := serverView(lang, scale)
-	gone.chosen, gone.status.Others = "oficina", []string{"escritorio (192.168.100.12:24801)"}
+	gone.chosen, gone.status.Others = "office", []string{"entrance (192.168.100.12:24801)"}
 	paused := serverView(lang, scale)
 	paused.status.Paused = true
 	busy := serverView(lang, scale)
-	busy.status.Transfers = []share.Transfer{{ID: 1, From: "mesa", To: "notebook", Names: []string{"relatorio.pdf", "foto.jpg"}, Count: 12, Size: 1 << 30, Moved: 1 << 29, Started: time.Now().Add(-time.Second)}}
+	busy.status.Transfers = []share.Transfer{{ID: 1, From: "media", To: "notebook", Names: []string{"relatorio.pdf", "foto.jpg"}, Count: 12, Size: 1 << 30, Moved: 1 << 29, Started: time.Now().Add(-time.Second)}}
 	busy.status.Update = update.State{Phase: update.Downloading, Version: "1.1.0", Share: 0.4}
 	adding := serverView(lang, scale)
 	adding.adding = true
-	adding.status.Nearby = []pair.Peer{{Name: "escritorio", Address: "192.168.100.12", Version: "v1.0.0"}, {Name: "sala", Address: "192.168.100.15", Server: true}, {Name: "tv", Address: "192.168.100.16"}}
+	adding.status.Nearby = []pair.Peer{{Name: "entrance", Address: "192.168.100.12", Version: "v1.0.0"}, {Name: "study", Address: "192.168.100.15", Server: true}, {Name: "tv", Address: "192.168.100.16"}}
 	code, agreed := serverView(lang, scale), serverView(lang, scale)
 	code.status.Pairing, agreed.status.Pairing = pairing(pair.Comparing, false), pairing(pair.Agreed, false)
 	asked, trusting := serverView(lang, scale), clientView(lang, scale)
@@ -111,9 +103,9 @@ func views(lang string, scale float64) map[string]*view {
 	unpaired := clientView(lang, scale)
 	unpaired.status = Status{Link: Searching, Unpaired: true, Found: unpaired.status.Found}
 	monitors := serverView(lang, scale)
-	monitors.status.Arrangement = "aos 0 0 4480 1440 mesa\nm 0 360 1920 1080 mesa\nm 1920 0 2560 1440 mesa\no 4480 360 1366 768 notebook\n"
+	monitors.status.Arrangement = "aos 0 0 4480 1440 media\nm 0 360 1920 1080 media\nm 1920 0 2560 1440 media\no 4480 360 1366 768 notebook\n"
 	monitors.state.Desk = layout.New()
-	monitors.state.Desk.Put("mesa", geom.Rect{W: 4480, H: 1440})
+	monitors.state.Desk.Put("media", geom.Rect{W: 4480, H: 1440})
 	monitors.state.Desk.Put("notebook", geom.Rect{X: 4480, Y: 360, W: 1366, H: 768})
 	asking, counting := serverView(lang, scale), clientView(lang, scale)
 	yes := true
@@ -121,18 +113,18 @@ func views(lang string, scale float64) map[string]*view {
 	store := serverView(lang, scale)
 	store.facts.Packaged = true
 	named := serverView(lang, scale)
-	named.state.Machines = map[string]config.Machine{"notebook": {Label: "Notebook da sala de reunião", Hotkey: "ctrl+alt+2", Swap: config.SwapCtrlWin, Last: "192.168.100.101"}}
-	named.state.Layout, named.facts.Keyboards = "00010416", []keyboard{{"00000409", "US"}, {"00010416", "Português (Brasil ABNT2)"}}
-	named.state.Desk.Aside("oficina", "mesa")
-	named.status.Machines[0].Keyboard = "Português (Brasil ABNT2)"
+	named.state.Machines = map[string]config.Machine{"notebook": {Label: "Notebook of the meeting room", Hotkey: "ctrl+alt+2", Swap: config.SwapCtrlWin, Last: "192.168.100.101"}}
+	named.state.Layout, named.facts.Keyboards = "00010416", []keyboard{{"00000409", "US"}, {"00010416", "Portuguese (Brazil ABNT2)"}}
+	named.state.Desk.Aside("office", "media")
+	named.status.Machines[0].Keyboard = "Portuguese (Brazil ABNT2)"
 	general, mouse, keys, own := *named, *named, *named, *named
 	general.editing = &properties{Machine: "notebook", Draft: named.state.Machines["notebook"]}
 	mouse.editing = &properties{Machine: "notebook", Tab: mouseTab, Draft: config.Machine{Pointer: 1.5, Reverse: true}}
 	keys.editing = &properties{Machine: "notebook", Tab: keyboardTab, Draft: config.Machine{Keyboard: config.KeyboardPhysical, Swap: config.SwapAltWin}}
-	own.editing = &properties{Machine: "mesa"}
+	own.editing = &properties{Machine: "media"}
 	wanted, waiting, passing := serverView(lang, scale), clientView(lang, scale), serverView(lang, scale)
 	wanted.status.Leading = Leading{Machine: "notebook", Phase: LeadAsked}
-	waiting.status.Leading = Leading{Machine: "mesa", Phase: LeadWaiting}
+	waiting.status.Leading = Leading{Machine: "media", Phase: LeadWaiting}
 	passing.status.Leading = Leading{Machine: "notebook", Phase: LeadMoving}
 	stuck := func(p client.Problem) *view {
 		v := clientView(lang, scale)
@@ -153,7 +145,23 @@ func views(lang string, scale float64) map[string]*view {
 	}
 	guarded := serverView(lang, scale)
 	guarded.status.Administrator = Allowed
+	healthy, sick, scanning, offered := scanned(serverView(lang, scale)), scanned(clientView(lang, scale)), serverView(lang, scale), serverView(lang, scale)
+	healthy.state.Desk = layout.New()
+	healthy.state.Desk.Put("media", geom.Rect{W: 1920, H: 1080})
+	healthy.state.Desk.Put("notebook", geom.Rect{X: 1920, W: 1280, H: 720})
+	healthy.status.Administrator = Allowed
+	sick.status = Status{Link: Searching, Problem: client.Unreachable, Administrator: Asks, CanCount: true, Scan: sick.status.Scan}
+	sick.status.Scan.Firewall, sick.status.Scan.Held = WallBlocked, true
+	scanning.status.Scan.Running = true
+	offered.status.Administrator, offered.offering = Asks, true
+	invited, invitedStore := serverView(lang, scale), serverView(lang, scale)
+	invited.state.InviteOn, invitedStore.state.InviteOn, invitedStore.facts.Packaged = "2020-01-01", "2020-01-01", true
+	files, clientFiles := shared(serverView(lang, scale)), shared(clientView(lang, scale))
+	files.page, clientFiles.page = screensPage, screensPage
 	all := map[string]*view{
+		"files": files, "client files": clientFiles,
+		"invited": invited, "invited store": invitedStore,
+		"healthy": healthy, "sick": sick, "scanning": scanning, "offered": offered,
 		"guarded": guarded,
 		"nobody":  stuck(client.Nobody), "several": stuck(client.Several), "silent": stuck(client.Unreachable), "version": stuck(client.OtherVersion),
 		"clash": stuck(client.NameClash), "erased": stuck(client.Removed), "dropping": dropping, "noted": noted,
@@ -178,7 +186,7 @@ func TestEverythingFitsInTheWindow(t *testing.T) {
 				all := views(lang, scale)
 				for _, size := range sizes {
 					c := newCanvas(int(float64(size.W)*scale), int(float64(size.H)*scale))
-					for p := range aboutPage + 1 {
+					for p := range allPages {
 						last := &view{}
 						for role, v := range all {
 							if v.busy() && p != screensPage {
@@ -256,7 +264,7 @@ func TestAScreenGoesWhereItIsDropped(t *testing.T) {
 	}
 	got := place(t, v, "notebook")
 	if got == before || got.Y+got.H != 0 {
-		t.Errorf("notebook should be on top of mesa, it is at %v", got)
+		t.Errorf("notebook should be on top of media, it is at %v", got)
 	}
 }
 
@@ -321,10 +329,10 @@ func TestTheScreenGlidesToItsPlace(t *testing.T) {
 func TestAClientDoesNotMoveScreens(t *testing.T) {
 	t.Parallel()
 	v := drawn(clientView("en", 1))
-	if v.take("mesa", 1, 1); v.drag != nil {
+	if v.take("media", 1, 1); v.drag != nil {
 		t.Error("the screen came along")
 	}
-	if v.step("mesa", 0, 1) {
+	if v.step("media", 0, 1) {
 		t.Error("the keyboard moved the screen")
 	}
 }
@@ -349,26 +357,26 @@ func TestTheArrowsMoveAScreen(t *testing.T) {
 func TestEveryOtherMachineCanBeDeleted(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
-	for name, want := range map[string]bool{"mesa": false, "notebook": true, "oficina": true} {
+	for name, want := range map[string]bool{"media": false, "notebook": true, "office": true} {
 		v.chosen = name
 		if got := drawn(v).find(idRemove) != nil; got != want {
 			t.Errorf("%s can be removed: %v", name, got)
 		}
 	}
-	v.removing = "oficina"
+	v.removing = "office"
 	drawn(v)
 	if v.find(idDelete) == nil || v.find(idKeep) == nil || len(v.hots) != 2 {
 		t.Errorf("it must ask first, and nothing else can be clicked: %+v", v.hots)
 	}
 	c := clientView("en", 1)
-	c.chosen = "mesa"
+	c.chosen = "media"
 	if drawn(c).find(idRemove) != nil {
 		t.Error("a client deletes nobody")
 	}
 }
 
 func pairing(phase pair.Phase, guest bool) pair.State {
-	return pair.State{Phase: phase, With: pair.Peer{Name: "escritorio-da-frente", Address: "192.168.100.12"}, Code: "482913", Guest: guest}
+	return pair.State{Phase: phase, With: pair.Peer{Name: "entrance-of-the-house", Address: "192.168.100.12"}, Code: "482913", Guest: guest}
 }
 
 func TestTheSheetTakesOnlyTheAnswersThatMakeSense(t *testing.T) {
@@ -427,7 +435,7 @@ func TestTheScreensHaveTheirRealProportions(t *testing.T) {
 	v := serverView("en", 1)
 	v.state.Desk.Put("notebook", geom.Rect{X: 1920, W: 3840, H: 2160})
 	drawn(v)
-	small, large := v.find(idScreen+"mesa").Box, v.find(idScreen+"notebook").Box
+	small, large := v.find(idScreen+"media").Box, v.find(idScreen+"notebook").Box
 	gap := 2 * v.px(tileGap)
 	if off := large.W + gap - 2*(small.W+gap); max(off, -off) > 2 {
 		t.Errorf("3840 must be twice 1920: %v and %v", large, small)
@@ -437,15 +445,15 @@ func TestTheScreensHaveTheirRealProportions(t *testing.T) {
 func TestEachMonitorOfAMachineIsDrawnInItsPlace(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
-	v.status.Arrangement = "aos 0 0 4480 1440 mesa\nm 0 360 1920 1080 mesa\nm 1920 0 2560 1440 mesa\n"
+	v.status.Arrangement = "aos 0 0 4480 1440 media\nm 0 360 1920 1080 media\nm 1920 0 2560 1440 media\n"
 	v.state.Desk = layout.New()
-	v.state.Desk.Put("mesa", geom.Rect{W: 4480, H: 1440})
+	v.state.Desk.Put("media", geom.Rect{W: 4480, H: 1440})
 	drawn(v)
-	tile := v.tile("mesa")
+	tile := v.tile("media")
 	if len(tile.Monitors) != 2 {
 		t.Fatalf("got %+v", tile)
 	}
-	whole := v.find(idScreen + "mesa").Box
+	whole := v.find(idScreen + "media").Box
 	first, second := within(*tile, whole, tile.Monitors[0], 2), within(*tile, whole, tile.Monitors[1], 2)
 	if !first.meet(second).empty() || first.Y <= second.Y || first.bottom() != whole.bottom() || second.right() != whole.right() {
 		t.Errorf("%v and %v in %v", first, second, whole)
@@ -455,7 +463,7 @@ func TestEachMonitorOfAMachineIsDrawnInItsPlace(t *testing.T) {
 func TestFilesGoOnlyToWhoCanTakeThem(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
-	for name, want := range map[string]bool{"mesa": false, "notebook": true, "oficina": false} {
+	for name, want := range map[string]bool{"media": false, "notebook": true, "office": false} {
 		v.chosen = name
 		if got := drawn(v).find(idSend) != nil; got != want {
 			t.Errorf("%s takes files: %v", name, got)
@@ -473,10 +481,10 @@ func TestFilesGoOnlyToWhoCanTakeThem(t *testing.T) {
 func TestTheScreenWithTheMouseSaysSo(t *testing.T) {
 	t.Parallel()
 	v := drawn(serverView("pt-BR", 1))
-	if h := v.find(idScreen + "mesa"); h == nil || !strings.Contains(h.Name, "Mouse aqui") {
+	if h := v.find(idScreen + "media"); h == nil || !strings.Contains(h.Name, "Mouse aqui") {
 		t.Errorf("got %+v", h)
 	}
-	if h := v.find(idScreen + "oficina"); h == nil || !strings.Contains(h.Name, "Desconectada") {
+	if h := v.find(idScreen + "office"); h == nil || !strings.Contains(h.Name, "Desconectada") {
 		t.Errorf("got %+v", h)
 	}
 }
@@ -489,15 +497,15 @@ func TestASecondMonitorBelongsToItsMachine(t *testing.T) {
 	if got := v.machineOf("notebook-2"); got != "notebook" {
 		t.Errorf("got %q", got)
 	}
-	if got := v.machineOf("sala-2"); got != "sala-2" {
-		t.Errorf("sala-2 is the name of a machine, got %q", got)
+	if got := v.machineOf("study-2"); got != "study-2" {
+		t.Errorf("study-2 is the name of a machine, got %q", got)
 	}
 }
 
 func TestPauseIsOnEveryPage(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
-	for p := range aboutPage + 1 {
+	for p := range allPages {
 		v.page = p
 		if drawn(v).find(idPause) == nil {
 			t.Errorf("page %d has no pause", p)
@@ -523,11 +531,11 @@ func TestTheClientChoosesItsServer(t *testing.T) {
 	v := clientView("en", 1)
 	v.page = connectionPage
 	drawn(v)
-	if v.find(idUse+"sala") == nil || v.find(idUse+"mesa") != nil {
+	if v.find(idUse+"study") == nil || v.find(idUse+"media") != nil {
 		t.Error("only the server that is not in use can be chosen")
 	}
 	v.state.Connect = "10.0.0.1"
-	if drawn(v); v.find(idUse+"sala") != nil || v.find(idAddressField) == nil {
+	if drawn(v); v.find(idUse+"study") != nil || v.find(idAddressField) == nil {
 		t.Error("with an address by hand there is no list")
 	}
 }
@@ -558,7 +566,7 @@ func TestChoices(t *testing.T) {
 	v.page = settingsPage
 	drawn(v)
 	h := v.find(idChoose + idLanguage + ":2")
-	if h == nil || !strings.Contains(h.Name, "Português") {
+	if h == nil || !strings.Contains(h.Name, i18n.Tongues[1].Name) {
 		t.Fatalf("got %+v", h)
 	}
 	if what, i, ok := choiceOf(h.ID); what != idLanguage || i != 2 || !ok {
@@ -614,7 +622,7 @@ func TestTheQuestionAboutStatisticsShowsUpOnce(t *testing.T) {
 		if got := v.find(idShareUse) != nil && v.find(idShareNothing) != nil && v.find(idPrivacy) != nil; got != c.asks {
 			t.Errorf("%s: the question shows up: %v", name, got)
 		}
-		v.page = settingsPage
+		v.page = privacyPage
 		draw(v)
 		if got := v.find(idStatistics) != nil; got != c.settles {
 			t.Errorf("%s: the switch shows up: %v", name, got)
@@ -636,7 +644,7 @@ func TestTheStoreTakesCareOfTheUpdates(t *testing.T) {
 func TestTheMachineWithTheMouseAndKeyboardSaysSo(t *testing.T) {
 	t.Parallel()
 	for role, v := range map[string]*view{"server": drawn(serverView("en", 1)), "client": drawn(clientView("en", 1))} {
-		if name := v.find(idScreen + "mesa").Name; !strings.Contains(name, v.words.HasInput) {
+		if name := v.find(idScreen + "media").Name; !strings.Contains(name, v.words.HasInput) {
 			t.Errorf("%s: the server is not told apart: %q", role, name)
 		}
 		if name := v.find(idScreen + "notebook").Name; strings.Contains(name, v.words.HasInput) {
@@ -667,25 +675,25 @@ func TestAScreenDraggedFarAwayIsSwitchedOff(t *testing.T) {
 	if !v.switchOff("notebook", false) || v.state.Desk.Apart("notebook") {
 		t.Error("it did not come back")
 	}
-	if _, _, ok := v.state.Desk.Next("mesa", geom.Down, geom.Point{X: 960, Y: 1079}, func(string) bool { return true }); !ok {
-		t.Errorf("notebook came back to %v, away from mesa", place(t, v, "notebook"))
+	if _, _, ok := v.state.Desk.Next("media", geom.Down, geom.Point{X: 960, Y: 1079}, func(string) bool { return true }); !ok {
+		t.Errorf("notebook came back to %v, away from media", place(t, v, "notebook"))
 	}
 }
 
 func TestOnlyTheOtherMachinesAreSwitchedOff(t *testing.T) {
 	t.Parallel()
 	v := drawn(serverView("en", 1))
-	if v.switchOff("mesa", true) {
+	if v.switchOff("media", true) {
 		t.Error("the machine with the mouse and keyboard stays on")
 	}
-	if !v.switchOff("oficina", true) || !v.state.Desk.Apart("oficina") || v.state.Desk.Apart("notebook") {
-		t.Error("oficina should be the only one off")
+	if !v.switchOff("office", true) || !v.state.Desk.Apart("office") || v.state.Desk.Apart("notebook") {
+		t.Error("office should be the only one off")
 	}
-	if v.switchOff("oficina", true) {
+	if v.switchOff("office", true) {
 		t.Error("it was already off")
 	}
 	client := drawn(clientView("en", 1))
-	if client.switchOff("oficina", true) || client.edit("oficina") {
+	if client.switchOff("office", true) || client.edit("office") {
 		t.Error("only the server arranges the desk")
 	}
 }
@@ -694,11 +702,11 @@ func TestTheNameOnTheDeskIsShown(t *testing.T) {
 	t.Parallel()
 	v := drawn(views("en", 1)["named"])
 	tile := v.tile("notebook")
-	if tile.Label != "Notebook da sala de reunião" || !strings.Contains(v.tileName(*tile), "(notebook)") {
+	if tile.Label != "Notebook of the meeting room" || !strings.Contains(v.tileName(*tile), "(notebook)") {
 		t.Errorf("label %q, name %q", tile.Label, v.tileName(*tile))
 	}
-	if !v.tile("oficina").Apart {
-		t.Error("oficina was put aside")
+	if !v.tile("office").Apart {
+		t.Error("office was put aside")
 	}
 }
 
@@ -709,7 +717,7 @@ func TestThePropertiesOfAMachine(t *testing.T) {
 		t.Fatalf("the sheet starts from what is saved: %+v", v.editing)
 	}
 	drawn(v)
-	if field := v.find(idNameField); field == nil || field.Text != "Notebook da sala de reunião" || field.Kind != textField {
+	if field := v.find(idNameField); field == nil || field.Text != "Notebook of the meeting room" || field.Kind != textField {
 		t.Errorf("the name is not there to be changed: %+v", field)
 	}
 	if v.find(idReachField) == nil || v.find(idRecord+jumpKey) == nil || v.find(idSaveProps) == nil {
@@ -732,7 +740,7 @@ func TestThePropertiesOfAMachine(t *testing.T) {
 		t.Errorf("the saved swap is the chosen one: %+v", on)
 	}
 	v.editing = nil
-	if !v.edit("mesa") || drawn(v).find(fmt.Sprint(idChoose, idTab, ":1")) != nil || v.find(idNameField) == nil {
+	if !v.edit("media") || drawn(v).find(fmt.Sprint(idChoose, idTab, ":1")) != nil || v.find(idNameField) == nil {
 		t.Error("this machine only has a name to change")
 	}
 }
@@ -770,8 +778,8 @@ func TestAskingForTheMouseAndKeyboard(t *testing.T) {
 	if text, bad := done.leadNote(); text != done.words.NowLeadsHere || bad || done.busy() {
 		t.Errorf("got %q", text)
 	}
-	done.status.Leading = Leading{Machine: "mesa", Phase: LeadRefused}
-	if text, bad := done.leadNote(); !strings.Contains(text, "mesa") || !bad {
+	done.status.Leading = Leading{Machine: "media", Phase: LeadRefused}
+	if text, bad := done.leadNote(); !strings.Contains(text, "media") || !bad {
 		t.Errorf("got %q", text)
 	}
 }
@@ -779,7 +787,7 @@ func TestAskingForTheMouseAndKeyboard(t *testing.T) {
 func TestTheKeyboardLayoutIsNamed(t *testing.T) {
 	t.Parallel()
 	v := views("en", 1)["named"]
-	if v.layoutName() != "Português (Brasil ABNT2)" {
+	if v.layoutName() != "Portuguese (Brazil ABNT2)" {
 		t.Errorf("got %q", v.layoutName())
 	}
 	v.state.Layout = "0000040C"
@@ -839,7 +847,7 @@ func TestTextIsReadableInBothThemes(t *testing.T) {
 		}
 		v := serverView("en", 1)
 		v.theme = tone
-		for p := range aboutPage + 1 {
+		for p := range allPages {
 			v.page = p
 			drawn(v)
 			if len(v.hots) == 0 {
@@ -910,8 +918,8 @@ func TestLeavingAPageStopsWaitingForAHotkey(t *testing.T) {
 }
 
 func TestEveryPageHasANameInTheStatistics(t *testing.T) {
-	if len(pageNames) != int(aboutPage)+1 {
-		t.Fatalf("%d pages, %d names", aboutPage+1, len(pageNames))
+	if len(pageNames) != int(allPages) {
+		t.Fatalf("%d pages, %d names", allPages, len(pageNames))
 	}
 	seen := map[stats.Page]bool{}
 	for _, name := range pageNames {

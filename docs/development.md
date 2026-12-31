@@ -19,6 +19,36 @@ The Windows build uses only `syscall`, without C. The macOS build uses CoreGraph
 `internal/platform/mac.c`: the files with `//go:build darwin && cgo` compile only on a Mac.
 On another system, `GOOS=darwin` checks the syntax of the other files only.
 
+## Installing a change
+
+To test a change on real machines without a release. The settings stay.
+
+```bash
+make install                              # this Linux or Mac, in ~/.local/bin
+make install-windows                      # the Windows of this computer, from WSL
+make install-remote HOST=user@machine     # another Windows, by SSH. Accepts several: HOST="a b"
+make install-remote HOST=... ARCH=arm64   # Windows on ARM
+```
+
+`cp .env.example .env` and fill it in, to run `make install-remote` without `HOST`.
+
+To see what a new user sees, such as the tour, use `make install-windows-clean` or
+`make install-remote-clean`. Jaywalk opens without settings and without pairings. The
+settings go to `%APPDATA%\jaywalk-saved`, and `make restore-windows` or
+`make restore-remote` returns them.
+
+The Windows commands replace the programs in `%LOCALAPPDATA%\Programs\Jaywalk` and open
+Jaywalk again. Install it once with the installer, which creates the firewall rule. The
+version is the date, so the updates do not replace it: to go back, run the installer.
+
+`install-remote` requires the same user signed in to Windows, and the SSH server, once, in
+PowerShell as administrator:
+
+```powershell
+Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0
+Set-Service sshd -StartupType Automatic; Start-Service sshd
+```
+
 ## Testing
 
 ```bash

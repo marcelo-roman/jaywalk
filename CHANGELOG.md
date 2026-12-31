@@ -4,15 +4,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-31
+
 ### Added
 
 - On Windows, an animated tour shows how Jaywalk works. It opens once on a machine that is not set up, and at the end it sets the role of the machine and leads to **Add machine**. To see it again, click **How it works** at the top of the window or in the menu of the notification area.
-- On Windows, quick actions on the main page: share the clipboard, open the received files, lock all machines and control administrator windows.
+- On Windows, quick actions on the main page: share the clipboard, open the shared files, lock all machines and control administrator windows.
 - On Windows, **Copy install command** on the main page, to install Jaywalk on the other machine.
-- On Windows, a right-click on the background of the main page opens a menu on the clients too, with more functions. The menu of the notification area sends files, opens the received files, shares the clipboard and opens the settings.
+- On Windows, a right-click on the background of the main page opens a menu on the clients too, with more functions. The menu of the notification area sends files, opens the shared files, shares the clipboard and opens the settings.
+- On Windows, **Diagnostics** checks the network, the firewall, the machines, the versions and the permissions, and shows how to fix each problem. The report has no names or addresses.
+- On Windows, after the first machine is added, Jaywalk asks if it should also control administrator windows.
+- On Windows, the **Privacy** page has the permissions, the notifications, the statistics, the report of problems and the documents. The usage statistics moved from General to this page, and count the two new pages.
+- On Windows, a setting turns off the notifications that do not need an answer.
+- [Terms of use](docs/terms.md), and buttons to give a star on GitHub or rate Jaywalk in the Microsoft Store.
+- On Windows, after a week of use, the main page invites you to rate Jaywalk or contribute. **Not now** postpones it for 30 days, and the second time ends it.
+- On Windows, the **Files** page lists the files sent and received, opens them and shows them in Explorer. The list stays on the machine, has the last 200 files and can be cleared. **Received files** in the menus opens this page.
+
+### Changed
+
+- On Windows, the buttons at the top of the window show their names, and **About** is on the main page.
 
 ### Fixed
 
+- On Windows, the second half of a double click does not press a button that takes the place of the first one, such as **Lock all**.
+- On Windows, a new installation without settings waits to be added. Before, it stopped, and the server did not show it in the list.
 - On Windows, the mouse and keyboard also work with the windows of programs that run as administrator, on the server and on the clients. Jaywalk asks for permission when it finds one. See [Permissions](docs/permissions.md#administrator-windows).
 - On Windows, the notifications of Jaywalk appear, such as the one about a new version. Windows discarded them because of the size of the icon.
 
@@ -79,6 +94,7 @@ First version. Replaces flit, the previous name of the project. The two are not 
 - Automatic updates on Windows, verified with `SHA256SUMS.txt`. Options: automatic, notify or off.
 - List of components of each release, in [CycloneDX](https://cyclonedx.org) format.
 
-[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/marcelo-roman/jaywalk/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/marcelo-roman/jaywalk/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/marcelo-roman/jaywalk/releases/tag/v1.0.0

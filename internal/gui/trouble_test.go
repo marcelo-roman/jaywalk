@@ -74,7 +74,7 @@ func TestAPairedMachineThatIsRefusedWasRemoved(t *testing.T) {
 	if got := v.problem().title; got != v.words.ProblemSecret {
 		t.Errorf("got %q", got)
 	}
-	v.state.Paired = "mesa"
+	v.state.Paired = "media"
 	if got := v.problem().title; got != v.words.ProblemRemoved {
 		t.Errorf("got %q", got)
 	}
@@ -85,7 +85,7 @@ func TestOneOfSeveralServersIsChosenOnTheSpot(t *testing.T) {
 	v := clientView("en", 1)
 	v.status = Status{Link: Searching, Problem: client.Several, Found: v.status.Found}
 	drawn(v)
-	if v.find(idUse+"mesa") == nil || v.find(idUse+"sala") == nil {
+	if v.find(idUse+"media") == nil || v.find(idUse+"study") == nil {
 		t.Errorf("got %+v", v.hots)
 	}
 }
@@ -120,7 +120,7 @@ func TestTheKeyTabStartsAtTheTop(t *testing.T) {
 func TestAServerAloneHasThePlaceOfTheNextMachine(t *testing.T) {
 	t.Parallel()
 	v := drawn(views("en", 1)["alone"])
-	mine, next := v.find(idScreen+"mesa"), v.find(idAdd)
+	mine, next := v.find(idScreen+"media"), v.find(idAdd)
 	if next == nil || next.Box.X < mine.Box.right() || next.Box.H != mine.Box.H {
 		t.Fatalf("mine %+v, next %+v", mine, next)
 	}

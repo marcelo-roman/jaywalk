@@ -200,3 +200,19 @@ func contrastTheme() (theme, bool) {
 }
 
 func opaque(rgb uint32) colour { return colour(0xFF000000 | rgb) }
+
+func showInExplorer(path string) error {
+	if _, err := os.Stat(path); err != nil {
+		return err
+	}
+	return windows.ShellExecute(0, utf16("open"), utf16("explorer.exe"), utf16(`/select,"`+path+`"`), nil, windows.SW_SHOWNORMAL)
+}
+
+func runs(path string) bool {
+	extension := filepath.Ext(path)
+	if extension == "" {
+		return true
+	}
+	dangerous, _, _ := procAssocIsDangerous.Call(uintptr(unsafe.Pointer(utf16(extension))))
+	return dangerous != 0
+}

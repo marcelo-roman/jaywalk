@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/config"
+	"github.com/marcelo-roman/jaywalk/internal/edition"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/setup"
@@ -46,6 +47,19 @@ func (w *window) activate(id string) {
 		if at, err := strconv.Atoi(n); err == nil {
 			v.turnTo(at)
 		}
+		return
+	}
+	if n, ok := strings.CutPrefix(id, idShelf); ok {
+		i, _ := strconv.Atoi(n)
+		v.shelf, v.scroll[filesPage] = shelf(i), 0
+		return
+	}
+	if n, ok := strings.CutPrefix(id, idOpenFile); ok {
+		w.openFile(n, false)
+		return
+	}
+	if n, ok := strings.CutPrefix(id, idShowFile); ok {
+		w.openFile(n, true)
 		return
 	}
 	if n, ok := strings.CutPrefix(id, idPages); ok {
@@ -133,7 +147,45 @@ func (w *window) press(id string) {
 		}
 	case idLockAll:
 		w.app.Lock("")
+	case idClearFiles:
+		if err := w.app.ClearFiles(); err != nil {
+			w.tell(fmt.Sprintf(v.words.CannotSave, err), true)
+		}
+	case idRefuse:
+		v.offering = false
+	case idScan:
+		w.app.Scan()
+	case idCopyReport:
+		if err := copyText(windows.Handle(w.hwnd), v.report(), false); err != nil {
+			w.copied(err)
+			return
+		}
+		w.tell(v.words.CopiedReport, false)
+	case idFirewall:
+		app := w.app
+		go func() {
+			if allowInFirewall() == nil {
+				time.Sleep(firewallTakes)
+				app.Scan()
+			}
+		}()
+	case idNotify:
+		w.change(func(c *config.Config) { c.Notifications = flip(s.Notifies) })
+	case idTerms:
+		openAnything(site + "/blob/main/docs/" + v.words.TermsPage)
+	case idStar:
+		openAnything(site)
+		w.save(setup.EndInvitation)
+	case idHelp:
+		openAnything(site + "/blob/main/CONTRIBUTING.md")
+		w.save(setup.EndInvitation)
+	case idLater:
+		w.save(func(c *config.Config) { setup.PostponeInvitation(c, time.Now()) })
+	case idRate:
+		openAnything("ms-windows-store://review/?PFN=" + edition.FamilyName())
+		w.save(setup.EndInvitation)
 	case idAdministrator:
+		v.offering = false
 		if v.status.Administrator == Allowed {
 			w.tell(v.words.AdministratorAllowed, false)
 			return
@@ -276,7 +328,7 @@ func (w *window) press(id string) {
 	case idSite:
 		openAnything(site)
 	case idReport:
-		openAnything(site + "/issues")
+		openAnything(v.reportPage())
 	case idLicense:
 		openAnything(site + "/blob/main/LICENSE")
 	}
@@ -291,13 +343,18 @@ func (w *window) endTour() {
 	if v.state.TourSeen {
 		return
 	}
+	w.save(func(c *config.Config) { c.TourSeen = true })
+}
+
+func (w *window) save(f func(*config.Config)) {
 	err := setup.Change(w.path, func(c *config.Config) error {
-		c.TourSeen = true
+		f(c)
 		return nil
 	})
 	if err != nil {
-		w.tell(fmt.Sprintf(v.words.CannotSave, err), true)
+		w.tell(fmt.Sprintf(w.view.words.CannotSave, err), true)
 	}
+	w.dirty = true
 	w.reload()
 }
 
@@ -388,4 +445,26 @@ func (w *window) record(lParam uintptr, down bool) {
 			c.Server.LockHotkey = chord
 		}
 	})
+}
+
+func (w *window) openFile(id string, show bool) {
+	v := w.view
+	f, ok := v.file(id)
+	if !ok {
+		return
+	}
+	if !show && runs(f.Path) {
+		show = true
+		w.tell(v.words.OpensInExplorer, false)
+	}
+	err := error(nil)
+	if show {
+		err = showInExplorer(f.Path)
+	} else {
+		err = openAnything(f.Path)
+	}
+	if err != nil {
+		w.tell(fmt.Sprintf(v.words.CannotOpen, err), true)
+		w.app.CheckFiles()
+	}
 }

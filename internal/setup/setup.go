@@ -28,6 +28,9 @@ type State struct {
 	Updates   string
 	Counts    *bool
 	TourSeen  bool
+	Notifies  bool
+	InviteOn  string
+	Invited   int
 	Clipboard bool
 	Files     bool
 	Folder    string
@@ -48,14 +51,14 @@ type State struct {
 func (s State) Discovers() bool { return s.Connect == "" || strings.EqualFold(s.Connect, "auto") }
 
 func Load(path string) (*State, error) {
-	cfg, err := loadOrEmpty(path)
+	cfg, err := config.LoadOrNew(path)
 	if err != nil {
 		return nil, err
 	}
 	s := &State{
 		Name: cfg.ScreenName(), Server: cfg.IsServer(),
 		Connect: cfg.Client.Connect, Wanted: cfg.Client.Server, Paired: cfg.Client.Paired,
-		Language: cfg.Language, Updates: cfg.UpdateMode(), Counts: cfg.Statistics, TourSeen: cfg.TourSeen,
+		Language: cfg.Language, Updates: cfg.UpdateMode(), Counts: cfg.Statistics, TourSeen: cfg.TourSeen, Notifies: cfg.Notifies(), InviteOn: cfg.InviteOn, Invited: cfg.Invited,
 		Clipboard: cfg.Share.SharesClipboard(), Files: cfg.Share.TakesFiles(), Folder: cfg.Share.Folder,
 		Advertise: cfg.Server.Advertises(), GuardCorners: cfg.Server.GuardCorners,
 		EdgeDelay: cfg.Server.EdgeDelay.Or(0), Hotkeys: cfg.Server.Hotkeys(),
@@ -76,20 +79,12 @@ func Load(path string) (*State, error) {
 	return s, nil
 }
 
-func loadOrEmpty(path string) (*config.Config, error) {
-	cfg, err := config.Load(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return &config.Config{}, nil
-	}
-	return cfg, err
-}
-
 var writing sync.Mutex
 
 func Change(path string, change func(*config.Config) error) error {
 	writing.Lock()
 	defer writing.Unlock()
-	cfg, err := loadOrEmpty(path)
+	cfg, err := config.LoadOrNew(path)
 	if err != nil {
 		return err
 	}

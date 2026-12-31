@@ -37,7 +37,7 @@ func TestAFileThatDoesNotExistYetIsAClient(t *testing.T) {
 }
 
 func TestTheRoleChangesAndTheRestStays(t *testing.T) {
-	path := file(t, "name: mesa\nsecret_file: secret\nserver:\n  listen: 0.0.0.0:9000\n  desk:\n    mesa: {x: 0, y: 0}\n    note: {x: 1920, y: 0}\n")
+	path := file(t, "name: media\nsecret_file: secret\nserver:\n  listen: 0.0.0.0:9000\n  desk:\n    media: {x: 0, y: 0}\n    note: {x: 1920, y: 0}\n")
 	if !state(t, path).Server {
 		t.Fatal("it starts as a server")
 	}
@@ -63,9 +63,9 @@ func TestTheRoleChangesAndTheRestStays(t *testing.T) {
 }
 
 func TestTheDeskIsKept(t *testing.T) {
-	path := file(t, "name: mesa\nserver:\n  screens:\n    mesa:\n      right: note\n")
+	path := file(t, "name: media\nserver:\n  screens:\n    media:\n      right: note\n")
 	s := state(t, path)
-	s.Desk.Move("note", geom.Rect{X: -5000, Y: 300, W: 1920, H: 1080}, "mesa")
+	s.Desk.Move("note", geom.Rect{X: -5000, Y: 300, W: 1920, H: 1080}, "media")
 	if err := Draw(path, s.Desk); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestTheTextOfTheServer(t *testing.T) {
 }
 
 func TestADeletedMachineLeavesTheDeskAndLosesItsKey(t *testing.T) {
-	path := file(t, "name: mesa\nrole: server\nsecret_file: secret\nserver:\n  desk:\n    mesa: {x: 0, y: 0}\n    note: {x: 1920, y: 0}\n    note-2: {x: 3840, y: 0}\n    mac: {x: 5760, y: 0}\n    sala-2: {x: -1920, y: 0}\n")
+	path := file(t, "name: media\nrole: server\nsecret_file: secret\nserver:\n  desk:\n    media: {x: 0, y: 0}\n    note: {x: 1920, y: 0}\n    note-2: {x: 3840, y: 0}\n    mac: {x: 5760, y: 0}\n    study-2: {x: -1920, y: 0}\n")
 	if err := Change(path, func(c *config.Config) error { _, err := c.Welcome("note"); return err }); err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestADeletedMachineLeavesTheDeskAndLosesItsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := state(t, path)
-	if s.Desk.Has("note") || s.Desk.Has("note-2") || !s.Desk.Has("mac") || !s.Desk.Has("sala-2") {
+	if s.Desk.Has("note") || s.Desk.Has("note-2") || !s.Desk.Has("mac") || !s.Desk.Has("study-2") {
 		t.Errorf("the desk has %v", s.Desk.Names())
 	}
 	if mac, _ := s.Desk.Place("mac"); mac.X != 1920 {

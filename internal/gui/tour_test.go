@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -73,7 +74,7 @@ func TestOnlyTheTourAnswersWhileItIsOpen(t *testing.T) {
 	t.Parallel()
 	v := serverView("en", 1)
 	v.startTour()
-	if drawn(v); v.find(idPause) != nil || v.find(idScreen+"mesa") != nil {
+	if drawn(v); v.find(idPause) != nil || v.find(idScreen+"media") != nil {
 		t.Error("the window behind the tour still answers")
 	}
 	v.status.Pairing = pairing(3, true)
@@ -102,7 +103,7 @@ func TestTheQuickActionsFollowTheMachine(t *testing.T) {
 	if server.find(idLockAll) == nil || server.find(idAdministrator) != nil {
 		t.Error("the server has the wrong actions")
 	}
-	if client.find(idLockAll) != nil || client.find(idClipboard) == nil || client.find(idOpenFiles) == nil {
+	if client.find(idLockAll) != nil || client.find(idClipboard) == nil || client.find(fmt.Sprint(idPages, int(filesPage))) == nil {
 		t.Error("the client has the wrong actions")
 	}
 	client.status.Administrator = Asks

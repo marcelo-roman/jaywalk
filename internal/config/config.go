@@ -51,8 +51,11 @@ type Config struct {
 	Language string `yaml:"language,omitempty"`
 	Updates  string `yaml:"updates,omitempty"`
 
-	Statistics *bool `yaml:"statistics,omitempty"`
-	TourSeen   bool  `yaml:"tour_seen,omitempty"`
+	Statistics    *bool  `yaml:"statistics,omitempty"`
+	Notifications *bool  `yaml:"notifications,omitempty"`
+	InviteOn      string `yaml:"invite_on,omitempty"`
+	Invited       int    `yaml:"invited,omitempty"`
+	TourSeen      bool   `yaml:"tour_seen,omitempty"`
 
 	LogFile    string `yaml:"log_file,omitempty"`
 	Secret     string `yaml:"secret,omitempty"`
@@ -81,6 +84,8 @@ type Share struct {
 func (s Share) SharesClipboard() bool { return s.Clipboard == nil || *s.Clipboard }
 
 func (s Share) TakesFiles() bool { return s.Files == nil || *s.Files }
+
+func (c *Config) Notifies() bool { return c.Notifications == nil || *c.Notifications }
 
 func (c *Config) UpdateMode() string {
 	switch c.Updates {
@@ -182,6 +187,14 @@ func Load(path string) (*Config, error) {
 	}
 	cfg.dir = filepath.Dir(Expand(path))
 	return &cfg, nil
+}
+
+func LoadOrNew(path string) (*Config, error) {
+	cfg, err := Load(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return &Config{dir: filepath.Dir(Expand(path))}, nil
+	}
+	return cfg, err
 }
 
 func searchPaths() []string {

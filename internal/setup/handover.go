@@ -25,7 +25,7 @@ type plan struct {
 }
 
 func HandOver(path, to string, monitors []geom.Rect) ([]byte, error) {
-	cfg, err := loadOrEmpty(path)
+	cfg, err := config.LoadOrNew(path)
 	if err != nil {
 		return nil, err
 	}

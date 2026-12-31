@@ -27,7 +27,9 @@ An unknown key is an error, and the program shows the name of the file.
 | `role` | — | `server` or `client`. Without it, a file with `listen`, `desk` or `screens` is a server |
 | `language` | system language | Language of the window and the menu: `en`, `pt-BR` or `es` |
 | `statistics` | — | `true` sends [anonymous usage statistics](privacy.md), `false` does not. Without it, nothing is sent and the window asks once |
+| `notifications` | `true` | `false` hides the notifications that do not need an answer |
 | `tour_seen` | `false` | `true` after the tour of the window was closed. With `false`, the tour opens by itself on a machine that is not set up |
+| `invite_on`, `invited` | — | The day on which the window invites you to rate Jaywalk, and how many times you answered **Not now**. After two, or after you open one of the links, it does not ask again. Nothing is sent |
 | `updates` | `auto` | `auto` installs new versions, `notify` shows a notification, `off` disables the check. Windows only, with the installer |
 | `log_file` | — | Writes the log to this file instead of the terminal, including crash details |
 

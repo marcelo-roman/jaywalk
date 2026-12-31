@@ -93,7 +93,7 @@ func TestTheHelperMovesTypesAndAnswersWhereThePointerIs(t *testing.T) {
 		t.Errorf("the pointer is at %v", p)
 	}
 	in.Key(hid.LeftShift, true)
-	long := strings.Repeat("ação", 40)
+	long := strings.Repeat("café", 40)
 	in.(platform.Typist).Type(long)
 	in.Button(platform.ButtonLeft, true)
 	typed := ""

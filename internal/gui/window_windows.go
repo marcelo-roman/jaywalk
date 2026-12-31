@@ -13,6 +13,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/hid"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/pair"
@@ -36,7 +37,10 @@ const (
 	thinkFor    = 600 * time.Millisecond
 	loopEvery   = 33
 	tourEvery   = 20
-	dragAfter   = 4
+
+	firewallTakes = 2 * time.Second
+	checkEvery    = 3 * time.Second
+	dragAfter     = 4
 )
 
 var (
@@ -58,6 +62,8 @@ type window struct {
 	path string
 	app  App
 
+	dated   bool
+	last    press
 	view    *view
 	letters *gdiLetters
 	dc      uintptr
@@ -81,6 +87,7 @@ type window struct {
 	opened    time.Time
 	lookedAt  time.Time
 	askedAt   time.Time
+	checkedAt time.Time
 	told      map[int]bool
 	wants     string
 
@@ -183,8 +190,16 @@ func (w *window) goTo(at Place) {
 		return
 	}
 	v.open(screensPage)
-	if w.dirty = true; at == AtSettings {
+	w.dirty = true
+	switch at {
+	case AtSettings:
 		v.open(settingsPage)
+		return
+	case AtDiagnosis:
+		v.open(diagnosisPage)
+		return
+	case AtFiles:
+		v.open(filesPage)
 		return
 	}
 	v.startTour()
@@ -610,6 +625,11 @@ func (w *window) mouse(from uintptr, message uint32, x, y int) {
 			procSetFocus.Call(w.hwnd)
 			return
 		}
+		now := press{h.ID, x, y, time.Now()}
+		if now.strays(w.last, v.px(strayWithin)) {
+			return
+		}
+		w.last = now
 		if screen, ok := strings.CutPrefix(h.ID, idScreen); ok && message == wmLButtonDouble && v.state.Server {
 			w.properties(screen, false)
 			return
@@ -710,6 +730,8 @@ func (w *window) command(id, code int) {
 			w.answerLead(false)
 		case w.view.touring():
 			w.endTour()
+		case w.view.offering:
+			w.view.offering = false
 		default:
 			w.view.adding, w.view.removing, w.view.editing = false, "", nil
 		}
@@ -778,6 +800,17 @@ func (w *window) watch() {
 		w.reload()
 	}
 	open := v.page == connectionPage || v.page == screensPage && v.status.Link == Searching
+	if _, on := v.statusText(); on && v.state.InviteOn == "" && !w.dated {
+		w.dated = true
+		w.save(func(c *config.Config) { setup.StartInvitation(c, time.Now()) })
+	}
+	if scan := v.status.Scan; v.page == diagnosisPage && !scan.Running && time.Since(scan.At) > scanAgain {
+		w.app.Scan()
+	}
+	if v.page == filesPage && time.Since(w.checkedAt) > checkEvery {
+		w.checkedAt = time.Now()
+		w.app.CheckFiles()
+	}
 	searching := open && !v.state.Server && v.state.Discovers()
 	if (searching || v.adding) && time.Since(w.lookedAt) > lookEvery {
 		w.lookedAt = time.Now()
@@ -813,6 +846,7 @@ func (w *window) tellPairing(before pair.Phase) {
 		w.app.Dismiss()
 		w.tell(fmt.Sprintf(text, now.With.Name), false)
 		w.reload()
+		v.offering = v.offersAdministrator(now.Phase)
 	}
 }
 

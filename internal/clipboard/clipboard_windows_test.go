@@ -15,7 +15,7 @@ func TestTheClipboardOfWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]Content{
-		"text":  {Formats: []Format{{Text, []byte("ação 👋\r\nsecond line")}, {"HTML Format", []byte("Version:0.9\r\n<b>a</b>\x00")}}},
+		"text":  {Formats: []Format{{Text, []byte("café 👋\r\nsecond line")}, {"HTML Format", []byte("Version:0.9\r\n<b>a</b>\x00")}}},
 		"files": {Files: []string{`C:\Windows\win.ini`, `C:\Windows\System32`}},
 	} {
 		if err := b.Write(c); err != nil {

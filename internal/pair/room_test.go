@@ -371,7 +371,7 @@ func TestAMachineThatWasRefusedDoesNotInsist(t *testing.T) {
 
 func TestNamesThatCannotBeShown(t *testing.T) {
 	for name, want := range map[string]bool{
-		"note": true, "Sala 2": true, "escritório": true, "": false, " note": false, "a\nb": false, "a\u202eb": false,
+		"note": true, "Study 2": true, "café": true, "": false, " note": false, "a\nb": false, "a\u202eb": false,
 		strings.Repeat("a", 61): false, "\xff": false,
 	} {
 		if wire.UsableName(name) != want {

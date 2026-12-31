@@ -22,7 +22,7 @@ const learnEvery = 20 * time.Second
 
 func (a *app) Reach(machine string, way reach.Way) error {
 	known := config.Machine{}
-	if cfg, err := config.Load(a.path); err == nil {
+	if cfg, err := config.LoadOrNew(a.path); err == nil {
 		known = cfg.Server.Machines[machine]
 	}
 	address := known.Reach()
@@ -174,12 +174,13 @@ func (a *app) menu() []menu.Item {
 	}
 	items = append(items, a.administratorItem()...)
 	items = append(items, menu.Line)
-	if cfg, err := config.Load(a.path); err == nil {
+	if cfg, err := config.LoadOrNew(a.path); err == nil {
 		shared := cfg.Share.SharesClipboard()
 		items = append(items, menu.Item{Label: w.Clipboard, Checked: shared, Do: func() { a.shareClipboard(!shared) }},
-			menu.Item{Label: w.ReceivedFiles, Do: func() { gui.OpenReceived(cfg.Share.Folder) }})
+			menu.Item{Label: w.Files, Do: func() { a.openAt(gui.AtFiles) }})
 	}
 	items = append(items, menu.Line, menu.Item{Label: w.SeeTour, Do: func() { a.openAt(gui.AtTour) }},
+		menu.Item{Label: w.Diagnosis, Do: func() { a.openAt(gui.AtDiagnosis) }},
 		menu.Item{Label: w.Settings, Do: func() { a.openAt(gui.AtSettings) }})
 	if s := a.updates.State(); !s.ByHand && (s.Phase == update.Found || s.Phase == update.Ready) {
 		items = append(items, menu.Line, menu.Item{Label: fmt.Sprintf(w.InstallVersion, s.Version), Do: a.InstallUpdate})
