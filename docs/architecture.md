@@ -212,7 +212,9 @@ part to draw.
   (`quick.go`).
 - **The tour** (`tour.go`) covers the window. Each step has an animated scene. It leaves
   out the steps that do not apply to the machine, and a pairing request goes over it.
-- **Settings** has three tabs: Connection, General and About.
+- **Settings** has five tabs: Connection, General, Privacy, Diagnostics and About.
+- **Diagnostics** (`diagnosis.go`) turns the status and a scan of the network into
+  findings. The report uses only their fixed keys, so it has no names or addresses.
 - **A connection problem** replaces the screens with a card (`trouble.go`): cause,
   steps to fix it and the related buttons.
 

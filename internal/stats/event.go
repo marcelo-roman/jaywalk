@@ -13,6 +13,8 @@ const (
 	Screens    Page = "screens"
 	Connection Page = "connection"
 	Settings   Page = "settings"
+	Privacy    Page = "privacy"
+	Diagnosis  Page = "diagnostics"
 	About      Page = "about"
 
 	MachineAdded   Action = "machine_added"

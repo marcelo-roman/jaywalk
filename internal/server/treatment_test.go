@@ -245,8 +245,8 @@ func TestAScreenThatIsOffGetsNoMouse(t *testing.T) {
 
 func TestTheNamesThatWereChosenAreInTheArrangement(t *testing.T) {
 	s, _ := beside(t)
-	s.opts.Rules = Rules{Machines: map[string]Treatment{"note": {Label: "Sala de estar"}, "srv": {Pointer: 2}}}
-	if want := "o 1920 0 1920 1080 note\naos 0 0 1920 1080 srv\nn Sala de estar\tnote\n"; s.arrangement() != want {
+	s.opts.Rules = Rules{Machines: map[string]Treatment{"note": {Label: "Living room"}, "srv": {Pointer: 2}}}
+	if want := "o 1920 0 1920 1080 note\naos 0 0 1920 1080 srv\nn Living room\tnote\n"; s.arrangement() != want {
 		t.Errorf("got %q", s.arrangement())
 	}
 }
@@ -272,20 +272,20 @@ func TestTheOthersHearWhoLeadsNow(t *testing.T) {
 	s := lone(t)
 	s.orders = make(chan func(), 8)
 	outs := map[string]chan wire.Message{}
-	for _, name := range []string{"note", "sala"} {
+	for _, name := range []string{"note", "study"} {
 		outs[name] = make(chan wire.Message, 8)
 		s.clients[name] = &session{name: name, bounds: geom.Rect{W: 100, H: 100}, out: outs[name]}
 	}
 	s.Lead("note", []byte("plan"))
 	s.Move("note", "10.0.0.2:24801")
-	s.Refuse("sala")
+	s.Refuse("study")
 	s.Lock("")
 	for range 4 {
 		(<-s.orders)()
 	}
 	for name, want := range map[string][]wire.Type{
-		"note": {wire.TypeLead, wire.TypeLock},
-		"sala": {wire.TypeMoved, wire.TypeConsent, wire.TypeLock},
+		"note":  {wire.TypeLead, wire.TypeLock},
+		"study": {wire.TypeMoved, wire.TypeConsent, wire.TypeLock},
 	} {
 		var got []wire.Type
 		for len(outs[name]) > 0 {

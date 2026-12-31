@@ -40,10 +40,10 @@ func TestTheSwapOfAMachineLeavesAltGrAlone(t *testing.T) {
 
 func TestANameThatIsWrittenByHandFitsInALine(t *testing.T) {
 	for in, want := range map[string]string{
-		"  Sala \t de\nestar ":  "Sala de estar",
-		"\x00\x01":              "",
-		"Notebook é 100%":       "Notebook é 100%",
-		strings.Repeat("ã", 90): strings.Repeat("ã", longestLabel),
+		"  Living \t room\nlamp ": "Living room lamp",
+		"\x00\x01":                "",
+		"Café is 100%":            "Café is 100%",
+		strings.Repeat("ã", 90):   strings.Repeat("ã", longestLabel),
 	} {
 		if got := Label(in); got != want {
 			t.Errorf("%q became %q", in, got)

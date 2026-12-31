@@ -42,7 +42,7 @@ func TestLook(t *testing.T) {
 		for name, v := range views("pt-BR", 1.5) {
 			v.theme = tone
 			save(mode+"-screens-"+name, v, 984, 660)
-			if slices.Contains([]string{"server", "client", "lost", "counting", "store"}, name) {
+			if slices.Contains([]string{"server", "client", "lost", "counting", "store", "healthy", "sick", "scanning"}, name) {
 				for p := connectionPage; p <= aboutPage; p++ {
 					v.page = p
 					save(fmt.Sprintf("%s-page%d-%s", mode, p, name), v, 984, 660)
@@ -58,8 +58,8 @@ func TestLook(t *testing.T) {
 		v.pull(x-v.px(120), y-v.px(150))
 		save(mode+"-drag", v, 984, 660)
 		v = serverView("es", 1)
-		v.theme, v.keyboard, v.focus = tone, true, idScreen+"mesa"
-		v.status.Others = []string{"escritorio (192.168.100.12:24801)"}
+		v.theme, v.keyboard, v.focus = tone, true, idScreen+"media"
+		v.status.Others = []string{"entrance (192.168.100.12:24801)"}
 		save(mode+"-small", v, leastWidth-16, leastHeight-40)
 		v.page = screensPage
 		for i := range 6 {

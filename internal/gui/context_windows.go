@@ -87,7 +87,8 @@ func (w *window) menuOfDesk() []menu.Item {
 	clipboard := press(words.Clipboard, idClipboard)
 	clipboard.Checked = v.state.Clipboard
 	return append(items, menu.Line, clipboard, press(words.ReceivedFiles, idOpenFiles), menu.Line,
-		press(words.SeeTour, idTour), toPage(connectionPage), toPage(settingsPage), toPage(aboutPage))
+		press(words.SeeTour, idTour), toPage(diagnosisPage), toPage(connectionPage), toPage(settingsPage), toPage(privacyPage), toPage(aboutPage), menu.Line,
+		press(words.ReportProblem, idReport), press(words.StarIt, idStar))
 }
 
 func (w *window) menuOf(screen string) []menu.Item {

@@ -46,7 +46,7 @@ func (v *view) problem() *trouble {
 	}
 	switch kind {
 	case client.Nobody:
-		return &trouble{title: w.ProblemNobody, steps: stepsOf(w.ProblemNobodySteps), link: seeking, retries: true, buttons: []push{setUp}}
+		return &trouble{title: w.ProblemNobody, steps: stepsOf(w.ProblemNobodySteps), link: seeking, retries: true, buttons: []push{setUp, v.toPage(diagnosisPage, w.Diagnosis, glyphDiagnosis)}}
 	case client.Several:
 		t := &trouble{title: w.ProblemSeveral, steps: stepsOf(w.ProblemSeveralSteps), link: seeking}
 		for _, f := range v.status.Found[:min(len(v.status.Found), 3)] {
@@ -57,7 +57,7 @@ func (v *view) problem() *trouble {
 		}
 		return t
 	case client.Unreachable:
-		return &trouble{title: w.ProblemUnreachable, steps: stepsOf(w.ProblemUnreachableSteps), link: broken, retries: true, buttons: []push{setUp}}
+		return &trouble{title: w.ProblemUnreachable, steps: stepsOf(w.ProblemUnreachableSteps), link: broken, retries: true, buttons: []push{setUp, v.toPage(diagnosisPage, w.Diagnosis, glyphDiagnosis)}}
 	case client.WrongSecret:
 		return &trouble{title: w.ProblemSecret, steps: stepsOf(w.ProblemSecretSteps), link: broken, buttons: []push{setUp}}
 	case client.OtherVersion:

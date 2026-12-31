@@ -30,7 +30,7 @@ type sheet struct {
 }
 
 func (v *view) busy() bool {
-	return v.status.Pairing.Phase != pair.Idle || v.adding || v.removing != "" || v.editing != nil || v.tour != nil || v.leads()
+	return v.status.Pairing.Phase != pair.Idle || v.adding || v.removing != "" || v.editing != nil || v.tour != nil || v.offering || v.leads()
 }
 
 func (v *view) sheet() *sheet {
@@ -47,6 +47,8 @@ func (v *view) sheet() *sheet {
 		return v.removeSheet()
 	case v.editing != nil:
 		return v.propertiesSheet()
+	case v.offering:
+		return v.offerSheet()
 	}
 	return nil
 }
@@ -149,7 +151,7 @@ func (v *view) drawCode(c *canvas, b box, code string) box {
 
 func (v *view) addSheet() *sheet {
 	w := v.words
-	return &sheet{glyph: glyphAdd, title: w.AddMachine, tone: green, draw: v.drawNearby, buttons: []push{{ID: idCloseAdd, Name: w.Close, Label: w.Close}}}
+	return &sheet{glyph: glyphAdd, title: w.AddMachine, tone: green, draw: v.drawNearby, buttons: []push{v.toPage(diagnosisPage, w.Diagnosis, glyphDiagnosis), {ID: idCloseAdd, Name: w.Close, Label: w.Close}}}
 }
 
 func (v *view) drawNearby(c *canvas, b box) box {

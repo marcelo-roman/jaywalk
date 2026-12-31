@@ -12,6 +12,8 @@ const (
 	topControl  = 36
 	columnWidth = 820
 	tipHeight   = 28
+
+	captionsFrom = 920
 )
 
 func (v *view) drawTop(c *canvas) {
@@ -28,7 +30,7 @@ func (v *view) drawTop(c *canvas) {
 
 func (v *view) drawTopButtons(c *canvas, bar box) box {
 	gap := v.px(6)
-	bar = v.drawHelp(c, v.drawPause(c, v.drawGear(c, bar)))
+	bar = v.drawTools(c, v.drawPause(c, v.drawGear(c, bar)))
 	if v.state.Server && v.status.Link == Linked && !v.alone() {
 		width := v.buttonWidth(glyphAdd, v.words.AddMachine)
 		v.drawButton(c, push{ID: idAdd, Name: v.words.AddMachine, Glyph: glyphAdd, Label: v.words.AddMachine}, box{bar.right() - width, bar.Y, width, bar.H})
@@ -38,41 +40,72 @@ func (v *view) drawTopButtons(c *canvas, bar box) box {
 }
 
 func (v *view) drawGear(c *canvas, bar box) box {
-	gear := box{bar.right() - bar.H, bar.Y, bar.H, bar.H}
-	p := push{ID: fmt.Sprint(idPages, int(settingsPage)), Name: v.words.Settings, Glyph: glyphSettings}
+	p := push{ID: fmt.Sprint(idPages, int(settingsPage)), Name: v.words.Settings, Glyph: glyphSettings, Label: v.words.Settings}
 	if v.page != screensPage {
-		p = push{ID: fmt.Sprint(idPages, int(screensPage), ":"), Name: v.words.Close, Glyph: glyphSettings, Primary: true}
+		p.ID, p.Name, p.Primary = fmt.Sprint(idPages, int(screensPage), ":"), v.words.Close, true
 	}
-	v.drawIcon(c, p, gear)
+	bar = v.drawTool(c, p, bar)
 	if phase := v.status.Update.Phase; phase == update.Found || phase == update.Ready {
-		size := v.px(8)
+		size, gear := v.px(8), v.find(p.ID).Box
 		c.fill(box{gear.right() - size - v.px(4), gear.Y + v.px(4), size, size}, float64(size)/2, v.theme.Accent)
 	}
-	bar.W -= gear.W + v.px(6)
 	return bar
 }
 
-func (v *view) drawHelp(c *canvas, bar box) box {
-	v.drawIcon(c, push{ID: idTour, Name: v.words.SeeTour, Glyph: glyphHelp}, box{bar.right() - bar.H, bar.Y, bar.H, bar.H})
-	bar.W -= bar.H + v.px(6)
+func (v *view) drawTools(c *canvas, bar box) box {
+	w := v.words
+	bar = v.drawTool(c, push{ID: fmt.Sprint(idPages, int(aboutPage)), Name: w.About, Glyph: glyphInfo, Label: w.About}, bar)
+	bar = v.drawTool(c, push{ID: fmt.Sprint(idPages, int(diagnosisPage)), Name: w.Diagnosis, Glyph: glyphDiagnosis, Label: w.Diagnosis}, bar)
+	return v.drawTool(c, push{ID: idTour, Name: w.SeeTour, Glyph: glyphHelp, Label: w.Tutorial}, bar)
+}
+
+func (v *view) drawTool(c *canvas, p push, bar box) box {
+	gap := v.px(4)
+	if c.W < v.px(captionsFrom) {
+		p.Label = ""
+		v.drawIcon(c, p, box{bar.right() - bar.H, bar.Y, bar.H, bar.H})
+		bar.W -= bar.H + v.px(6)
+		return bar
+	}
+	f := v.face(11, false)
+	wide, _ := v.letters.size(p.Label, f)
+	wide = max(wide+v.px(16), v.px(58))
+	at := box{bar.right() - wide, bar.Y - v.px(6), wide, bar.H + v.px(12)}
+	h := v.add(p.ID, p.Name, pushButton, at)
+	v.hots[len(v.hots)-1].Tip = p.Name
+	radius := float64(v.px(8))
+	over := v.motion.fade("over "+p.ID, v.hover == p.ID, quick)
+	down := v.motion.fade("down "+p.ID, v.pressed == p.ID && v.hover == p.ID, quick)
+	c.fill(at, radius, v.theme.Hover.faded(over))
+	if p.Primary {
+		c.fill(at, radius, v.theme.Accent.faded(0.14))
+		c.outline(at, radius, max(1, v.px(1)), v.theme.Accent.faded(0.5))
+	}
+	c.write(v.letters, p.Glyph, v.icon(19), box{at.X, at.Y + v.px(5) - int(over*float64(v.px(1))), at.W, v.px(24)}, mix(v.theme.Text, toneOf(p.Glyph), 0.75).faded(1-0.3*down), center)
+	c.write(v.letters, p.Label, f, box{at.X, at.Y + v.px(29), at.W, v.px(15)}, v.theme.Text, center)
+	v.drawFocus(c, h, radius)
+	bar.W -= wide + gap
 	return bar
 }
 
 func (v *view) drawPause(c *canvas, bar box) box {
-	if v.status.Link == NotRunning {
+	w := v.words
+	switch {
+	case v.status.Link == NotRunning:
 		return bar
-	}
-	width := bar.H
-	if v.status.Paused {
-		width = v.buttonWidth(glyphResume, v.words.Resume)
-		v.drawButton(c, push{ID: idPause, Name: v.words.Resume, Glyph: glyphResume, Label: v.words.Resume, Primary: true}, box{bar.right() - width, bar.Y, width, bar.H})
-	} else {
-		name := v.words.Pause
+	case !v.status.Paused:
+		name := w.Pause
 		if key := hotkeyName(v.state.Hotkeys.Pause); v.state.Server && key != "" {
 			name += " (" + key + ")"
 		}
-		v.drawIcon(c, push{ID: idPause, Name: name, Glyph: glyphPause}, box{bar.right() - width, bar.Y, width, bar.H})
+		return v.drawTool(c, push{ID: idPause, Name: name, Glyph: glyphPause, Label: w.Pause}, bar)
 	}
+	resume := push{ID: idPause, Name: w.Resume, Glyph: glyphResume, Label: w.Resume, Primary: true}
+	if v.page != screensPage {
+		return v.drawTool(c, resume, bar)
+	}
+	width := v.buttonWidth(resume.Glyph, resume.Label)
+	v.drawButton(c, resume, box{bar.right() - width, bar.Y, width, bar.H})
 	bar.W -= width + v.px(6)
 	return bar
 }
@@ -99,14 +132,22 @@ func (v *view) drawState(c *canvas, room box) {
 }
 
 func (v *view) drawTabs(c *canvas, bar box) {
-	pages := []page{connectionPage, settingsPage, aboutPage}
-	names := []string{v.words.Connection, v.words.General, v.words.About}
+	pages := []page{connectionPage, settingsPage, privacyPage, diagnosisPage, aboutPage}
+	names := []string{v.words.Connection, v.words.General, v.words.Privacy, v.words.Diagnosis, v.words.About}
 	f, edge := v.face(13, false), v.px(3)
 	widths, all := make([]int, len(pages)), 2*edge
 	for i, name := range names {
 		wide, _ := v.letters.size(name, f)
 		widths[i] = wide + v.px(50)
 		all += widths[i]
+	}
+	mark := v.px(24)
+	if c.W < v.px(captionsFrom) {
+		mark = 0
+		for i := range widths {
+			widths[i] -= v.px(28)
+			all -= v.px(28)
+		}
 	}
 	track := bar.centered(all, bar.H)
 	radius := float64(track.H) / 2
@@ -138,8 +179,10 @@ func (v *view) drawTabs(c *canvas, bar box) {
 		}
 		h := v.add(id, name, pushButton, at)
 		c.fill(at, float64(at.H)/2, v.theme.Hover.faded(v.motion.fade("over "+id, v.hover == id && p != v.page, quick)))
-		c.write(v.letters, v.pageGlyph(p), v.icon(15), box{at.X + v.px(13), at.Y, v.px(18), at.H}, toneOf(v.pageGlyph(p)), center)
-		c.write(v.letters, names[i], f, box{at.X + v.px(37), at.Y, at.W - v.px(45), at.H}, v.theme.Text, left)
+		if mark > 0 {
+			c.write(v.letters, v.pageGlyph(p), v.icon(15), box{at.X + v.px(13), at.Y, v.px(18), at.H}, toneOf(v.pageGlyph(p)), center)
+		}
+		c.write(v.letters, names[i], f, box{at.X + v.px(11) + mark, at.Y, at.W - mark - v.px(13), at.H}, v.theme.Text, left)
 		v.drawFocus(c, h, float64(at.H)/2)
 	}
 }
