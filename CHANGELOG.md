@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, the mouse and keyboard also work with the windows of programs that run as administrator, on the server and on the clients. Jaywalk asks for permission when it finds one. See [Permissions](docs/permissions.md#administrator-windows).
+- On Windows, the notifications of Jaywalk appear, such as the one about a new version. Windows discarded them because of the size of the icon.
+
 ## [1.0.1] - 2026-12-30
 
 ### Added

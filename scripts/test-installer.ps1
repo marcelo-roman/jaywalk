@@ -22,6 +22,8 @@ function Get-Autostart([string]$Name) { (Get-ItemProperty $run).$Name }
 
 function Test-Rule { netsh advfirewall firewall show rule name='Jaywalk on the local network' | Out-Null; $LASTEXITCODE -eq 0 }
 
+function Test-Helper { Test-Path "$env:ProgramFiles\Jaywalk\jaywalk-input.exe" }
+
 function Uninstall {
     Assert ((Invoke-Setup "$folder\unins000.exe") -eq 0) 'uninstalls'
     # The uninstaller removes itself last, after it returns. Installing before that would leave two of them.
@@ -29,6 +31,7 @@ function Uninstall {
     Assert (-not (Test-Path $folder)) 'the program is gone'
     Assert (-not (Get-Autostart jaywalk)) 'it no longer starts with Windows'
     Assert (-not (Test-Rule)) 'the firewall rule is gone'
+    Assert (-not (Test-Helper)) 'the helper is gone'
     Assert (Test-Path "$settings\secret") 'the settings stay'
     Remove-Item $settings -Recurse
 }
@@ -40,6 +43,8 @@ Assert ($info.ProductName -eq 'Jaywalk' -and $info.ProductVersion.StartsWith($Ve
 Assert (Test-Path "$menu\Jaywalk.lnk") 'there is a shortcut in the Start menu'
 Assert ((Get-Autostart jaywalk) -like '*-background') 'it starts with Windows'
 Assert (Test-Rule) 'the firewall allows it'
+Assert (Test-Path "$folder\jaywalk-input.exe") 'has the helper for administrator windows'
+Assert (-not (Test-Helper)) 'in silence, it does not put the helper in Program Files'
 foreach ($file in 'LICENSE', 'licenses\go.txt', 'licenses\golang.org-x-sys.txt', 'licenses\gopkg.in-yaml.v3.txt') { Assert (Test-Path "$folder\$file") "has $file" }
 $secret = (Get-Content "$settings\secret" -Raw).Trim()
 Assert ($secret.Length -eq 43) 'a secret of 256 bits was created'
@@ -79,6 +84,16 @@ Assert ((Get-Content "$settings\secret" -Raw).Trim() -eq $secret) 'has the secre
 Assert ((Get-Content "$settings\jaywalk.yaml" -Raw) -match 'connect: "192\.168\.0\.10"') 'has the address of the server'
 Assert (-not (Get-Autostart jaywalk)) 'respects the choice of not starting with Windows'
 Uninstall
+
+if ((Get-AuthenticodeSignature $setup).Status -eq 'Valid') {
+    '== with administrator windows'
+    Assert ((Invoke-Setup $setup '/ROLE=client', '/ADMINISTRATOR=1') -eq 0) 'installs'
+    Assert (Test-Helper) 'the helper is in Program Files'
+    Assert ((Invoke-Setup $setup) -eq 0) 'updates'
+    Assert (Test-Helper) 'the update keeps the helper'
+    Set-Content "$settings\secret" $secret
+    Uninstall
+}
 
 '== from flit, the former name'
 New-Item $flit -ItemType Directory | Out-Null

@@ -96,7 +96,9 @@ main() {
 	get -o "$work/$file" "$releases/download/v$version/$file" || fail "version $version has no file for $system $processor. Other ways to install: https://github.com/marcelo-roman/jaywalk#install"
 	get -o "$work/sums" "$releases/download/v$version/install-sh.sha256" || fail "the hashes of version $version were not found"
 	expected=$(awk -v file="$file" '$2 == file { print $1 }' "$work/sums")
-	[ -n "$expected" ] && [ "$(hash_of "$work/$file")" = "$expected" ] || fail "the file is damaged: its hash is not the published one"
+	if [ -z "$expected" ] || [ "$(hash_of "$work/$file")" != "$expected" ]; then
+		fail "the file is damaged: its hash is not the published one"
+	fi
 
 	tar -xzf "$work/$file" -C "$work" jaywalk
 	mkdir -p "$folder"

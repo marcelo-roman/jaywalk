@@ -171,6 +171,7 @@ func (a *app) menu() []menu.Item {
 	if r != nil && r.srv != nil && len(r.srv.Members()) > 0 {
 		items = append(items, menu.Item{Label: w.LockAll, Do: func() { a.Lock("") }})
 	}
+	items = append(items, a.administratorItem()...)
 	if s := a.updates.State(); !s.ByHand && (s.Phase == update.Found || s.Phase == update.Ready) {
 		items = append(items, menu.Line, menu.Item{Label: fmt.Sprintf(w.InstallVersion, s.Version), Do: a.InstallUpdate})
 	}

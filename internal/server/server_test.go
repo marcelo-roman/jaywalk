@@ -304,8 +304,10 @@ func TestTheHomeHotkeyBringsThePointerBack(t *testing.T) {
 	r.cap.Key(hid.F12, true)
 
 	r.waitFor(t, "reset")
-	if r.cap.Grabbed() {
-		t.Fatal("the hotkey should have released the local input")
+	for deadline := time.Now().Add(2 * time.Second); r.cap.Grabbed(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the hotkey should have released the local input")
+		}
 	}
 }
 

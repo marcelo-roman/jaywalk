@@ -96,6 +96,8 @@ type Words struct {
 	SwitchOff, SwitchOn, Rename, Properties              string
 	Shortcuts, RemoteDesktop, SharedFolders, Terminal    string
 	WakeUp, LockIt, LockAll, GoTo                        string
+	ControlAdministrator, AdministratorBlocks            string
+	AdministratorAllowed, AdministratorFailed            string
 	CannotOpen, NoAddressOf, WakeSent, NoHardwareOf      string
 	WantsToLead, LeadDetail, Allow                       string
 	PassingTo, PassingDetail, AskingFor, AllowThere      string
@@ -240,7 +242,11 @@ var english = Words{
 	SwitchOff: "Disable", SwitchOn: "Enable", Rename: "Rename", Properties: "Properties",
 	Shortcuts: "Shortcuts", RemoteDesktop: "Remote Desktop", SharedFolders: "Shared folders", Terminal: "Terminal (SSH)",
 	WakeUp: "Wake on LAN", LockIt: "Lock", LockAll: "Lock all machines", GoTo: "Go to %s",
-	CannotOpen: "Could not open\nDetails: %s", NoAddressOf: "Unknown address: %s\nSet it in Properties.",
+	ControlAdministrator: "Control administrator windows",
+	AdministratorBlocks:  "%s is running as administrator, and Windows blocks Jaywalk in its window. Click here to allow it.",
+	AdministratorAllowed: "Jaywalk controls administrator windows until you quit it.",
+	AdministratorFailed:  "Jaywalk could not control administrator windows. Quit Jaywalk, open it again and try once more.",
+	CannotOpen:           "Could not open\nDetails: %s", NoAddressOf: "Unknown address: %s\nSet it in Properties.",
 	WakeSent: "Wake on LAN signal sent to %s.", NoHardwareOf: "Unknown MAC address: %s\nThe machine must connect once.",
 	WantsToLead: "%s requests to be the server", LeadDetail: "The mouse and keyboard of %s will control all machines.", Allow: "Allow",
 	PassingTo: "Setting %s as server", PassingDetail: "The other machines reconnect automatically.",
@@ -391,7 +397,11 @@ var portuguese = Words{
 	SwitchOff: "Desativar", SwitchOn: "Ativar", Rename: "Renomear", Properties: "Propriedades",
 	Shortcuts: "Atalhos", RemoteDesktop: "Área de Trabalho Remota", SharedFolders: "Pastas compartilhadas", Terminal: "Terminal (SSH)",
 	WakeUp: "Ligar pela rede (Wake on LAN)", LockIt: "Bloquear", LockAll: "Bloquear todas as máquinas", GoTo: "Ir para %s",
-	CannotOpen: "Não foi possível abrir\nDetalhes: %s", NoAddressOf: "Endereço desconhecido: %s\nInforme-o em Propriedades.",
+	ControlAdministrator: "Controlar janelas de administrador",
+	AdministratorBlocks:  "%s está em execução como administrador, e o Windows bloqueia o Jaywalk na janela dele. Clique aqui para permitir.",
+	AdministratorAllowed: "O Jaywalk controla janelas de administrador até você sair dele.",
+	AdministratorFailed:  "Não foi possível controlar janelas de administrador. Saia do Jaywalk, abra-o de novo e tente outra vez.",
+	CannotOpen:           "Não foi possível abrir\nDetalhes: %s", NoAddressOf: "Endereço desconhecido: %s\nInforme-o em Propriedades.",
 	WakeSent: "Sinal de Wake on LAN enviado para %s.", NoHardwareOf: "Endereço MAC desconhecido: %s\nA máquina precisa se conectar uma vez.",
 	WantsToLead: "%s solicita ser o servidor", LeadDetail: "O mouse e o teclado de %s controlarão todas as máquinas.", Allow: "Permitir",
 	PassingTo: "Definindo %s como servidor", PassingDetail: "As outras máquinas se reconectam automaticamente.",
@@ -542,7 +552,11 @@ var spanish = Words{
 	SwitchOff: "Desactivar", SwitchOn: "Activar", Rename: "Cambiar el nombre", Properties: "Propiedades",
 	Shortcuts: "Accesos directos", RemoteDesktop: "Escritorio remoto", SharedFolders: "Carpetas compartidas", Terminal: "Terminal (SSH)",
 	WakeUp: "Encender por red (Wake on LAN)", LockIt: "Bloquear", LockAll: "Bloquear todos los equipos", GoTo: "Ir a %s",
-	CannotOpen: "No se pudo abrir\nDetalles: %s", NoAddressOf: "Dirección desconocida: %s\nIndícala en Propiedades.",
+	ControlAdministrator: "Controlar ventanas de administrador",
+	AdministratorBlocks:  "%s se ejecuta como administrador, y Windows bloquea Jaywalk en su ventana. Haz clic aquí para permitirlo.",
+	AdministratorAllowed: "Jaywalk controla las ventanas de administrador hasta que salgas de él.",
+	AdministratorFailed:  "No se pudieron controlar las ventanas de administrador. Sal de Jaywalk, ábrelo de nuevo e inténtalo otra vez.",
+	CannotOpen:           "No se pudo abrir\nDetalles: %s", NoAddressOf: "Dirección desconocida: %s\nIndícala en Propiedades.",
 	WakeSent: "Señal de Wake on LAN enviada a %s.", NoHardwareOf: "Dirección MAC desconocida: %s\nEl equipo debe conectarse una vez.",
 	WantsToLead: "%s solicita ser el servidor", LeadDetail: "El ratón y el teclado de %s controlarán todos los equipos.", Allow: "Permitir",
 	PassingTo: "Definiendo %s como servidor", PassingDetail: "Los demás equipos se reconectan automáticamente.",

@@ -1,6 +1,6 @@
 # Architecture
 
-Jaywalk is one executable with two roles. `jaywalk server` captures the physical
+Jaywalk is one executable with two roles, and a small helper for Windows. `jaywalk server` captures the physical
 keyboard and mouse. `jaywalk client` reproduces the events that the server sends.
 
 ## Layers
@@ -29,6 +29,7 @@ keyboard and mouse. `jaywalk client` reproduces the events that the server sends
 | `internal/hid` | The key tables: HID usage ↔ Windows virtual key ↔ macOS keycode ↔ Linux key code | nothing |
 | `internal/wire` | Sealed frames, every message type, and the rules for machine names | `hid` |
 | `internal/platform` | Capture, injection, monitors, characters of each keyboard layout, cursor confinement, per OS | `geom`, `hid` |
+| `internal/assist` | The helper for administrator windows: remote capture and injection through a local pipe | `platform`, `geom`, `hid` |
 | `internal/mdns` | mDNS responder and browser, for `_jaywalk._tcp` only | nothing |
 | `internal/finder` | List of the servers found with mDNS and DNS | `mdns`, `config` |
 | `internal/clipboard` | Monitors, reads and writes the Windows clipboard | nothing |
@@ -67,6 +68,23 @@ allows tests without a desktop.
 
 A crossing sends `wire.Enter` to the new screen and `wire.Leave` to the previous one.
 The pointer enters at the same height at which it left, in desk coordinates.
+
+## Administrator windows
+
+Windows blocks input between a normal program and a window with more rights. Giving the
+right to all of Jaywalk would stop files from being dragged to it, and would expose the
+network code. Therefore only `cmd/jaywalk-input` gets it.
+
+1. Jaywalk creates a pipe with a random name and opens the helper: with `uiAccess` from
+   `Program Files`, or as administrator when the user allows it.
+2. Each side checks which program is at the other end of the pipe.
+3. `internal/assist` gives the server a `Capture` and the client an `Injector` that use
+   the pipe. The helper runs the hooks, so it knows if the mouse is held without asking
+   Jaywalk, and answers Windows in time.
+4. If either program closes, the pipe closes. The helper releases the mouse and the keys
+   and exits. Jaywalk continues with its own capture and injection.
+
+`uiAccess` works only in a signed file in `Program Files`, opened with `ShellExecute`.
 
 ## Clipboard and files
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Artifact configuration "app" of the project in SignPath: the program and the uninstaller. -->
+<!-- Artifact configuration "app" of the project in SignPath: the program, its helper and the uninstaller. -->
 <!-- Inno Setup fills the name with spaces up to 60 characters and the version up to 50, and SignPath compares every one of them. So the spaces
      below are for a version of 5 characters, such as 1.0.0. The build fails when the version has another size: change it here and in SignPath. -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
@@ -9,6 +9,7 @@
   <zip-file>
     <pe-file-set product-name="Jaywalk" product-version="${version}">
       <include path="jaywalk.exe" />
+      <include path="jaywalk-input.exe" product-version="${version}.0" />
       <include path="uninstaller.exe"
                product-name="Jaywalk                                                     "
                product-version="${version}                                             " />

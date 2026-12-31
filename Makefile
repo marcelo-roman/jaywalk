@@ -14,6 +14,7 @@ build:
 windows:
 	mkdir -p $(DIST)
 	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/jaywalk.exe ./cmd/jaywalk
+	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o $(DIST)/jaywalk-input.exe ./cmd/jaywalk-input
 	@echo "version $(VERSION)"
 
 # The build VS Code attaches to. Two things matter and neither is the speed:
