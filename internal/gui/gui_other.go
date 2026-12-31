@@ -19,4 +19,3 @@ func Firewall() Wall         { return WallUnknown }
 func Address() string        { return "" }
 func offerEdge(Edge)         {}
 func pickFiles() []string    { return nil }
-func openReceived(string)    {}

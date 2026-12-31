@@ -1,5 +1,7 @@
 package gui
 
+import "fmt"
+
 const (
 	idLockAll       = "lock all"
 	idAdministrator = "administrator"
@@ -18,7 +20,7 @@ func (v *view) quickActions() []quickAction {
 	w := v.words
 	all := []quickAction{
 		{push{ID: idClipboard, Name: w.Clipboard, Glyph: glyphClipboard, Label: w.QuickClipboard}, true, v.state.Clipboard},
-		{push{ID: idOpenFiles, Name: w.ReceivedFiles, Glyph: glyphFolder, Label: w.ReceivedFiles}, false, false},
+		{push{ID: fmt.Sprint(idPages, int(filesPage)), Name: w.Files, Glyph: glyphFolder, Label: w.Files}, false, false},
 	}
 	if v.state.Server && len(v.status.Machines) > 0 {
 		all = append(all, quickAction{push{ID: idLockAll, Name: w.LockAll, Glyph: glyphLock, Label: w.QuickLock}, false, false})

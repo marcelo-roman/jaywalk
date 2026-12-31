@@ -37,6 +37,7 @@ var (
 	procGetMessage              = user32.NewProc("GetMessageW")
 	procInvalidateRect          = user32.NewProc("InvalidateRect")
 	procGetClientRect           = user32.NewProc("GetClientRect")
+	procAssocIsDangerous        = windows.NewLazySystemDLL("shlwapi.dll").NewProc("AssocIsDangerous")
 	procGetDpiForMonitor        = windows.NewLazySystemDLL("shcore.dll").NewProc("GetDpiForMonitor")
 	procTranslateMessage        = user32.NewProc("TranslateMessage")
 	procDispatchMessage         = user32.NewProc("DispatchMessageW")

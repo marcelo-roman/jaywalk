@@ -350,7 +350,7 @@ func (n *Node) push(ctx context.Context, to string, paths []string, kind Kind) e
 	defer cancel()
 	t := n.begin(Transfer{From: n.opts.Name, To: to, Names: names(paths), Count: len(paths), Paste: kind == paste}, cancel)
 	err := n.pushAs(ctx, t, to, paths, kind)
-	n.end(t, nil, err)
+	n.end(t, paths, err)
 	return err
 }
 

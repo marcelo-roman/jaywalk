@@ -32,7 +32,7 @@ pointer. Between Windows machines, Jaywalk also shares the clipboard and files.
 | Feature | Description | Systems |
 |---|---|---|
 | Guided tour | An animated tour shows how Jaywalk works and sets up the machine. Open it again with **How it works** | Windows |
-| Quick actions | Clipboard, received files, lock and administrator windows, on the main page and in the menus | Windows |
+| Quick actions | Clipboard, files, lock and administrator windows, on the main page and in the menus | Windows |
 | Screen arrangement | Drag each screen to its position. Monitors are drawn to scale, with their resolution | Windows |
 | Add a machine | The window lists the machines on the network. A 6-digit code confirms the connection on both | All. The server must be Windows |
 | Remove a machine | Each machine has its own key. Removing one does not affect the others | Windows |

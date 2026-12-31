@@ -7,6 +7,7 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/client"
 	"github.com/marcelo-roman/jaywalk/internal/finder"
 	"github.com/marcelo-roman/jaywalk/internal/geom"
+	"github.com/marcelo-roman/jaywalk/internal/history"
 	"github.com/marcelo-roman/jaywalk/internal/pair"
 	"github.com/marcelo-roman/jaywalk/internal/reach"
 	"github.com/marcelo-roman/jaywalk/internal/share"
@@ -75,6 +76,7 @@ const (
 	AtTour
 	AtSettings
 	AtDiagnosis
+	AtFiles
 )
 
 type Status struct {
@@ -101,6 +103,7 @@ type Status struct {
 
 	Administrator Administrator
 	Scan          Scan
+	Files         []history.File
 }
 
 type App interface {
@@ -120,6 +123,8 @@ type App interface {
 	Reach(machine string, way reach.Way) error
 	Lock(machine string)
 	Scan()
+	CheckFiles()
+	ClearFiles() error
 	AllowAdministrator()
 	CheckForUpdate()
 	InstallUpdate()
@@ -143,6 +148,8 @@ func (nobody) Lead(string)                     {}
 func (nobody) AnswerLead(bool)                 {}
 func (nobody) DismissLead()                    {}
 func (nobody) Reach(string, reach.Way) error   { return nil }
+func (nobody) CheckFiles()                     {}
+func (nobody) ClearFiles() error               { return nil }
 func (nobody) Scan()                           {}
 func (nobody) Lock(string)                     {}
 func (nobody) AllowAdministrator()             {}
@@ -165,5 +172,3 @@ func OpenAt(ctx context.Context, configPath string, app App, at Place) error {
 func Showing() bool { return showing() }
 
 func PickFiles() []string { return pickFiles() }
-
-func OpenReceived(folder string) { openReceived(folder) }

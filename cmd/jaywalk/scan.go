@@ -1,9 +1,11 @@
 package main
 
 import (
+	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/marcelo-roman/jaywalk/internal/config"
 	"github.com/marcelo-roman/jaywalk/internal/finder"
 	"github.com/marcelo-roman/jaywalk/internal/gui"
 	"github.com/marcelo-roman/jaywalk/internal/platform"
@@ -34,3 +36,22 @@ func (a *app) scanned() gui.Scan {
 	s.Running = a.scanning.Load()
 	return s
 }
+
+func filesList(path string) string {
+	if path == "" {
+		path = config.Find()
+	}
+	return filepath.Join(filepath.Dir(config.Expand(path)), "files.json")
+}
+
+func (a *app) CheckFiles() {
+	if a.checking.Swap(true) {
+		return
+	}
+	go func() {
+		defer a.checking.Store(false)
+		a.files.Check()
+	}()
+}
+
+func (a *app) ClearFiles() error { return a.files.Clear() }

@@ -16,6 +16,7 @@ const (
 	Privacy    Page = "privacy"
 	Diagnosis  Page = "diagnostics"
 	About      Page = "about"
+	Files      Page = "files"
 
 	MachineAdded   Action = "machine_added"
 	MachineDeleted Action = "machine_deleted"

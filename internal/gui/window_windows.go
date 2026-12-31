@@ -39,6 +39,7 @@ const (
 	tourEvery   = 20
 
 	firewallTakes = 2 * time.Second
+	checkEvery    = 3 * time.Second
 	dragAfter     = 4
 )
 
@@ -86,6 +87,7 @@ type window struct {
 	opened    time.Time
 	lookedAt  time.Time
 	askedAt   time.Time
+	checkedAt time.Time
 	told      map[int]bool
 	wants     string
 
@@ -195,6 +197,9 @@ func (w *window) goTo(at Place) {
 		return
 	case AtDiagnosis:
 		v.open(diagnosisPage)
+		return
+	case AtFiles:
+		v.open(filesPage)
 		return
 	}
 	v.startTour()
@@ -801,6 +806,10 @@ func (w *window) watch() {
 	}
 	if scan := v.status.Scan; v.page == diagnosisPage && !scan.Running && time.Since(scan.At) > scanAgain {
 		w.app.Scan()
+	}
+	if v.page == filesPage && time.Since(w.checkedAt) > checkEvery {
+		w.checkedAt = time.Now()
+		w.app.CheckFiles()
 	}
 	searching := open && !v.state.Server && v.state.Discovers()
 	if (searching || v.adding) && time.Since(w.lookedAt) > lookEvery {

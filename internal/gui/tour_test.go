@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -102,7 +103,7 @@ func TestTheQuickActionsFollowTheMachine(t *testing.T) {
 	if server.find(idLockAll) == nil || server.find(idAdministrator) != nil {
 		t.Error("the server has the wrong actions")
 	}
-	if client.find(idLockAll) != nil || client.find(idClipboard) == nil || client.find(idOpenFiles) == nil {
+	if client.find(idLockAll) != nil || client.find(idClipboard) == nil || client.find(fmt.Sprint(idPages, int(filesPage))) == nil {
 		t.Error("the client has the wrong actions")
 	}
 	client.status.Administrator = Asks

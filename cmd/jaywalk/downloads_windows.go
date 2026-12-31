@@ -17,15 +17,6 @@ func downloads() string {
 	return filepath.Join(home, "Downloads")
 }
 
-func openFolder(path string) {
-	verb, _ := windows.UTF16PtrFromString("open")
-	target, err := windows.UTF16PtrFromString(path)
-	if err != nil {
-		return
-	}
-	windows.ShellExecute(0, verb, target, nil, nil, windows.SW_SHOWNORMAL)
-}
-
 func systemVersion() (name, number string) {
 	v := windows.RtlGetVersion()
 	return "Windows", fmt.Sprintf("%d.%d.%d", v.MajorVersion, v.MinorVersion, v.BuildNumber)

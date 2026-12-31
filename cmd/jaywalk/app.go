@@ -21,6 +21,7 @@ import (
 	"github.com/marcelo-roman/jaywalk/internal/edition"
 	"github.com/marcelo-roman/jaywalk/internal/finder"
 	"github.com/marcelo-roman/jaywalk/internal/gui"
+	"github.com/marcelo-roman/jaywalk/internal/history"
 	"github.com/marcelo-roman/jaywalk/internal/i18n"
 	"github.com/marcelo-roman/jaywalk/internal/layout"
 	"github.com/marcelo-roman/jaywalk/internal/mdns"
@@ -75,6 +76,8 @@ type app struct {
 	handing handing
 	helping helping
 
+	files    *history.Log
+	checking atomic.Bool
 	scanning atomic.Bool
 	scan     atomic.Pointer[gui.Scan]
 }
@@ -124,7 +127,7 @@ func (a *app) watchForOtherServers(ctx context.Context, self string) {
 
 func (a *app) Status() gui.Status {
 	r, stopped := a.current()
-	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Administrator: a.administrator(), Scan: a.scanned(), Leading: a.handing.state()}
+	s := gui.Status{Link: gui.Starting, Paused: a.paused.Load(), Update: a.updates.State(), Looking: a.looking.Load(), CanCount: a.stats.Available(), Administrator: a.administrator(), Scan: a.scanned(), Files: a.files.Files(), Leading: a.handing.state()}
 	if all := a.found.Load(); all != nil {
 		s.Found = *all
 	}
@@ -413,6 +416,9 @@ func outcomeOf(err error) stats.Outcome {
 }
 
 func (a *app) transferred(t share.Transfer) {
+	if err := a.files.Add(t); err != nil {
+		a.log.Warn("the list of files was not saved", "err", err)
+	}
 	switch {
 	case t.Paste && t.Incoming:
 		a.Did(stats.FilesPasted, outcomeOf(t.Err))
@@ -426,7 +432,7 @@ func (a *app) transferred(t share.Transfer) {
 	switch {
 	case t.Err == nil && t.Incoming && !t.Paste && len(t.Paths) == 0:
 	case t.Err == nil && t.Incoming && !t.Paste:
-		a.say(fmt.Sprintf(w.FilesFrom, t.From), strings.Join(t.Names, ", "), func() { openFolder(filepath.Dir(t.Paths[0])) })
+		a.say(fmt.Sprintf(w.FilesFrom, t.From), strings.Join(t.Names, ", "), func() { a.openAt(gui.AtFiles) })
 	case t.Err == nil && !t.Incoming && !t.Paste:
 		a.say("Jaywalk", fmt.Sprintf(w.Sent, t.To, strings.Join(t.Names, ", ")), nil)
 	case !t.Incoming && !t.Paste && !errors.Is(t.Err, share.ErrCancelled):
@@ -689,7 +695,7 @@ func runApp(args []string) error {
 	}
 
 	gui.Version = version()
-	a := &app{path: path, log: log, ctx: ctx, stats: newRecorder()}
+	a := &app{path: path, log: log, ctx: ctx, stats: newRecorder(), files: history.Open(filesList(path))}
 	if cfg, err := config.Load(path); err == nil {
 		a.stats.Allow(cfg.Statistics, cfg.IsServer())
 	}

@@ -10,13 +10,14 @@ import (
 	"time"
 
 	"github.com/marcelo-roman/jaywalk/internal/gui"
+	"github.com/marcelo-roman/jaywalk/internal/history"
 	"github.com/marcelo-roman/jaywalk/internal/update"
 )
 
 func TestAMachineWithoutSettingsWaitsToBeAdded(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "jaywalk.yaml")
 	ctx, cancel := context.WithCancel(context.Background())
-	a := &app{path: path, ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)), stats: newRecorder(), updates: update.New(update.Options{})}
+	a := &app{path: path, files: history.Open(filesList(path)), ctx: ctx, log: slog.New(slog.NewTextHandler(io.Discard, nil)), stats: newRecorder(), updates: update.New(update.Options{})}
 	a.restart()
 	defer func() {
 		cancel()

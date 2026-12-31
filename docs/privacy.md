@@ -17,7 +17,7 @@ Purpose: number of users, most used features and most frequent problems.
 | Event | Details | Values |
 | --- | --- | --- |
 | `app_opened` | `role`: role of the machine | `server`, `client` |
-| `page_opened` | `page`: page of the window | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about` |
+| `page_opened` | `page`: page of the window | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about`, `files` |
 | `action` | `action`: action performed; `outcome`: result | `machine_added`, `machine_deleted`, `files_sent`, `files_pasted`, `paused`, `role_changed`, `updated`; `done`, `failed`, `cancelled` |
 | `in_use` | `machines`: number of connected machines, once a day | `1` to `5`, where 5 means 5 or more |
 | `problem` | `problem`: type of problem, without the message | `no_server`, `many_servers`, `server_silent`, `wrong_secret`, `other_version`, `not_accepted`, `stopped`, `update_failed`, `settings_failed` |
@@ -45,6 +45,10 @@ The code is in [internal/stats](../internal/stats). A test fails if an event is 
 | `marceloroman.com.br` and GitHub | When you run the install command | Download the script and the program |
 
 GitHub publishes the number of downloads of each file, without data about who downloaded it. Each install script downloads its own list of hashes, so this number shows how many times the script was used. The scripts send no other data. Microsoft provides the author with the number of installs and failures from the Store, under the [Microsoft privacy statement](https://privacy.microsoft.com/privacystatement).
+
+## Data kept on the machine
+
+The settings, the keys, the log and the list of the last 200 files sent and received stay on the machine. The list is in `files.json`, beside the settings. To clear it: **Files**, trash button. The files are not deleted.
 
 ## Questions
 

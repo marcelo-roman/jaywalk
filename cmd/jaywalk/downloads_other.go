@@ -16,8 +16,6 @@ func downloads() string {
 	return filepath.Join(home, "Downloads")
 }
 
-func openFolder(string) {}
-
 func installedByInstaller() bool { return false }
 
 func systemVersion() (name, number string) { return runtime.GOOS, "" }

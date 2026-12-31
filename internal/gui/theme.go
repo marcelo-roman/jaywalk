@@ -43,6 +43,10 @@ const (
 	glyphMove       = "\uE7C2"
 	glyphUnplugged  = "\uE8CD"
 	glyphSpeed      = "\uEC4A"
+	glyphPicture    = "\uE8B9"
+	glyphVideo      = "\uE714"
+	glyphAudio      = "\uE8D6"
+	glyphArchive    = "\uF012"
 	glyphDiagnosis  = "\uE9D9"
 	glyphStar       = "\uE734"
 	glyphStore      = "\uE719"
@@ -97,6 +101,10 @@ var tones = map[string]colour{
 	glyphChart:      green,
 	glyphShield:     teal,
 	glyphDiagnosis:  green,
+	glyphPicture:    purple,
+	glyphVideo:      orange,
+	glyphAudio:      green,
+	glyphArchive:    amber,
 	glyphStar:       amber,
 	glyphAdd:        green,
 	glyphStore:      blue,

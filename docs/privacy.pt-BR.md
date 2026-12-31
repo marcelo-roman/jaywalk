@@ -17,7 +17,7 @@ Finalidade: número de usuários, recursos mais usados e problemas mais frequent
 | Evento | Detalhes | Valores |
 | --- | --- | --- |
 | `app_opened` | `role`: função da máquina | `server`, `client` |
-| `page_opened` | `page`: página da janela | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about` |
+| `page_opened` | `page`: página da janela | `screens`, `connection`, `settings`, `privacy`, `diagnostics`, `about`, `files` |
 | `action` | `action`: ação executada; `outcome`: resultado | `machine_added`, `machine_deleted`, `files_sent`, `files_pasted`, `paused`, `role_changed`, `updated`; `done`, `failed`, `cancelled` |
 | `in_use` | `machines`: número de máquinas conectadas, uma vez por dia | `1` a `5`, em que 5 significa 5 ou mais |
 | `problem` | `problem`: tipo do problema, sem a mensagem | `no_server`, `many_servers`, `server_silent`, `wrong_secret`, `other_version`, `not_accepted`, `stopped`, `update_failed`, `settings_failed` |
@@ -45,6 +45,10 @@ O código está em [internal/stats](../internal/stats). Um teste falha se um eve
 | `marceloroman.com.br` e GitHub | Quando você executa o comando de instalação | Baixar o script e o programa |
 
 O GitHub publica o número de downloads de cada arquivo, sem dados de quem baixou. Cada script de instalação baixa a própria lista de hashes, então esse número mostra quantas vezes o script foi usado. Os scripts não enviam outros dados. A Microsoft informa ao autor o número de instalações e falhas da loja, conforme a [política de privacidade da Microsoft](https://privacy.microsoft.com/privacystatement).
+
+## Dados mantidos na máquina
+
+As configurações, as chaves, o log e a lista dos últimos 200 arquivos enviados e recebidos ficam na máquina. A lista está em `files.json`, ao lado das configurações. Para limpar: **Arquivos**, botão da lixeira. Os arquivos não são excluídos.
 
 ## Dúvidas
 

@@ -24,7 +24,12 @@ func (v *view) drawTop(c *canvas) {
 		return
 	}
 	v.drawIcon(c, push{ID: fmt.Sprint(idPages, int(screensPage)), Name: v.words.Back, Glyph: glyphBack}, box{bar.X, bar.Y, bar.H, bar.H})
-	v.drawPause(c, v.drawGear(c, bar))
+	rest := v.drawPause(c, v.drawGear(c, bar))
+	if v.page == filesPage {
+		title := box{bar.X + bar.H + v.px(14), bar.Y, rest.right() - bar.X - bar.H - v.px(14), bar.H}
+		c.write(v.letters, v.pageName(filesPage), v.face(18, true), title, v.theme.Text, left)
+		return
+	}
 	v.drawTabs(c, bar)
 }
 
@@ -38,7 +43,7 @@ func (v *view) drawTopButtons(c *canvas, bar box) box {
 
 func (v *view) drawGear(c *canvas, bar box) box {
 	p := push{ID: fmt.Sprint(idPages, int(settingsPage)), Name: v.words.Settings, Glyph: glyphSettings, Label: v.words.Settings}
-	if v.page != screensPage {
+	if v.page != screensPage && v.page != filesPage {
 		p.ID, p.Name, p.Primary = fmt.Sprint(idPages, int(screensPage), ":"), v.words.Close, true
 	}
 	bar = v.drawTool(c, p, bar)
