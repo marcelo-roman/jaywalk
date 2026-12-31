@@ -41,7 +41,7 @@ flowchart LR
 
 ## Signing
 
-The workflow signs the program, the uninstaller and the installer when the repository has a certificate in [SignPath](https://signpath.org). Without one, it builds them unsigned and SmartScreen may show a warning. See the [code signing policy](code-signing.md).
+The workflow signs the program, its helper, the uninstaller and the installer when the repository has a certificate in [SignPath](https://signpath.org). Without one, it builds them unsigned and SmartScreen may show a warning. See the [code signing policy](code-signing.md).
 
 To enable signing:
 

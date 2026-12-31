@@ -73,6 +73,7 @@ type app struct {
 	updates *update.Updater
 	stats   *stats.Recorder
 	handing handing
+	helping helping
 }
 
 func (a *app) current() (*running, bool) {
@@ -522,6 +523,10 @@ func (a *app) runServer(ctx context.Context, cfg *config.Config) error {
 	opts := r.opts
 	opts.OnLayout, opts.Hub, opts.Lobby = a.storeArrangement, r.node, r.room
 	opts.Asked, opts.Ready, opts.Offered = func(machine string) { a.askedToLead(r, machine) }, a.handing.answered, a.offerFrom(r)
+	if opts.Capture, err = a.helping.capture(); err != nil {
+		r.node.Close()
+		return err
+	}
 	if r.srv, err = server.New(l, opts); err != nil {
 		r.node.Close()
 		return err
@@ -567,6 +572,10 @@ func (a *app) runClient(ctx context.Context, cfg *config.Config) error {
 	opts.Lead, opts.Moved, opts.Refused, opts.Lock, opts.Offered = a.takeOver(r), a.follow, a.refused(r), platform.Lock, a.offerBeyond(r)
 	if opts.Paired = cfg.Client.Paired != ""; opts.Paired {
 		opts.Removed = a.leave
+	}
+	if opts.Injector, err = a.helping.injector(); err != nil {
+		r.node.Close()
+		return err
 	}
 	if r.cli, err = client.New(opts); err != nil {
 		r.node.Close()
@@ -693,7 +702,9 @@ func runApp(args []string) error {
 	if !edition.Packaged() {
 		go a.updates.Run(ctx)
 	}
+	a.reachInstalled()
 	a.restart()
+	go a.followAdministrators(ctx)
 
 	if !*quiet {
 		go a.open()
@@ -702,6 +713,7 @@ func runApp(args []string) error {
 	tray.OnLock(a.lockedHere)
 	err = tray.Run(ctx, "Jaywalk", func() { a.open() }, a.menu)
 	a.finish()
+	a.helping.close()
 	log.Info("closed", "err", err)
 	return err
 }
@@ -725,7 +737,7 @@ func installerArgs() []string {
 	if !gui.StartsWithSystem() {
 		start = "!autostart"
 	}
-	return []string{"/MERGETASKS=!firewall," + start}
+	return []string{"/MERGETASKS=!firewall,!administrator," + start}
 }
 
 func withTray(ctx context.Context, tip, cfgPath string, work func(context.Context) error) error {

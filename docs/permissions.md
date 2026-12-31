@@ -21,14 +21,41 @@ Certificate, type **Code Signing**, self-signed. See
 
 ## Windows
 
-No permission is required. Windows has these limits:
+No permission is required, except to control the windows of programs that run as
+administrator. Windows has these limits:
 
 | Situation | Effect | Solution |
 |---|---|---|
-| A program running as administrator has the focus on the server | Windows does not report input to Jaywalk: the pointer does not cross and keys are not sent | Run Jaywalk as administrator on the server |
-| A program running as administrator has the focus on the client | The program does not accept the input | Run Jaywalk as administrator on the client |
+| A program running as administrator has the focus on the server | Windows does not report input to Jaywalk: the pointer does not cross and keys are not sent | [Allow administrator windows](#administrator-windows) on the server |
+| A program running as administrator has the focus on the client | The program does not accept the input | [Allow administrator windows](#administrator-windows) on the client |
 | `Ctrl+Alt+Del` and `Win+L` | Windows handles them before any program. Keys held at that moment are released on the client | None. This is a Windows security feature |
-| Files dragged from Explorer to Jaywalk running as administrator | Windows blocks the operation | Copy and paste the files |
+| Files dragged from Explorer to Jaywalk running as administrator | Windows blocks the operation | Do not run Jaywalk as administrator. Allow administrator windows instead |
+
+### Administrator windows
+
+Windows blocks a normal program from reading or sending input while a program with more
+rights has the focus. Jaywalk itself stays a normal program. A small second program,
+`jaywalk-input.exe`, gets the additional right. It only reads and sends mouse and
+keyboard input. It has no network access code, no window and no settings, and it closes
+with Jaywalk.
+
+Each machine needs its own permission:
+
+| Edition | How | Windows asks |
+|---|---|---|
+| Signed installer | Select **Control administrator windows** in the installer. It copies the helper to `Program Files`, where Windows gives it the `uiAccess` right | Once, during the installation |
+| Microsoft Store, and installers that are not signed | Click the notification that Jaywalk shows when an administrator window has the focus, or select **Control administrator windows** in the menu of the notification area. The helper runs as administrator | Each time Jaywalk opens and you allow it |
+
+If you refuse, Jaywalk continues to work with all other windows. It shows the
+notification once for each program.
+
+With this permission, the mouse and keyboard of the server also control the
+administrator windows of the clients. Any program that controls Jaywalk on that machine
+can do the same. Do not allow it on a machine where this is not acceptable.
+
+The helper accepts orders only from the Jaywalk that opened it, through a local pipe with
+a random name that other users and other machines cannot open. The signed helper also
+verifies that this Jaywalk is signed by the same publisher.
 
 ### Lock screen
 

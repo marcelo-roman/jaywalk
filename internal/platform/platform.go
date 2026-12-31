@@ -71,6 +71,10 @@ type Counted interface {
 	Dropped() uint64
 }
 
+type Viewer interface {
+	Monitors() []geom.Rect
+}
+
 type Reader interface {
 	ReadAs(layout string)
 }

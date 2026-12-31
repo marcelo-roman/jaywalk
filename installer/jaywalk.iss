@@ -64,6 +64,8 @@ en.SecretFileMissing=Secret file not found: %1
 en.TaskStart=Start with Windows
 en.TaskDesktop=Create a desktop shortcut
 en.TaskFirewall=Allow in Windows Firewall, local network only (requires administrator)
+en.TaskAdministrator=Control administrator windows (requires administrator)
+en.AdministratorFailed=Jaywalk will not control administrator windows. To enable it, run the installer again.
 en.FirewallFailed=The firewall rule was not created. When Windows requests access for Jaywalk, allow it.
 en.SecretFailed=Could not create the secret. After the installation, run "jaywalk keygen".
 en.SettingsFailed=Could not save the settings to %1
@@ -81,6 +83,8 @@ ptbr.SecretFileMissing=Arquivo do segredo não encontrado: %1
 ptbr.TaskStart=Iniciar com o Windows
 ptbr.TaskDesktop=Criar atalho na área de trabalho
 ptbr.TaskFirewall=Permitir no Firewall do Windows, somente na rede local (requer administrador)
+ptbr.TaskAdministrator=Controlar janelas de administrador (requer administrador)
+ptbr.AdministratorFailed=O Jaywalk não vai controlar janelas de administrador. Para ativar, execute o instalador de novo.
 ptbr.FirewallFailed=A regra do firewall não foi criada. Quando o Windows solicitar acesso para o Jaywalk, permita.
 ptbr.SecretFailed=Não foi possível criar o segredo. Depois da instalação, execute "jaywalk keygen".
 ptbr.SettingsFailed=Não foi possível gravar as configurações em %1
@@ -98,6 +102,8 @@ es.SecretFileMissing=Archivo del secreto no encontrado: %1
 es.TaskStart=Iniciar con Windows
 es.TaskDesktop=Crear un acceso directo en el escritorio
 es.TaskFirewall=Permitir en el Firewall de Windows, solo en la red local (requiere administrador)
+es.TaskAdministrator=Controlar ventanas de administrador (requiere administrador)
+es.AdministratorFailed=Jaywalk no controlará las ventanas de administrador. Para activarlo, ejecuta el instalador de nuevo.
 es.FirewallFailed=No se creó la regla del firewall. Cuando Windows solicite acceso para Jaywalk, permítelo.
 es.SecretFailed=No se pudo crear el secreto. Después de la instalación, ejecuta "jaywalk keygen".
 es.SettingsFailed=No se pudo guardar la configuración en %1
@@ -110,6 +116,10 @@ es.PrivacyRefuse=&No compartir
 [Tasks]
 Name: "autostart"; Description: "{cm:TaskStart}"
 Name: "firewall"; Description: "{cm:TaskFirewall}"; Check: not HasFirewallRule
+#ifdef SignedUninstallerDir
+; Only a signed helper can control them without asking at each start. An update in silence does not add it, because nobody may be there to answer Windows.
+Name: "administrator"; Description: "{cm:TaskAdministrator}"; Check: OffersHelper
+#endif
 Name: "desktop"; Description: "{cm:TaskDesktop}"; Flags: unchecked
 
 [InstallDelete]
@@ -183,6 +193,21 @@ end;
 function HasService: Boolean;
 begin
   Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\jaywalk');
+end;
+
+function HelperFolder: String;
+begin
+  Result := ExpandConstant('{commonpf}\Jaywalk');
+end;
+
+function HasHelper: Boolean;
+begin
+  Result := FileExists(HelperFolder + '\jaywalk-input.exe');
+end;
+
+function OffersHelper: Boolean;
+begin
+  Result := not WizardSilent or (ExpandConstant('{param:ADMINISTRATOR|0}') = '1');
 end;
 
 function RunAsAdministrator(Commands: String): Boolean;
@@ -390,6 +415,19 @@ begin
     SuppressibleMsgBox(CustomMessage('FirewallFailed'), mbInformation, MB_OK, IDOK);
 end;
 
+{ The program stays in the folder of the user, so it updates in silence. Windows gives uiAccess only to a helper that an administrator put in Program Files. }
+procedure InstallHelper;
+begin
+  if not RunAsAdministrator('(if not exist "' + HelperFolder + '" mkdir "' + HelperFolder + '") & copy /y "' + ExpandConstant('{app}\jaywalk-input.exe') + '" "' + HelperFolder + '\jaywalk-input.exe"') then
+    SuppressibleMsgBox(CustomMessage('AdministratorFailed'), mbInformation, MB_OK, IDOK);
+end;
+
+function RemoveHelper: String;
+begin
+  if HasHelper then
+    Result := ' & del /f "' + HelperFolder + '\jaywalk-input.exe" & rmdir "' + HelperFolder + '"';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep <> ssPostInstall then Exit;
@@ -400,6 +438,9 @@ begin
   WriteAnswer;
 #endif
   if WizardIsTaskSelected('firewall') then AllowInFirewall;
+#ifdef SignedUninstallerDir
+  if WizardIsTaskSelected('administrator') then InstallHelper;
+#endif
 end;
 
 { Settings in %APPDATA%\jaywalk are kept: they hold the secret and the keys. }
@@ -411,6 +452,6 @@ begin
   QuitApp;
   if HasService then
     Commands := 'sc stop jaywalk & taskkill /f /im jaywalk.exe & sc delete jaywalk & ';
-  if HasFirewallRule or (Commands <> '') then
-    RunAsAdministrator(Commands + ForgetInFirewall);
+  if HasFirewallRule or HasHelper or (Commands <> '') then
+    RunAsAdministrator(Commands + ForgetInFirewall + RemoveHelper);
 end;

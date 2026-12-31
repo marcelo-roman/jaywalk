@@ -8,3 +8,4 @@
 /signing/
 *.syso
 /.vscode/*.local.json
+installer/build.winres.json

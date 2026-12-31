@@ -126,6 +126,9 @@ func New(l *layout.Desk, opts Options) (*Server, error) {
 		}
 	}
 
+	if v, ok := c.(platform.Viewer); ok {
+		monitors = v.Monitors
+	}
 	if f, ok := c.(platform.Announcer); ok {
 		f.Explain(func(msg string, args ...any) { opts.Log.Info(msg, args...) })
 	}

@@ -72,6 +72,7 @@ const (
 	idAppIcon      = 1
 	idiApplication = 32512
 	imageIcon      = 1
+	smCxIcon       = 11
 	smCxSmIcon     = 49
 )
 
@@ -226,7 +227,8 @@ func run(ctx context.Context, tip string, open func(), items func() []menu.Item)
 		uID:              1,
 		uFlags:           nifMessage | nifIcon | nifTip,
 		uCallbackMessage: wmTrayIcon,
-		hIcon:            windows.Handle(smallIcon(inst)),
+		hIcon:            windows.Handle(iconOf(inst, smCxSmIcon)),
+		hBalloonIcon:     windows.Handle(iconOf(inst, smCxIcon)),
 	}
 	if err := show(icon, tip); err != nil {
 		return fmt.Errorf("tray: the notification area refused the icon: %w", err)
@@ -302,8 +304,8 @@ var wndProc = windows.NewCallback(func(hwnd windows.Handle, message uint32, wPar
 	return r
 })
 
-func smallIcon(inst uintptr) uintptr {
-	size, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+func iconOf(inst, metric uintptr) uintptr {
+	size, _, _ := procGetSystemMetrics.Call(metric)
 	if icon, _, _ := procLoadImage.Call(inst, idAppIcon, imageIcon, size, size, 0); icon != 0 {
 		return icon
 	}

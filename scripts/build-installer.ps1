@@ -1,7 +1,7 @@
 # Builds the installer and the portable zip into dist. Needs Windows, Go and Inno Setup 6.
 #
 # The certificate is not here: an outside service signs the files. So a signed build has steps, and the files are signed between them:
-#   Publish   builds the program, and leaves in signing/<arch>/app what must be signed: the program and the uninstaller
+#   Publish   builds the program, and leaves in signing/<arch>/app what must be signed: the programs and the uninstaller
 #   Package   takes the signed files back and builds the zip and the installer, which must be signed too
 #   Verify    fails if anything is not signed
 param(
@@ -58,13 +58,13 @@ function Export-Uninstaller {
 }
 
 function Publish-App {
-    & "$PSScriptRoot/build-app.ps1" -Version $Version -Arch $Arch -Output $publish
+    & "$PSScriptRoot/build-app.ps1" -Version $Version -Arch $Arch -Output $publish -Signed:$Signed
     Copy-Item jaywalk.example.yaml $publish
 }
 
 function Restore-SignedFiles {
     Copy-Item "$toSign/uninstaller.exe" (Get-ChildItem $uninstaller -Filter *.e32)
-    Copy-Item "$toSign/jaywalk.exe" $publish -Force
+    Copy-Item "$toSign/jaywalk.exe", "$toSign/jaywalk-input.exe" $publish -Force
 }
 
 function Build-Package {
@@ -74,7 +74,7 @@ function Build-Package {
 }
 
 function Assert-Signed {
-    $files = Get-Item $setup, "$toSign/uninstaller.exe", "$publish/jaywalk.exe"
+    $files = Get-Item $setup, "$toSign/uninstaller.exe", "$publish/jaywalk.exe", "$publish/jaywalk-input.exe"
     foreach ($file in $files) {
         $signature = Get-AuthenticodeSignature $file
         if ($signature.Status -ne 'Valid') { throw "$($file.Name): $($signature.Status). $($signature.StatusMessage)" }
@@ -84,7 +84,7 @@ function Assert-Signed {
 
 New-Item dist -ItemType Directory -Force | Out-Null
 if ($Step -in 'All', 'Publish') { Publish-App }
-if ($Step -eq 'Publish' -and $Signed) { Reset-Folder $toSign; Copy-Item "$publish/jaywalk.exe" $toSign; Export-Uninstaller }
+if ($Step -eq 'Publish' -and $Signed) { Reset-Folder $toSign; Copy-Item "$publish/jaywalk.exe", "$publish/jaywalk-input.exe" $toSign; Export-Uninstaller }
 if ($Step -eq 'Package' -and $Signed) { Restore-SignedFiles }
 if ($Step -in 'All', 'Package') { Build-Package }
 if ($Step -eq 'Verify') { Assert-Signed }

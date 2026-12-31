@@ -163,8 +163,8 @@ If a client stops responding for 8 seconds, the pointer returns to the server.
 - A macOS server cannot add machines with the code. It uses the shared secret.
 - The UAC prompt and the lock screen do not accept input from another machine. See
   [Permissions](docs/permissions.md#windows).
-- Windows does not report input to Jaywalk while a program running as administrator
-  has the focus on the server. Run Jaywalk as administrator in this case.
+- Windows blocks Jaywalk in the windows of programs that run as administrator until you
+  allow it on that machine. See [Permissions](docs/permissions.md#administrator-windows).
 - The `Fn` key is handled by the keyboard and is not sent.
 - The protocol has not been audited by a third party.
 - Key input on macOS is covered by automated tests only.

@@ -7,6 +7,7 @@ Signed releases: free code signing provided by [SignPath.io](https://about.signp
 ## What is signed
 
 - `jaywalk.exe`
+- `jaywalk-input.exe`, the helper for [administrator windows](permissions.md#administrator-windows)
 - The installer and the uninstaller
 
 ## How
