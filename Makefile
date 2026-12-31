@@ -3,7 +3,7 @@ DIST := dist
 
 VERSION := $(shell date +%Y.%m.%d-%H%M)
 
-.PHONY: build dev mac windows test vet lint check sbom dist clean
+.PHONY: build dev mac windows install install-windows install-remote test vet lint check sbom dist clean
 
 build:
 	go build -o $(BIN) ./cmd/jaywalk
@@ -11,11 +11,33 @@ build:
 # Stamped with a version so two machines can be told apart at a glance, and
 # built for the window subsystem so it does not flash a console. The installer
 # comes from scripts/build-installer.ps1, on Windows.
+WINRES := go run github.com/tc-hib/go-winres@v0.3.3
+ARCH ?= amd64
+
 windows:
 	mkdir -p $(DIST)
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/jaywalk.exe ./cmd/jaywalk
-	GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui" -o $(DIST)/jaywalk-input.exe ./cmd/jaywalk-input
+	$(WINRES) simply --arch $(ARCH) --out cmd/jaywalk/rsrc --icon installer/jaywalk.ico --manifest gui --product-name Jaywalk --product-version $(VERSION)
+	$(WINRES) make --arch $(ARCH) --in installer/input.winres.json --out cmd/jaywalk-input/rsrc
+	GOOS=windows GOARCH=$(ARCH) go build -ldflags "-H=windowsgui -X main.stamped=$(VERSION)" -o $(DIST)/jaywalk.exe ./cmd/jaywalk
+	GOOS=windows GOARCH=$(ARCH) go build -ldflags "-H=windowsgui" -o $(DIST)/jaywalk-input.exe ./cmd/jaywalk-input
 	@echo "version $(VERSION)"
+
+# Tests of a change without waiting for a release. See docs/development.md.
+install:
+	@case $$(uname -s) in Darwin) $(MAKE) mac ;; *) $(MAKE) build ;; esac
+	mkdir -p $(HOME)/.local/bin
+	cp $(BIN) $(HOME)/.local/bin/.$(BIN).new
+	mv -f $(HOME)/.local/bin/.$(BIN).new $(HOME)/.local/bin/$(BIN)
+
+install-windows: windows
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$$(wslpath -w scripts/dev-install.ps1)" -From "$$(wslpath -w $(DIST))"
+
+install-remote: windows
+	@[ -n "$(HOST)" ] || { echo "usage: make install-remote HOST=user@machine"; exit 2; }
+	@for host in $(HOST); do \
+		scp -q $(DIST)/jaywalk.exe $(DIST)/jaywalk-input.exe scripts/dev-install.ps1 $$host: && \
+		ssh $$host powershell -NoProfile -ExecutionPolicy Bypass -File dev-install.ps1 || exit 1; \
+	done
 
 # The build VS Code attaches to. Two things matter and neither is the speed:
 # the path is fixed, so the debugger never runs a throwaway binary out of the
